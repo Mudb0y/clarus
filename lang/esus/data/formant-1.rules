@@ -14,13 +14,11 @@ end
 within sound=unlisted,D,L,R,b,d,g,k,p,r,t,w,edge
   when sound=t -> end
   within sound=b,d
-    when before=vowels -> end
-    when before=glides sound=alveolars -> end
+    when before=vowels or before=glides sound=alveolars -> end
     when before=l,r sound=alveolars -> end
   end
   within sound=p
-    when interior=under-16ms before!=stops,pause -> end
-    when before=fricatives,sonorants -> end
+    when interior=under-16ms before!=stops,pause or before=fricatives,sonorants -> end
   end
   when sound!=fricatives,b,d,p tail=at-least-3ms -> end
   within sound!=fricatives,w,y
@@ -45,8 +43,7 @@ frequency rhotic-mid mean(rhotic-high,rhotic-low)
 level F1
 within sound=pause,B,G,N,S,f,j,l,m,n,s,u,y,z,ng,v,Z
   within sound=pause,G,j
-    when before=pause sound!=voiced -> 350Hz
-    when after=unlisted,pause,n,edge sound!=voiced -> 350Hz
+    when before=pause sound!=voiced or after=unlisted,pause,n,edge sound!=voiced -> 350Hz
     otherwise -> omit
   end
   within sound=liquids
@@ -88,8 +85,7 @@ within sound=pause,B,G,N,S,f,j,l,m,n,s,u,y,z,ng,v,Z
             when next-join!=none next-stress!=none -> 400Hz,300Hz
             otherwise -> 250Hz,300Hz
           end
-          when three-ahead=f,p,s,ng after!=alveolars -> 350Hz
-          when three-ahead!=f,p,s,ng after=N,z -> 350Hz
+          when three-ahead=f,p,s,ng after!=alveolars or three-ahead!=f,p,s,ng after=N,z -> 350Hz
           when after=e next-join!=none -> 350Hz
           otherwise -> 275Hz
         end
@@ -130,12 +126,10 @@ end
 
 within sound=fricatives
   within stress=none
-    when next-join=syllable next-stress!=none -> 400Hz
-    when next-join=word before=t -> 400Hz
+    when next-join=syllable next-stress!=none or next-join=word before=t -> 400Hz
   end
   within stress!=none
-    when next-join=none -> 400Hz
-    when next-stress=primary before!=pause -> 400Hz
+    when next-join=none or next-stress=primary before!=pause -> 400Hz
   end
   otherwise -> 250Hz
 end
@@ -173,8 +167,7 @@ within tail=at-least-3ms
           when after=velars sound=voiced -> 325Hz
           when after=N,m,n sound!=voiced -> 199Hz
           within after=glides
-            when before=nasals sound!=voiced -> 450Hz
-            when stress=none sound!=voiced -> 450Hz
+            when before=nasals sound!=voiced or stress=none sound!=voiced -> 450Hz
           end
         end
         when after=m sound!=voiced -> 49Hz,350Hz
@@ -505,8 +498,7 @@ within sound=R
         when two-back=p after=a -> 500Hz,350Hz
         when two-back!=p,Z two-ahead=Z before=glides -> 500Hz,350Hz
         within two-ahead!=u,Z two-back!=p
-          when three-ahead=e stress!=none -> 500Hz,350Hz
-          when three-ahead=w two-back=oral-stops -> 500Hz,350Hz
+          when three-ahead=e stress!=none or three-ahead=w two-back=oral-stops -> 500Hz,350Hz
         end
         otherwise -> rhotic-high,rhotic-mid
       end
@@ -544,13 +536,11 @@ within sound=R
     within stress!=none
       within next-class=vowel,glide,pause
         within before=palatals
-          when after!=a -> 450Hz,300Hz
-          when join=syllable previous-stress=none -> 450Hz,300Hz
+          when after!=a or join=syllable previous-stress=none -> 450Hz,300Hz
           otherwise -> 400Hz,300Hz
         end
         within before!=pause,a,e,i,o
-          when join=none after=a -> 500Hz,350Hz
-          when previous-stress!=none after=a -> 500Hz,350Hz
+          when join=none after=a or previous-stress!=none after=a -> 500Hz,350Hz
           otherwise -> rhotic-high,rhotic-mid
         end
         within before=a
@@ -561,8 +551,7 @@ within sound=R
           when previous-stress!=none after=a -> 400Hz,300Hz
           otherwise -> 450Hz,300Hz
         end
-        when before=pause after=a -> 500Hz,450Hz
-        when previous-stress!=none after=a -> 500Hz,450Hz
+        when before=pause after=a or previous-stress!=none after=a -> 500Hz,450Hz
       end
       when next-class!=vowel,glide,pause after=a -> 500Hz,450Hz
     end
@@ -584,8 +573,7 @@ within before=vowels-or-pause
       within interior=under-18ms
         when previous-stress=none join!=none -> 500Hz
         within same-word-ahead=no
-          when previous-stress=none stress=none -> 475Hz
-          when before=pause stress=none -> 475Hz
+          when previous-stress=none stress=none or before=pause stress=none -> 475Hz
         end
         when same-word-ahead!=no previous-stress=none -> 500Hz
         otherwise -> 525Hz
@@ -679,8 +667,7 @@ within before=vowels-or-pause
         end
         when two-back!=k,l next-stress!=edge three-ahead=k two-ahead=labials -> 450Hz
         within syllable-size=at-least-3 after=a
-          when two-ahead!=g,r,y -> 475Hz
-          when join=none -> 475Hz
+          when two-ahead!=g,r,y or join=none -> 475Hz
         end
       end
     end

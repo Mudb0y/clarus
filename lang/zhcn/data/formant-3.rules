@@ -20,8 +20,7 @@ within sound!=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,
     within interior=under-72ms
       within after!=unlisted,_D,_I,_U,_j,_q
         within syllable=first
-          when before=_R -> point
-          when after=_a before=_D,_S,_T,_r -> point
+          when before=_R or after=_a before=_D,_S,_T,_r -> point
           within sound=fricatives
             when before!=unlisted,pause,_@,_A,_D,_S,_T,_X,_Z,_a,_e,_r,_w,_y,edge after=_W,_e -> at-release
             within after!=_a before=unlisted,pause,_@,_A,_D,_S,_T,_X,_Z,_a,_e,_r,_y,edge
@@ -52,15 +51,13 @@ within sound!=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,
     within interior=at-least-72ms
       within sound=fricatives
         when before!=unlisted,_@,_A,_D,_R,_S,_T,_Z,_a,_e,_r,_w,edge after=_W,_e -> at-release
-        when before=_R -> point
-        when before=retroflexes -> point
+        when before=_R or before=retroflexes -> point
       end
       when sound!=fricatives after!=unlisted,_D,_I,_T,_U,_j,_q,edge before!=unlisted,pause,_@,_W,_Z,_y -> point
     end
   end
   within sound!=pause,_G,_S
-    when sound=labials -> end
-    when sound=stops -> end
+    when sound=labials or sound=stops -> end
     within sound=_E,_H,_R,_U,_V,_c,_y
       within sound=_E,_H,_R,_y
         within sound=_H
@@ -72,8 +69,7 @@ within sound!=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,
           end
           when three-ahead!=_@,_A,_B,_I,_R,_U,_V,_W,_a,_c,_i,_o,_u two-ahead=_a before=_A after=_x -> point
           within formants=at-least-5
-            when after=_x,_y before=_A -> point
-            when after!=_X,_y stress!=none,primary -> point
+            when after=_x,_y before=_A or after!=_X,_y stress!=none,primary -> point
           end
         end
         within word-size=under-4
@@ -91,8 +87,7 @@ within sound!=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,
         end
         when sound=_y after!=_S before=_A,_E,_O,_W -> point
         within word-size=under-4 after!=_S before=_A,_E,_O,_W
-          when rate=8k after!=_l -> release
-          when formants=at-least-5 after!=_l -> release
+          when rate=8k after!=_l or formants=at-least-5 after!=_l -> release
         end
         when before=_Y -> release
         within sound!=_H word-size=under-4 after!=glides,_S,_Z
@@ -107,8 +102,7 @@ within sound!=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,
           within word-size=under-4
             when after!=_S -> point
             within two-back=affricates before!=pause,_@,_D,_R,_S,_T,_V,_X,_b,_d,_f,_g,_h,_k,_l,_n,_p,_s,_t,_v,_w,_y,_z sound=glides
-              when before!=_E,_W,_x -> point
-              when before!=fricatives -> point
+              when before!=_E,_W,_x or before!=fricatives -> point
             end
             within two-back!=affricates formants=at-least-5 sound!=_R
               when before=_A,_H,_W,_y -> point
@@ -250,8 +244,7 @@ within class!=glide,affricate sound!=_f
     when before=_Y -> release
     otherwise -> at-release
   end
-  when sound=labiodentals -> release
-  when sound=_I -> release
+  when sound=labiodentals or sound=_I -> release
   within sound=fricatives
     when before!=unlisted,_W,_X,_Y,_Z,_j,_q,_x,edge after=unlisted,_D,_T,_X,_Y,_j,_q,_x -> at-release
     within before=unlisted,_W,_X,_Y,_Z,_j,_q,_x,edge
@@ -278,15 +271,13 @@ within class!=glide,affricate sound!=_f
           when two-ahead=unlisted,_A,_D,_G,_H,_O,_S,_a,_b,_h,_j,_k,_l,_m,_n,_q,_w,_x,_y,edge before=_c -> release
         end
         within before!=_a formants=at-least-5
-          when two-ahead=_D stress!=none -> release
-          when two-ahead=_y before!=_E,_c,_e,_x -> release
+          when two-ahead=_D stress!=none or two-ahead=_y before!=_E,_c,_e,_x -> release
           when two-ahead!=_D,_y three-ahead=_f before!=_B,_G,_O,_U,_X,_Y,_l,_o -> release
         end
       end
       when before=_B two-ahead=_f,_h,_q -> point
       within two-ahead!=voiced
-        when before=_O,_W,_e three-ahead=_e -> point
-        when three-ahead=_h before=affricates -> point
+        when before=_O,_W,_e three-ahead=_e or three-ahead=_h before=affricates -> point
         within three-ahead!=_e,_h
           when before=_A segment-index=under-5 -> point
           when three-ahead!=_R before=_i two-ahead!=alveolars -> point
@@ -342,13 +333,11 @@ within class!=glide,affricate sound!=_f
     within before!=unlisted,_V,_Z,_a,_b,_f,_m,_p,_v,edge
       when formants=under-5 rate!=8k two-back!=_I after=pause before=_e stress=primary -> point
       within rate=8k formants=at-least-4
-        when after=_A two-back=palatals -> point
-        when two-back=_i after=_s -> point
+        when after=_A two-back=palatals or two-back=_i after=_s -> point
       end
       within formants=4 rate=8k two-back!=_I,_i
         within after=_k
-          when before=_z -> point
-          when before=_t stress!=none -> point
+          when before=_z or before=_t stress!=none -> point
         end
         when after=pause before=glides -> point
         when before=_A after=_@ join=syllable -> point
@@ -356,12 +345,10 @@ within class!=glide,affricate sound!=_f
       when after!=unlisted,_D,_I,_T,_Y,_i,_j,_q,_r formants=under-5 -> release
       when after=_A two-back!=palatals -> release
       within after!=unlisted,_D,_I,_T,_Y,_i,_j,_q,_r
-        when two-back=_I after!=_n,_s -> release
-        when two-back=_A after!=_k,_s -> release
+        when two-back=_I after!=_n,_s or two-back=_A after!=_k,_s -> release
         when after!=_@,_A two-back=_y -> release
       end
-      when two-back=_i after=_s -> point
-      when after=_k two-back=_@ -> point
+      when two-back=_i after=_s or after=_k two-back=_@ -> point
       within segment-index=under-8
         when two-back=_G after=_s before=_@,_h,_u -> point
         when syllables-left=under-15 three-ahead=_U two-back=_n after=fricatives -> point
@@ -371,8 +358,7 @@ within class!=glide,affricate sound!=_f
       end
       when two-back!=_i segment-index=at-least-8 after=nasals -> point
       within after!=unlisted,_A,_D,_I,_T,_Y,_i,_j,_q,_r two-back!=_A,_I,_y
-        when after!=pause -> release
-        when two-back!=_E,_R -> release
+        when after!=pause or two-back!=_E,_R -> release
         when two-ahead!=labials before=_I,_e -> release
       end
       when after=_r two-back=vowels-or-pause join!=none -> release
@@ -406,8 +392,7 @@ within class!=glide,affricate sound!=_f
       end
       within before!=_a after!=unlisted,_D,_I,_T,_i,_j,_q
         within formants=under-5 rate!=8k
-          when two-back!=_X,_y -> release
-          when three-ahead!=_A,_D,_G,_d,_h,_j,_m,_n after!=_A -> release
+          when two-back!=_X,_y or three-ahead!=_A,_D,_G,_d,_h,_j,_m,_n after!=_A -> release
         end
         when formants=under-4 two-back!=_X,_y -> release
         when rate=8k formants=under-4 three-ahead!=pause,_A,_G,_d after!=_A -> release
@@ -416,16 +401,14 @@ within class!=glide,affricate sound!=_f
       when formants=under-5 two-back!=palatals two-ahead=_l after=fricatives -> point
       when two-ahead!=_l after=_k two-back=_A -> point
       within after!=unlisted,_D,_I,_T,_Y,_i,_j,_q,_r formants=under-5 two-back!=_X,_e,_y
-        when two-back!=palatals -> release
-        when three-ahead!=_W,_d,_y -> release
+        when two-back!=palatals or three-ahead!=_W,_d,_y -> release
       end
       within before!=_a after!=unlisted,_@,_A,_D,_I,_T,_Y,_i,_j,_q formants=at-least-5
         when two-back=_y -> release
       end
       when two-back!=palatals after=retroflexes join=none -> point
       within two-back=_@,_A
-        when after=_k -> point
-        when after=_s before!=vowels -> point
+        when after=_k or after=_s before!=vowels -> point
       end
       when two-back=_i,_n after=_s -> point
       within before!=_a after!=unlisted,_D,_I,_T,_Y,_i,_j,_q formants=at-least-5
@@ -476,8 +459,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
               when three-ahead=unlisted,_A,_B,_E,_O,_R,_W,_i,_l,_p,_r,_s,edge before=fricatives -> 2300Hz,2600Hz
             end
             within two-ahead!=unlisted,_E,_I,_O,_X,_h,_l,_o before!=vowels-or-pause
-              when after!=fricatives -> 2450Hz
-              when before!=_l -> 2450Hz
+              when after!=fricatives or before!=_l -> 2450Hz
             end
             when next-join!=syllable phrase-type=statement -> 2300Hz,2600Hz
             when two-ahead=unlisted,_E,_I,_O,_X,_h,_l,_o before!=_S,_U,_l,_t -> 2450Hz
@@ -518,8 +500,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when before!=_w transition=under-223ms after=_n sound=_e -> glide(2600Hz,2750Hz,16ms)
         within sound!=_o
           within transition=under-223ms after=_n before=_n
-            when join=word sound!=diphthongs -> 2700Hz
-            when join!=none,word sound!=fricatives -> 2700Hz
+            when join=word sound!=diphthongs or join!=none,word sound!=fricatives -> 2700Hz
           end
           when three-ahead=_u two-ahead=_m after=_t before=_G -> 3000Hz
         end
@@ -541,8 +522,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when transition=under-223ms three-ahead=_u two-ahead!=_m before=_u after=_e sound!=diphthongs -> 2500Hz
         when sound!=alveolars,_o transition=under-223ms three-ahead=_u two-ahead!=_m before=_u after=_d -> 2500Hz
         within transition=under-223ms three-ahead=_u two-ahead!=_m before=_n
-          when after=_V sound!=fricatives -> 2700Hz
-          when after=edge sound=_A -> 2700Hz
+          when after=_V sound!=fricatives or after=edge sound=_A -> 2700Hz
         end
         within sound!=_o
           when three-ahead=_u before=_G after=_t sound!=fricatives -> 3000Hz
@@ -554,8 +534,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when two-back=nasals after=vowels sound=_A -> 2700Hz
         end
         within sound!=_o after=unlisted,pause,_D,_T,_Z,_j,_q,_y,edge transition=under-223ms three-ahead!=_u before=_n two-back=nasals
-          when two-back=velars after!=glides -> 2700Hz
-          when two-back!=velars sound!=diphthongs -> 2700Hz
+          when two-back=velars after!=glides or two-back!=velars sound!=diphthongs -> 2700Hz
         end
         when after!=_X transition=under-223ms three-ahead!=_u before=_n two-back!=nasals join!=none sound=_A -> 2700Hz
         within sound!=diphthongs,_o after!=_X,_n transition=under-223ms
@@ -598,16 +577,14 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
               when after=_A two-back=labials -> 2600Hz,2000Hz
               within after!=_X
                 within after!=_f,_t two-back!=_O
-                  when two-ahead!=pause -> alt(2600Hz),alt(2000Hz)
-                  when after=fricatives -> alt(2600Hz),alt(2000Hz)
+                  when two-ahead!=pause or after=fricatives -> alt(2600Hz),alt(2000Hz)
                 end
                 otherwise -> 2600Hz,2000Hz
               end
             end
             otherwise -> alt(2300Hz)
           end
-          when after=_f -> 2600Hz
-          when three-ahead=_Y two-ahead=_O,_U -> 2600Hz
+          when after=_f or three-ahead=_Y two-ahead=_O,_U -> 2600Hz
         end
         within before=_A,_I,_O,_U,_V,_W,_Y,_c,_e,_i previous-class=vowel,diphthong,liquid,edge syllable-size=under-5
           when two-ahead=_l after=_c -> alt(2600Hz)
@@ -619,8 +596,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
           within two-ahead=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_c,_k,_o,_q,_u,_v
             within two-back!=unlisted,pause,_@,_A,_B,_I,_S,_U,_W,_Y,_a,_d,_e,_g,_i,_n,_p,_q,_s,_v,_z
-              when two-ahead=vowels-or-pause -> 2600Hz
-              when after=_S,_h,_m,_n,_r,_y stress!=none -> 2600Hz
+              when two-ahead=vowels-or-pause or after=_S,_h,_m,_n,_r,_y stress!=none -> 2600Hz
             end
             when two-back=unlisted,pause,_@,_A,_B,_I,_S,_U,_W,_Y,_a,_d,_e,_g,_i,_n,_p,_q,_s,_v,_z after=_H,_z before!=diphthongs -> 2600Hz
           end
@@ -674,8 +650,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           within sound=_o
             within after=labials
               within before=pause,_E,_G,_I,_a,_h,_m,_n,_q
-                when two-back=_r -> alt(2300Hz),alt(2600Hz)
-                when before!=vowels-or-pause after!=glides -> alt(2300Hz),alt(2600Hz)
+                when two-back=_r or before!=vowels-or-pause after!=glides -> alt(2300Hz),alt(2600Hz)
               end
               when three-ahead!=_d,_f,_t before=_r,_t,_y stress=none -> alt(2450Hz)
             end
@@ -700,8 +675,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when after!=vowels,_X,_n before=_u sound=velars -> alt(2500Hz)
           when sound!=nasals,_o before=_B after=_h -> alt(2500Hz)
           within before=_B
-            when after=_b sound!=alveolars -> alt(2500Hz)
-            when after=_s,_z sound=velars -> alt(2500Hz)
+            when after=_b sound!=alveolars or after=_s,_z sound=velars -> alt(2500Hz)
           end
         end
         when formants=at-least-4 sound=nasals next-join!=syllable after=_Y -> 2700Hz
@@ -778,8 +752,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within stress=none
           when after=_a before=diphthongs -> 2450Hz
           when before=_s after=_a -> alt(2450Hz)
-          when before=_A after=_U -> 2450Hz
-          when after=_@,_A,_E,_I,_R,_V,_Y,_c,_i,_o,_u before=_u -> 2450Hz
+          when before=_A after=_U or after=_@,_A,_E,_I,_R,_V,_Y,_c,_i,_o,_u before=_u -> 2450Hz
           when after=_A before=_l -> 2450Hz
           when before=_@,_A,_B,_E,_O,_R,_U,_V,_W,_e,_l,_o,_s,_t,_u after!=central-or-back -> 2300Hz,2600Hz
           when after!=_@ before=_V,_u -> 2300Hz,2600Hz
@@ -800,8 +773,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when three-ahead=_r before=affricates -> alt(2300Hz),alt(2600Hz)
         end
         within previous-stress!=none three-ahead!=_a,_r
-          when after=_a before!=_@,_A,_R,_c,_h,_w -> alt(2300Hz),alt(2600Hz)
-          when two-back=_y after=_B -> alt(2300Hz),alt(2600Hz)
+          when after=_a before!=_@,_A,_R,_c,_h,_w or two-back=_y after=_B -> alt(2300Hz),alt(2600Hz)
         end
         otherwise -> 2300Hz,2600Hz
       end
@@ -815,16 +787,13 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when after!=_W before=_w sound!=diphthongs -> 2600Hz
         end
         within after!=nasals three-ahead=_a before!=_@,_B,_I,_O,_V,_W,_Y,_c,_e,_i,_j,_o,_q,_r,_u
-          when two-ahead!=_@,_I,_c,_z -> alt(2600Hz)
-          when stress=none -> alt(2600Hz)
+          when two-ahead!=_@,_I,_c,_z or stress=none -> alt(2600Hz)
         end
         within three-ahead!=_a after=_a
-          when before=_X,_y sound=_B -> alt(2600Hz)
-          when before=_D sound!=_B -> alt(2600Hz)
+          when before=_X,_y sound=_B or before=_D sound!=_B -> alt(2600Hz)
         end
         within after=_a before!=_T,_e,_l,_m,_n,_s,_w three-ahead!=unlisted,_B,_D,_Z,_a,_g,_r,_w
-          when before!=_d -> 2600Hz
-          when sound!=_B stress!=none -> 2600Hz
+          when before!=_d or sound!=_B stress!=none -> 2600Hz
         end
         when three-ahead!=_a after=_a -> alt(2600Hz)
         within after!=nasals three-ahead!=_a
@@ -863,8 +832,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
       within before=unlisted,pause,_G,_Z,_a,edge
         within three-ahead=edge
           within after=_O,_V,_W,_a two-back=_S,_X,_Z
-            when sound=_O -> alt(2600Hz)
-            when before!=pause -> alt(2600Hz)
+            when sound=_O or before!=pause -> alt(2600Hz)
           end
           when two-back=_S,_X,_Z sound!=_e after=_W -> alt(2600Hz)
           when after=_O,_W two-back=_S,_X,_Z sound!=_B,_e stress!=none -> alt(2600Hz)
@@ -885,8 +853,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
           within after!=_O,_V,_W,_a
             within two-back=_G,_H,_S,_Z,_g,_v after!=_@,_B,_I,_R,_c,_u
-              when two-back!=_Z,_v -> alt(2600Hz)
-              when sound!=_B,_W after!=_Y -> alt(2600Hz)
+              when two-back!=_Z,_v or sound!=_B,_W after!=_Y -> alt(2600Hz)
             end
             when two-back=_z after!=_R,_U,_Y,_o -> alt(2600Hz)
           end
@@ -902,8 +869,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         end
         within two-back!=_@,_A,_B,_E,_G,_H,_I,_O,_R,_S,_W,_Y,_Z,_a,_c,_e,_g,_i,_o,_u,_v,edge three-ahead=edge after!=_O,_V,_W,_a
           within two-back!=_z after!=_A
-            when after!=_u -> alt(2600Hz)
-            when sound!=_B,_W,_e -> alt(2600Hz)
+            when after!=_u or sound!=_B,_W,_e -> alt(2600Hz)
           end
           when after!=_A sound=_W stress!=none -> alt(2600Hz)
         end
@@ -915,8 +881,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
         end
         within two-back!=_@,_A,_B,_E,_I,_O,_R,_W,_Y,_a,_c,_e,_i,_o,_u,edge three-ahead!=edge two-ahead!=_A,_B,_I,_R,_V,_i,_o,_u
-          when two-ahead!=vowels -> alt(2600Hz)
-          when sound!=_e -> alt(2600Hz)
+          when two-ahead!=vowels or sound!=_e -> alt(2600Hz)
         end
       end
       otherwise -> 2600Hz
@@ -968,8 +933,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
             within two-ahead=_@,_A,_O,_R,_U,_V,_W,_a,_c,_e,_f,_h,_i,_j,_l,_m,_n,_p,_u,_w,_x
               when after=_a sound!=fricatives next-join=none -> alt(2300Hz)
               when after=_b sound!=_a -> alt(2300Hz),alt(2600Hz)
-              when after=_S sound!=diphthongs -> alt(2600Hz),alt(2000Hz)
-              when after=_n stress!=primary -> alt(2600Hz),alt(2000Hz)
+              when after=_S sound!=diphthongs or after=_n stress!=primary -> alt(2600Hz),alt(2000Hz)
               when after=_X sound=diphthongs -> alt(2400Hz)
               when after=_f,_s,_v,_z next-join=none -> alt(2300Hz)
               when after!=_E,_G,_H,_S,_X,_Z,_a,_b,_d,_e,_h,_i,_l,_m,_n,_r,_t,_u,_w,_x,_y next-join=none -> alt(2600Hz),alt(2000Hz)
@@ -1063,8 +1027,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
       within after!=_@,_A,_I
         within before=_w
           when sound=velars -> alt(2500Hz)
-          when after=_m sound!=diphthongs -> alt(2300Hz),alt(2600Hz)
-          when after=_b sound=_o -> alt(2300Hz),alt(2600Hz)
+          when after=_m sound!=diphthongs or after=_b sound=_o -> alt(2300Hz),alt(2600Hz)
         end
         when before!=fricatives,_w three-ahead=_u after=_t sound!=fricatives -> alt(3000Hz)
         when three-ahead=_u after!=_t before=_r -> alt(2300Hz)
@@ -1144,15 +1107,13 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when after=_U before!=pause -> 2450Hz
         end
         within stress=none
-          when before=_A after=diphthongs -> 2450Hz
-          when before=_R after!=diphthongs -> 2450Hz
+          when before=_A after=diphthongs or before=_R after!=diphthongs -> 2450Hz
           when before=_O after=_E -> 2450Hz
         end
         when stress!=none previous-stress=none before=_U after!=_B -> 2450Hz
         when before=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e stress!=none previous-stress=none after=_e -> 2450Hz
         within stress!=none previous-stress=none
-          when before=_a after=_Y -> 2450Hz
-          when after=_@ before=_A -> 2450Hz
+          when before=_a after=_Y or after=_@ before=_A -> 2450Hz
         end
         when after!=glides before=vowels-or-pause -> 2300Hz,2600Hz
         within before=vowel-nuclei,pause,_S,_l,_r
@@ -1193,8 +1154,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
         end
         within previous-stress=primary three-ahead=_S,_X,_Z,_h,_s,_v,_x,_z two-ahead!=_Z,_f,_q,_r,_z two-back!=_I,_g,_r before!=_k
-          when two-back!=_b,_m -> 2450Hz
-          when after!=_e,_o -> 2450Hz
+          when two-back!=_b,_m or after!=_e,_o -> 2450Hz
         end
         within before!=vowel-nuclei,pause,_S,_l,_r stress!=none previous-stress=primary
           within after!=glides,_E,_O three-ahead!=_A,_G,_I,_T,_f,_r two-back!=_v
@@ -1226,15 +1186,13 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when before=_b,_d after=_m -> 2450Hz
         within after=_G,_b,_f,_m,_p,_v
           within before=_b,_d,_g,_k after!=_p
-            when before!=velars stress=none -> 2450Hz
-            when after!=nasals before=alveolars -> 2450Hz
+            when before!=velars stress=none or after!=nasals before=alveolars -> 2450Hz
           end
           when before=_Y stress!=none -> 2450Hz
           when next-join!=word after!=voiced,_p before=_r -> 2450Hz
           when before=retroflexes after!=fricatives -> 2300Hz,2600Hz
           within before=unlisted,_E,_G,_T,_Z,_a,_h,_n,_p,_q,_s,_t,_v,_w,_x,_y,_z,edge next-join!=word after!=_p stress!=secondary
-            when after!=_v -> 2450Hz
-            when before!=_h,_p -> 2450Hz
+            when after!=_v or before!=_h,_p -> 2450Hz
           end
           otherwise -> 2300Hz,2600Hz
         end
@@ -1289,8 +1247,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
               when sound=_a -> 2300Hz
             end
             within before=_n
-              when join=word -> 2700Hz
-              when join!=none sound!=fricatives -> 2700Hz
+              when join=word or join!=none sound!=fricatives -> 2700Hz
             end
           end
           within before=_n
@@ -1299,8 +1256,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
         end
         within after!=_X two-ahead!=_m before=_n two-back!=_m,_n
-          when join=word sound!=diphthongs -> 2700Hz
-          when join!=none sound=_A -> 2700Hz
+          when join=word sound!=diphthongs or join!=none sound=_A -> 2700Hz
         end
         within two-ahead!=_m after!=_n sound=velars
           when before=_B after!=_@,_A,_B,_G,_H,_R,_W,_Y,_a,_i,_m,_o,_r,_u,_y -> 2500Hz
@@ -1331,8 +1287,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
       within after!=retroflexes
         within two-ahead=_Y
           when sound=affricates -> 2400Hz
-          when before=_e after!=fricatives -> 2200Hz
-          when before=_@ after=_W,_w -> 2200Hz
+          when before=_e after!=fricatives or before=_@ after=_W,_w -> 2200Hz
         end
         when before=_e after=alveolar-stops -> 2300Hz
         when join=none after!=glides -> 2600Hz
@@ -1398,8 +1353,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
     when word-size=under-10 formants=at-least-4 rate=8k -> 2200Hz
     within word-size=at-least-10
       within three-ahead=_@,_A,_B,_I,_R,_U,_V,_Y,_c,_e,_o,_u
-        when after=_w before=nasals -> alt(2200Hz)
-        when after=_X before=glides -> alt(2200Hz)
+        when after=_w before=nasals or after=_X before=glides -> alt(2200Hz)
         when before=unlisted,pause,_H,_O,_T,_Y,_Z,_a,_f,_p,_u,edge after!=_H,_k,_s -> alt(2200Hz)
         when after!=unlisted,pause,_B,_D,_I,_T,_a,_c,_h,_j,_q,_u -> 2200Hz
         when before=_B,_c,_d,_g,_h,_l,_v,_z two-back!=_a -> 2200Hz
@@ -1428,16 +1382,14 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           within two-ahead!=_a after=_a
             when three-ahead=_E,_g,_r before=_@,_d,_e -> 2200Hz
             within three-ahead!=_E,_g,_r
-              when before=pause -> 2200Hz
-              when two-back=_y before=_u -> 2200Hz
+              when before=pause or two-back=_y before=_u -> 2200Hz
             end
           end
         end
         within before!=unlisted,pause,_D,_I,_T,_Z,_a,_b,_d,_j,_m,_q,_t,_y,edge
           when before!=_@,_A,_B,_E after!=_G,_I,_O,_S,_V,_W,_X,_Y,_b,_c,_d,_f,_g,_h join!=none -> alt(2200Hz)
           within after=_k,_p,_t
-            when before!=_O,_U,_Y,_r,_z -> alt(2200Hz)
-            when after=alveolars before!=fricatives -> alt(2200Hz)
+            when before!=_O,_U,_Y,_r,_z or after=alveolars before!=fricatives -> alt(2200Hz)
           end
           when after=_w before!=diphthongs -> alt(2200Hz)
         end
@@ -1448,8 +1400,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when after=labiodentals before=_@ -> alt(2200Hz)
         within rate=8k two-ahead!=_a
           within before!=unlisted,pause,_D,_I,_T,_Z,_a,_b,_d,_j,_m,_q,_t,_y,edge after=_S,_V,_c,_d,_g,_h,_s,_v
-            when after!=_h -> 2200Hz
-            when before!=diphthongs -> 2200Hz
+            when after!=_h or before!=diphthongs -> 2200Hz
           end
           when after=unlisted,pause,_@,_A,_B,_D,_E,_H,_R,_T,_U,_Z,_e,_i,_j,_n,_o,_q,_u,edge before=_B -> 2200Hz
         end
@@ -1478,8 +1429,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within before=unlisted,pause,_D,_H,_I,_T,_Y,_Z,_a,_j,_q,_t,_v,edge
           alternate 2600Hz unless two-back=_B,_O,_m,_p,_r,_y stress!=none
         end
-        when two-back=_a before!=labials -> alt(2600Hz)
-        when before=_n stress!=none -> alt(2600Hz)
+        when two-back=_a before!=labials or before=_n stress!=none -> alt(2600Hz)
       end
       within three-ahead!=_@,_A,_I,_R,_U,_W,_c,_i,_o
         when rate=8k formants=at-least-4 -> 2600Hz
@@ -1499,16 +1449,14 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when after=_@,_U,_V,_X,_Y,_Z,_d,_n,_p,_r,edge before=vowels -> alt(2200Hz),alt(2250Hz)
         when two-back!=diphthongs after=_c before=stops -> 2200Hz,2250Hz
         within after!=_@,_U,_V,_X,_Y,_Z,_d,_h,_n,_p,_r,_w,edge two-back!=_Y
-          when two-back!=diphthongs -> alt(2200Hz),alt(2250Hz)
-          when before!=palatals -> alt(2200Hz),alt(2250Hz)
+          when two-back!=diphthongs or before!=palatals -> alt(2200Hz),alt(2250Hz)
         end
       end
       otherwise -> 2200Hz,2250Hz
     end
     within two-ahead=_a
       within before=_A,_B,_E,_H,_I,_S,_U,_V,_c,_d,_e,_f,_g,_h,_k,_l,_n,_w,_x
-        when after=_y -> alt(2200Hz),alt(2250Hz)
-        when after=_k before=glides -> alt(2200Hz),alt(2250Hz)
+        when after=_y or after=_k before=glides -> alt(2200Hz),alt(2250Hz)
         when before!=voiced after!=_R,_S,_V,_X,_f,_g,_m,_n,_p,_x,_z,edge -> alt(2200Hz),alt(2250Hz)
         within previous-class!=vowel,nasal
           when before=_k after=fricatives -> alt(2200Hz),alt(2250Hz)
@@ -1518,8 +1466,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         end
       end
       within before!=_A,_B,_E,_H,_I,_S,_U,_V,_c,_d,_e,_f,_g,_h,_k,_l,_n,_w,_x
-        when after=_x before=fricatives -> 2200Hz,2250Hz
-        when after=_w before!=glides -> 2200Hz,2250Hz
+        when after=_x before=fricatives or after=_w before!=glides -> 2200Hz,2250Hz
         within after!=_B,_E,_V,_b
           alternate 2200Hz,2250Hz unless after!=alveolars,_x before=_@
         end
@@ -1560,20 +1507,17 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
             when before=_j,_q after=_c -> alt(2200Hz),alt(2250Hz)
           end
           when two-back!=labiodentals after=_E before=_T -> alt(2200Hz),alt(2250Hz)
-          when before=_D,_T after=_b -> alt(2200Hz),alt(2250Hz)
-          when after=_Z before=_j -> alt(2200Hz),alt(2250Hz)
+          when before=_D,_T after=_b or after=_Z before=_j -> alt(2200Hz),alt(2250Hz)
           when after=_Y before=nasals -> alt(2200Hz),alt(2250Hz)
           when two-back!=unlisted,pause,_R,_v,_x,_y,_z,edge after=_i before=_t stress!=none -> alt(2200Hz),alt(2250Hz)
           when two-back!=labiodentals after=_l before=_I -> alt(2200Hz),alt(2250Hz)
           within two-back!=unlisted,pause,_R,_v,_x,_y,_z,edge
-            when after=_d,_n,_s,_t,_z before=_i -> alt(2200Hz),alt(2250Hz)
-            when before=_g after=_s -> alt(2200Hz),alt(2250Hz)
+            when after=_d,_n,_s,_t,_z before=_i or before=_g after=_s -> alt(2200Hz),alt(2250Hz)
             when before=_v after=palatals -> alt(2200Hz),alt(2250Hz)
           end
           within two-back=unlisted,pause,_R,_v,_x,_y,_z,edge
             when before=retroflexes after!=_A,_c,_f -> alt(2200Hz),alt(2250Hz)
-            when after=_U before=nasals -> alt(2200Hz),alt(2250Hz)
-            when before=_d after=edge -> alt(2200Hz),alt(2250Hz)
+            when after=_U before=nasals or before=_d after=edge -> alt(2200Hz),alt(2250Hz)
           end
           when before!=_g,_s two-back=unlisted,pause,_R,_v,_x,_y,_z,edge after!=_A,_E,_G,_H,_I,_O,_R,_U,_V,_W,_c,_d,_f,_i,_m,_o,_p,_t,_y,_z,edge -> alt(2200Hz),alt(2250Hz)
         end
@@ -1586,10 +1530,8 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           end
         end
         within next-stress=edge
-          when after=_p before!=_Y,_l,_o -> alt(2200Hz),alt(2250Hz)
-          when two-back=_T before=pause -> alt(2200Hz),alt(2250Hz)
-          when after!=alveolars,_@,_p two-back=_g -> alt(2200Hz),alt(2250Hz)
-          when two-back=_y after=_U -> alt(2200Hz),alt(2250Hz)
+          when after=_p before!=_Y,_l,_o or two-back=_T before=pause -> alt(2200Hz),alt(2250Hz)
+          when after!=alveolars,_@,_p two-back=_g or two-back=_y after=_U -> alt(2200Hz),alt(2250Hz)
           within two-back!=_T
             when two-back!=_g,_y two-ahead=_H after=vowels -> alt(2200Hz),alt(2250Hz)
             when two-back!=_y three-ahead=_c after=_A -> alt(2200Hz),alt(2250Hz)
@@ -1597,19 +1539,16 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when two-ahead!=_H three-ahead!=_c two-back=_j before=pause -> alt(2200Hz),alt(2250Hz)
           when after=_S,_X,_Z,_f,_h,_r,_v,_x two-back!=_T,_j,_y two-ahead!=_H three-ahead!=_c before=_I -> alt(2200Hz),alt(2250Hz)
           within two-back!=_T,_j,_y two-ahead!=_H three-ahead!=_c
-            when before=_r after=stops -> alt(2200Hz),alt(2250Hz)
-            when before=_B after=labiodentals -> alt(2200Hz),alt(2250Hz)
+            when before=_r after=stops or before=_B after=labiodentals -> alt(2200Hz),alt(2250Hz)
           end
         end
         when three-ahead!=_a next-stress=edge two-back!=_q before!=_T,_W two-ahead!=_T after!=alveolars -> 2200Hz,2250Hz
         within next-stress=edge
-          when before=_V after!=nasals -> alt(2200Hz),alt(2250Hz)
-          when before=_k after=fricatives -> alt(2200Hz),alt(2250Hz)
+          when before=_V after!=nasals or before=_k after=fricatives -> alt(2200Hz),alt(2250Hz)
         end
         within three-ahead!=_a
           within next-stress=edge two-back!=_q two-ahead!=_T before=_A,_B,_D,_E,_I,_O,_S,_U,_V,_b,_c,_e,_h,_j,_k,_n,_o,_p,_q,_u,_v,_x
-            when before!=_A -> 2200Hz,2250Hz
-            when after=fricatives -> 2200Hz,2250Hz
+            when before!=_A or after=fricatives -> 2200Hz,2250Hz
           end
           within next-stress!=edge
             when after=_y two-ahead=_@,_B,_E,_G,_O,_U,_V,_X,_Y,_b,_f,_q,_s,_t,_u,_v,_x,_y,_z -> 2200Hz,2250Hz
@@ -1624,8 +1563,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within two-ahead!=_z
           when two-back!=_l before=_e two-ahead!=_A,_B,_D,_E,_H,_S,_T,_V,_W,_X,_Y,_c,_d,_e,_j,_k,_m,_o,_p,_r,_t,_u,_v -> alt(2200Hz),alt(2250Hz)
           within three-ahead!=unlisted,_a,_j,_k,_l,_m,_n,_o,_p,_q,_r,_s,_t,_u,_v,_w,_x,_y,_z,edge
-            when before=_D after=_i -> alt(2200Hz),alt(2250Hz)
-            when two-back=_G before=_x -> alt(2200Hz),alt(2250Hz)
+            when before=_D after=_i or two-back=_G before=_x -> alt(2200Hz),alt(2250Hz)
             when two-back!=_G after=_t before=nasals -> alt(2200Hz),alt(2250Hz)
           end
         end
@@ -1674,8 +1612,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when three-ahead!=_a next-stress!=edge two-ahead!=pause,_h,_z after!=_y -> 2200Hz,2250Hz
         when before=_I after!=fricatives -> alt(2200Hz),alt(2250Hz)
         within three-ahead!=_a next-stress!=edge two-ahead!=pause,_h after=_B,_G,_I,_R,_S,_U,_W,_Y,_c,_d,_f,_g,_h,_i,_m,_o,_r,_s,_t,_u,_v,edge
-          when before!=labiodentals -> 2200Hz,2250Hz
-          when after=fricatives -> 2200Hz,2250Hz
+          when before!=labiodentals or after=fricatives -> 2200Hz,2250Hz
         end
       end
     end
@@ -1705,8 +1642,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when three-ahead=unlisted,_a,edge after=_O,_g,_n,_o before!=affricates -> 2800Hz
         when three-ahead=_B,_I,_S,_d,_g,_o,_r two-back!=_U,_Y,_b,_e,_x,edge after!=fricatives -> alt(2800Hz)
         within after=unlisted,pause,_D,_G,_T,_X,_a,_b,_h,_j,_q,_v,_x
-          when three-ahead=_B,_I,_S,_d,_g,_o,_r -> 2800Hz
-          when after=nasals two-back!=_a -> 2800Hz
+          when three-ahead=_B,_I,_S,_d,_g,_o,_r or after=nasals two-back!=_a -> 2800Hz
         end
       end
       otherwise -> alt(2800Hz)
@@ -1719,13 +1655,11 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when before!=unlisted,pause,_D,_G,_H,_T,_W,_X,_Y,_Z,_a,_c,_d,_e,_j,_k,_q,_t,_w,_x,_y,edge after=_a -> alt(2800Hz)
         when two-back=_o before=affricates -> 2800Hz
         within before=unlisted,pause,_D,_G,_T,_W,_X,_Y,_Z,_a,_c,_d,_e,_j,_k,_q,_t,_x,edge
-          when after!=_@,_G,_R,_W,_i,_m,_s,_y,edge -> alt(2800Hz)
-          when after=_@ before!=affricates -> alt(2800Hz)
+          when after!=_@,_G,_R,_W,_i,_m,_s,_y,edge or after=_@ before!=affricates -> alt(2800Hz)
         end
       end
       within after=_a
-        when three-ahead=_o two-back=vowels -> 2800Hz
-        when two-back=_u before=_V -> 2800Hz
+        when three-ahead=_o two-back=vowels or two-back=_u before=_V -> 2800Hz
       end
       when three-ahead!=_@,_E,_I,_R,_U,_V,_W,_Y,_e,_u after=_a -> alt(2800Hz)
       when after=_a three-ahead!=_I before=affricates -> alt(2800Hz)
@@ -1747,8 +1681,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within before!=_A,_E,_I,_O,_U,_e,_f,_g,_h,_k,_n,_u,_w
           when three-ahead=_d,_k,_l,_t,_w before!=_a -> 2800Hz
         end
-        when before=_R after=_@,_r -> 2800Hz
-        when before=_B,_W after=vowels -> 2800Hz
+        when before=_R after=_@,_r or before=_B,_W after=vowels -> 2800Hz
         when before=_V after=stops -> 2800Hz
       end
       when two-ahead!=vowels three-ahead!=_d,_k,_l,_t,_w after=_g before=_a -> 2800Hz
@@ -1800,14 +1733,12 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within two-ahead=unlisted,_D,_a,_k,edge
           when three-ahead=_V,_g,_k before=_O -> alt(2800Hz)
           within three-ahead!=_V,_g,_k before=pause,_H,_s
-            when stress=none -> alt(2800Hz)
-            when after!=_X before=glides -> alt(2800Hz)
+            when stress=none or after!=_X before=glides -> alt(2800Hz)
           end
         end
         when before=_O two-back=_j -> 2800Hz
         within two-ahead=unlisted,_D,_a,_k,edge three-ahead!=_V,_g,_k before!=pause,_H,_s two-back!=_R
-          when before!=_G -> alt(2800Hz)
-          when stress!=none -> alt(2800Hz)
+          when before!=_G or stress!=none -> alt(2800Hz)
         end
       end
     end
@@ -1866,8 +1797,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         end
         when two-back!=_G,_f,_i,_o stress=mandarin next-join!=syllable -> 3200Hz,2700Hz
         within formants=under-5
-          when two-back!=_G,_f,_i,_o -> alt(3200Hz),alt(2700Hz)
-          when three-ahead!=pause,_S,_k,_m,_w -> alt(3200Hz),alt(2700Hz)
+          when two-back!=_G,_f,_i,_o or three-ahead!=pause,_S,_k,_m,_w -> alt(3200Hz),alt(2700Hz)
         end
       end
       otherwise -> 3200Hz,2700Hz
@@ -1996,8 +1926,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when formants=at-least-5 -> 2800Hz,2700Hz
         alternate 2800Hz,2700Hz unless rate=8k formants=at-least-4
       end
-      when formants=at-least-5 -> 2750Hz
-      when three-ahead=_G,_W,_y two-ahead!=_R -> 2750Hz
+      when formants=at-least-5 or three-ahead=_G,_W,_y two-ahead!=_R -> 2750Hz
     end
     otherwise -> alt(2750Hz)
   end
@@ -2023,15 +1952,13 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
       within two-back!=_T
         within after=voiced
           within before!=_a formants=at-least-5
-            when two-ahead=_D stress!=none -> 2175Hz
-            when two-ahead=_y before!=_E,_c,_e,_x -> 2175Hz
+            when two-ahead=_D stress!=none or two-ahead=_y before!=_E,_c,_e,_x -> 2175Hz
             when two-ahead!=_D,_y three-ahead=_f before!=_B,_G,_O,_U,_X,_Y,_l,_o -> 2225Hz
           end
           within formants=at-least-5
             when before=_B two-ahead=_f,_h,_q -> 2300Hz
             within two-ahead!=voiced
-              when before=_O,_W,_e three-ahead=_e -> 2300Hz
-              when three-ahead=_h before=affricates -> 2300Hz
+              when before=_O,_W,_e three-ahead=_e or three-ahead=_h before=affricates -> 2300Hz
               within three-ahead!=_e,_h
                 when before=_A segment-index=under-5 -> 2300Hz
                 when three-ahead!=_R before=_i two-ahead!=alveolars -> 2300Hz
@@ -2128,8 +2055,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         end
         within two-back!=unlisted,pause,_D,_S,_T,_Z,_q before!=_a join=word
           within formants=at-least-5 three-ahead=_O syllables-left=under-8
-            when syllables-left=at-least-7 -> 2700Hz
-            when last-word!=no interior=under-27ms -> 2700Hz
+            when syllables-left=at-least-7 or last-word!=no interior=under-27ms -> 2700Hz
           end
           within two-back!=fricatives
             when formants=at-least-5 -> 2500Hz
@@ -2213,8 +2139,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         within previous-duration=under-62ms
           when formants=under-5 before=_d -> 2500Hz
           within formants=at-least-5 join=syllable
-            when before!=_@,_G,_I,_S,_W,_a,_c,_h,_n,_o,_z -> 2500Hz
-            when before=_G stress!=none -> 2500Hz
+            when before!=_@,_G,_I,_S,_W,_a,_c,_h,_n,_o,_z or before=_G stress!=none -> 2500Hz
           end
         end
         within two-back=unlisted,pause,_D,_S,_T,_Z,_q
@@ -2247,8 +2172,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when two-back!=nasals formants=under-5 before=_i two-ahead=pause -> alt(2700Hz)
         when three-ahead!=unlisted,_A,_W,_b,_d,_g,_k,_p,_q,_t,_y two-back=_y stress!=mandarin next-stress!=none -> 2700Hz
         within formants=under-5 three-ahead!=unlisted,_A,_W,_q,_y before!=_i
-          when two-back=_y -> alt(2700Hz)
-          when two-back=_h after!=_I -> alt(2700Hz)
+          when two-back=_y or two-back=_h after!=_I -> alt(2700Hz)
         end
         within two-back!=nasals formants=under-5 three-ahead=unlisted,_A,_W,_q,_y
           when before=vowels -> alt(2700Hz)
@@ -2293,8 +2217,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
           when two-back=_i after=_s -> 2600Hz
           within two-back!=_I,_i
             within after=_k
-              when before=_z -> 2500Hz
-              when before=_t stress!=none -> 2500Hz
+              when before=_z or before=_t stress!=none -> 2500Hz
             end
             when after=pause before=glides -> 2600Hz
             when before=_A after=_@ join=syllable -> 2400Hz
@@ -2363,8 +2286,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
             when two-back=_I,_R after!=velars -> 2600Hz
             otherwise -> 2425Hz
           end
-          when two-back=_n -> alt(2600Hz)
-          when two-back=_I after=alveolars -> alt(2600Hz)
+          when two-back=_n or two-back=_I after=alveolars -> alt(2600Hz)
         end
         otherwise -> alt(2425Hz)
       end
@@ -2381,15 +2303,13 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
         when two-back!=_y two-ahead=_h after=_W -> 2425Hz
         when two-ahead!=_h,_z after=_G two-back=_x stress!=none -> 2425Hz
         when after=_a two-back=_z two-ahead=pause -> 2425Hz
-        when after!=edge two-back!=_e -> alt(2425Hz)
-        when after=_a -> alt(2425Hz)
+        when after!=edge two-back!=_e or after=_a -> alt(2425Hz)
       end
     end
     within formants=at-least-5
       when after=_A two-back=palatals -> 2600Hz
       within after!=_A
-        when two-back=_I after=_n,_s -> 2600Hz
-        when two-back=_R after=pause -> 2600Hz
+        when two-back=_I after=_n,_s or two-back=_R after=pause -> 2600Hz
         when two-back!=_I,_R three-ahead=_f after=_@ stress=none -> 2600Hz
         when three-ahead=_D two-back=_A -> 2600Hz
       end
@@ -2433,8 +2353,7 @@ within sound=unlisted,_A,_B,_I,_O,_W,_a,_e,_f,_h,_i,_m,_n,_o,_q,_s,_v,_w,_x,_z,e
     within two-back!=_X,_e,_y
       within after=_Y,_r
         when before=fricatives -> 2450Hz
-        when stress=none -> 2300Hz
-        when before!=stops after!=fricatives -> 2300Hz
+        when stress=none or before!=stops after!=fricatives -> 2300Hz
         otherwise -> 2400Hz
       end
       when two-back=palatals three-ahead=_W,_d,_y -> 2600Hz
@@ -2492,8 +2411,7 @@ within sound=alveolars
       within formants=at-least-5
         within next-join=none
           when previous-class=vowel,diphthong join=none -> omit
-          when after!=_i -> 2400Hz
-          when before!=_W join!=none -> 2400Hz
+          when after!=_i or before!=_W join!=none -> 2400Hz
         end
         when after!=vowel-nuclei,_l -> 2400Hz
         otherwise -> omit
@@ -2519,16 +2437,14 @@ within sound=alveolars
           alternate 2400Hz when after!=_a before=_a
         end
         within word=mid two-ahead=_a
-          when after=_U before=nasals -> 2400Hz
-          when before=_d after=_s -> 2400Hz
+          when after=_U before=nasals or before=_d after=_s -> 2400Hz
           when before=_r after=labials -> 2400Hz
           when before=_A after=_x stress!=none -> 2400Hz
         end
         when two-ahead!=_a after=_a join=none -> omit
         within word=mid
           within two-ahead!=_a after=_a
-            when two-back=_v before=vowels -> 2400Hz
-            when two-back=_B before=_Y -> 2400Hz
+            when two-back=_v before=vowels or two-back=_B before=_Y -> 2400Hz
           end
           when after!=_R,_a before!=pause,_D,_T,_a,_d,_j,_q,_t two-ahead!=unlisted,pause,_H,_O,_Z,_a,_g,_h,_k,_n,_p,edge -> 2400Hz
         end
@@ -2575,8 +2491,7 @@ within sound=alveolars
         when stress!=mandarin two-back=_j syllable-size=under-5 -> alt(2700Hz)
         within formants=at-least-4
           within two-back!=unlisted,pause,_B,_I,_U,_W,_Y,_a,_b,_f,_k,_n,_o,_u,edge next-stress!=mandarin
-            when after!=_a -> 2700Hz
-            when two-back=alveolars -> 2700Hz
+            when after!=_a or two-back=alveolars -> 2700Hz
           end
           when two-back=unlisted,pause,_B,_I,_U,_W,_Y,_a,_b,_f,_k,_n,_o,_u,edge three-ahead=_@,_T,_V,_c,edge after!=fricatives -> 2700Hz
         end
@@ -2635,8 +2550,7 @@ within sound=pause,_G,_S
           when three-ahead=_U,_V,_b before=stops stress!=none -> alt(2000Hz),alt(2100Hz)
         end
         within word-size=at-least-9 after=_a
-          when three-ahead=_U,_V,_b -> 2000Hz,2100Hz
-          when two-back=_f before=stops -> 2000Hz,2100Hz
+          when three-ahead=_U,_V,_b or two-back=_f before=stops -> 2000Hz,2100Hz
           when two-back=_b before=fricatives -> 2000Hz,2100Hz
           when two-back!=_b,_f three-ahead=_f before!=affricates -> 2000Hz,2100Hz
           when two-back=_W before=_l -> 2000Hz,2100Hz
@@ -2672,8 +2586,7 @@ within sound=pause,_G,_S
             when syllable-index=at-least-9 two-back=_s formants=under-5 -> alt(2800Hz),alt(2100Hz)
           end
           within formants=at-least-4
-            when phrase-type!=yes-no -> fall-high,fall-low
-            when before!=_u -> fall-high,fall-low
+            when phrase-type!=yes-no or before!=_u -> fall-high,fall-low
           end
           otherwise -> alt(2800Hz),alt(2100Hz)
         end
@@ -2715,8 +2628,7 @@ within sound=pause,_G,_S
               when after=vowels -> 2600Hz
             end
             within before!=_A two-back!=_W
-              when two-ahead=_y after=fricatives -> 2600Hz
-              when two-ahead=_t after=_W -> 2600Hz
+              when two-ahead=_y after=fricatives or two-ahead=_t after=_W -> 2600Hz
             end
           end
           when before!=_@ formants=under-5 -> alt(2600Hz)
@@ -2765,8 +2677,7 @@ within sound=pause,_G,_S
           when after=vowels -> 3000Hz
           otherwise -> 2600Hz,3000Hz
         end
-        when after=_Z before=fricatives -> 2600Hz
-        when before=_r after=fricatives -> 2600Hz
+        when after=_Z before=fricatives or before=_r after=fricatives -> 2600Hz
       end
       within before=unlisted,pause,_W,_Z
         when after=_a -> 3000Hz
@@ -2821,8 +2732,7 @@ within sound=pause,_G,_S
           within after=_i
             when two-back!=fricatives stress=mandarin join=syllable -> 2250Hz
             within two-ahead=pause,_a,_d,_g,_l,_m,_t,_w,_x two-back=pause,_X,_b,_l,_n,_x,_y,edge
-              when two-back!=fricatives -> 2400Hz,2100Hz
-              when two-ahead=voiced -> 2400Hz,2100Hz
+              when two-back!=fricatives or two-ahead=voiced -> 2400Hz,2100Hz
             end
             otherwise -> 2250Hz
           end
@@ -2900,8 +2810,7 @@ within sound=pause,_G,_S
     within after=pause,_@,_B,_E,_G,_O,_R,_T,_W,_a,_c,_i,_k,_l,_m,_n,_o,_s,_t,_u,_y
       when after=fricatives sound=fricatives -> 2100Hz
       within after!=fricatives
-        when after=_t sound=fricatives -> 2100Hz
-        when after=labials sound=fricatives -> 2100Hz
+        when after=_t sound=fricatives or after=labials sound=fricatives -> 2100Hz
       end
     end
     when after!=pause,_@,_B,_E,_G,_O,_R,_T,_W,_a,_c,_i,_k,_l,_m,_n,_o,_s,_t,_u,_y sound=fricatives -> 2100Hz
@@ -2943,12 +2852,10 @@ within sound=pause,_G,_S
         when formants=at-least-5 -> 2600Hz
       end
       when formants=at-least-4 after=_A,_V,_Y,_c,_h,_i,_o,_p,_s,_x two-back=_s -> 2600Hz
-      when two-back=_S,_Z,_f,_h,_r,_s,_v,_z after=_e -> alt(2600Hz)
-      when after!=_A,_a,_e two-back=_l -> alt(2600Hz)
+      when two-back=_S,_Z,_f,_h,_r,_s,_v,_z after=_e or after!=_A,_a,_e two-back=_l -> alt(2600Hz)
       within formants=at-least-4 after=_A,_B,_O,_V,_W,_Y,_c,_e,_h,_i,_o,_p,_s,_x
         within two-back!=_s
-          when two-back!=palatals -> 2600Hz
-          when after!=vowels -> 2600Hz
+          when two-back!=palatals or after!=vowels -> 2600Hz
         end
         when after!=_Y two-back!=fricatives -> 2600Hz
       end
@@ -2995,8 +2902,7 @@ within sound=pause,_G,_S
           end
         end
         within before=_a
-          when after=fricatives sound=fricatives -> 2600Hz
-          when after=glides sound=fricatives -> 2600Hz
+          when after=fricatives sound=fricatives or after=glides sound=fricatives -> 2600Hz
           when after=nasals sound=fricatives -> 2600Hz
           when after!=_@,_A,_B,_E,_G,_H,_O,_R,_S,_T,_V,_W sound=fricatives -> 2600Hz
         end
@@ -3081,14 +2987,12 @@ within sound=labials
       end
       within before!=_u
         within after=_a
-          when three-ahead=_D before=vowels -> 2200Hz,2250Hz
-          when three-ahead=_V before=glides -> 2200Hz,2250Hz
+          when three-ahead=_D before=vowels or three-ahead=_V before=glides -> 2200Hz,2250Hz
           when three-ahead!=_D,_V two-back=_f stress=none -> 2200Hz,2250Hz
           when two-back!=_f three-ahead=_U before=fricatives -> 2200Hz,2250Hz
           within three-ahead!=_U,_V
             within two-back=velars
-              when before=_I sound!=_b -> 2200Hz,2250Hz
-              when before=_U stress=none -> 2200Hz,2250Hz
+              when before=_I sound!=_b or before=_U stress=none -> 2200Hz,2250Hz
             end
             when two-back=_H before=_@ -> 2200Hz,2250Hz
           end
@@ -3098,8 +3002,7 @@ within sound=labials
           end
         end
         within two-ahead=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_c,_d,_e,_g,_h,_i,_j,_l,_o,_u before!=_a
-          when after=_Z before!=fricatives -> alt(2200Hz),alt(2250Hz)
-          when after=_r sound!=_b -> alt(2200Hz),alt(2250Hz)
+          when after=_Z before!=fricatives or after=_r sound!=_b -> alt(2200Hz),alt(2250Hz)
         end
         within after!=_a two-ahead=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_c,_d,_e,_g,_h,_i,_j,_l,_o,_u
           when before!=_a -> 2200Hz,2250Hz
@@ -3112,8 +3015,7 @@ within sound=labials
           when before!=unlisted,_G,_R,_S,_T,_X,_Z,_a,_b,_f,_g,_n,_x,edge after=_c sound!=_b -> alt(2200Hz),alt(2250Hz)
           when after!=fricatives,_c before=_k -> alt(2200Hz),alt(2250Hz)
           within before!=unlisted,_G,_R,_S,_T,_X,_Z,_a,_b,_f,_g,_n,_x,edge after!=unlisted,pause,_D,_H,_R,_T,_W,_X,_Z,_a,_d,_j,_k,_l,_o,_q,_s,_x,edge
-            when after!=_O -> 2200Hz,2250Hz
-            when before=affricates -> 2200Hz,2250Hz
+            when after!=_O or before=affricates -> 2200Hz,2250Hz
           end
         end
         within two-ahead!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_c,_d,_e,_g,_h,_i,_j,_l,_o,_u two-back=_@,_A,_B,_E,_I,_R,_U,_V,_W,_Y,_c,_e,_i,_o,_u before=unlisted,_G,_R,_S,_T,_X,_Z,_a,_b,_f,_g,_n,_x,edge
@@ -3172,12 +3074,10 @@ within sound=stops
       when two-ahead!=_a after=_a two-back=_o before=_R -> 2500Hz
       when two-back!=_S,_o two-ahead=_Y before=_m stress=none -> 2500Hz
       within two-ahead!=unlisted,pause,_S,_X,_Z,_a,_d,_f,_g,_h,_k,_l,_n,_q,_r,_s,_t,_x,_y,_z,edge
-        when before=_W after=stops -> alt(2500Hz)
-        when after=_s before=_i -> alt(2500Hz)
+        when before=_W after=stops or after=_s before=_i -> alt(2500Hz)
       end
       within after!=_a two-ahead!=unlisted,pause,_S,_X,_Z,_a,_d,_f,_g,_h,_k,_l,_n,_q,_r,_s,_t,_x,_y,_z,edge
-        when before!=_a -> 2500Hz
-        when three-ahead=pause,_X,_a,_b,_f,_w after!=_A -> 2500Hz
+        when before!=_a or three-ahead=pause,_X,_a,_b,_f,_w after!=_A -> 2500Hz
       end
       when two-ahead=unlisted,pause,_S,_X,_Z,_f,_h,_l,_n,_q,_r,_s,_x,_y,_z,edge two-back=_@,_A,_B,_E,_O,_U,_V,_Y,_c,_o,_q,_u after=_A,_E,_I,_W,_c,_e,_l,_n,_o,_r,_t -> 2500Hz
       when after!=_A,_E,_I,_W,_a,_c,_e,_l,_n,_o,_r,_t two-back=_@,_A,_B,_E,_O,_U,_V,_Y,_c,_o,_q,_u two-ahead=_d,_s -> 2500Hz
@@ -3191,8 +3091,7 @@ within sound=stops
         end
         when two-ahead=unlisted,pause,_S,_X,_Z,_d,_f,_g,_h,_k,_l,_n,_q,_r,_s,_t,_x,_y,_z,edge two-back=_x after=_A,_t -> 2500Hz
         within two-back!=_@,_A,_B,_E,_O,_U,_V,_Y,_c,_o,_q,_u,_x
-          when before=_E after=_o -> 2500Hz
-          when before=_V after=_X -> 2500Hz
+          when before=_E after=_o or before=_V after=_X -> 2500Hz
         end
         within after=_@,_A,_E,_I,_R,_U,_V,_Y,_c,_i,_o,_u two-back!=_@,_A,_B,_E,_O,_U,_V,_Y,_c,_o,_q,_u,_x three-ahead!=_f,_v,_w
           when before=_u -> 2500Hz
@@ -3201,10 +3100,8 @@ within sound=stops
       otherwise -> alt(2500Hz)
     end
     within after!=unlisted,pause,_B,_D,_T,_a,_i,_j,_k,_p,_q,_v
-      when before=_a after!=_U,_Y,_w,edge -> alt(2500Hz)
-      when before=_h after=fricatives -> alt(2500Hz)
-      when before=_v after=stops -> alt(2500Hz)
-      when before=_m,_w after=palatals -> alt(2500Hz)
+      when before=_a after!=_U,_Y,_w,edge or before=_h after=fricatives -> alt(2500Hz)
+      when before=_v after=stops or before=_m,_w after=palatals -> alt(2500Hz)
     end
     within after=unlisted,pause,_B,_D,_T,_a,_i,_j,_k,_p,_q,_v
       when two-back=_i before=affricates -> 2500Hz
@@ -3224,28 +3121,22 @@ within sound=stops
         when word-size=under-10 formants=at-least-4 rate=8k -> 3000Hz
         when after=_a three-ahead=_b,_q before=affricates stress=none -> alt(3000Hz)
         within word-size=at-least-10 after=_a
-          when three-ahead=_b,_q before!=stops -> 3000Hz
-          when three-ahead=_W two-back=_R,_W,_v -> 3000Hz
-          when three-ahead=_I before=fricatives -> 3000Hz
-          when three-ahead=_i before=vowels -> 3000Hz
+          when three-ahead=_b,_q before!=stops or three-ahead=_W two-back=_R,_W,_v -> 3000Hz
+          when three-ahead=_I before=fricatives or three-ahead=_i before=vowels -> 3000Hz
           within three-ahead=unlisted,_I,_U,_b,_q,_u,_w,_x,_y,_z,edge
-            when before=_r -> 3000Hz
-            when two-back=_@ before=fricatives -> 3000Hz
+            when before=_r or two-back=_@ before=fricatives -> 3000Hz
           end
         end
         within two-ahead!=unlisted,pause,_D,_G,_H,_S,_X,_a,_b,_c,_d,_h,_k,_l,_n,_p,_q,_u,_y,_z,edge
-          when after=nasals before=affricates -> alt(3000Hz)
-          when after=_v before=stops -> alt(3000Hz)
+          when after=nasals before=affricates or after=_v before=stops -> alt(3000Hz)
         end
         within word-size=at-least-10 after!=_a two-ahead!=unlisted,pause,_D,_G,_H,_S,_X,_a,_b,_c,_d,_h,_k,_l,_n,_p,_q,_u,_y,_z,edge
-          when before!=_a -> 3000Hz
-          when two-back=_v,edge after!=diphthongs -> 3000Hz
+          when before!=_a or two-back=_v,edge after!=diphthongs -> 3000Hz
         end
         when two-back=_@,_A,_I,_V,_W,_Y,_o,edge before!=pause,_A,_T,_V,_W,_d,_e after!=_U -> alt(3000Hz)
         within word-size=at-least-10 after!=_a
           when two-ahead=unlisted,pause,_D,_G,_H,_S,_X,_a,_b,_c,_d,_h,_k,_l,_n,_p,_q,_u,_y,_z,edge two-back=_@,_A,_I,_V,_W,_Y,_o,edge -> 3000Hz
-          when three-ahead=_I,_e,_i before=_Y,_o,_w -> 3000Hz
-          when before=_Y after=vowels -> 3000Hz
+          when three-ahead=_I,_e,_i before=_Y,_o,_w or before=_Y after=vowels -> 3000Hz
           when three-ahead!=_I,_e,_i before=pause stress=none -> 3000Hz
         end
         otherwise -> alt(3000Hz)
@@ -3267,13 +3158,11 @@ within sound=stops
           alternate 2500Hz unless two-back!=_A,_G,_l,_n after=fricatives before=_X
         end
         within three-ahead!=unlisted,pause,_@,_A,_G,_W,_a,_b,_c,_g,_m,_r,_x,edge
-          when two-ahead=_V -> alt(2500Hz)
-          when two-back=_A after=stops -> alt(2500Hz)
+          when two-ahead=_V or two-back=_A after=stops -> alt(2500Hz)
           when two-ahead=_E after=stops -> alt(2500Hz)
         end
         within three-ahead=unlisted,pause,_@,_A,_G,_W,_a,_b,_c,_g,_m,_r,_x,edge
-          when after!=_R,_o,_p -> alt(2500Hz)
-          when stress!=none before!=_x -> alt(2500Hz)
+          when after!=_R,_o,_p or stress!=none before!=_x -> alt(2500Hz)
         end
       end
     end
@@ -3336,8 +3225,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
             within next-join=none
               alternate 2000Hz when formants=under-5 rate!=8k
             end
-            when phrase-type=exclamation -> alt(2300Hz)
-            when three-ahead=velars two-ahead=_@ -> alt(2300Hz)
+            when phrase-type=exclamation or three-ahead=velars two-ahead=_@ -> alt(2300Hz)
           end
           alternate 2300Hz when before!=_r formants=under-5 rate!=8k
         end
@@ -3361,8 +3249,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when two-back=_@,_B,_I,_U,_V,_W,_Y,_a,_c,_i,_u sound=_V -> 2200Hz
           within sound!=_U
             within two-back!=_@,_B,_I,_U,_V,_W,_Y,_a,_c,_i,_u
-              when stress=secondary -> 2200Hz
-              when three-ahead=_h before!=affricates -> 2200Hz
+              when stress=secondary or three-ahead=_h before!=affricates -> 2200Hz
             end
             when two-back=_n before=glides -> 2200Hz
           end
@@ -3387,8 +3274,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           alternate 2200Hz when rate!=8k
         end
         within formants=at-least-4
-          when before=_A rate=8k -> 2500Hz
-          when before!=_A two-ahead!=_a -> 2500Hz
+          when before=_A rate=8k or before!=_A two-ahead!=_a -> 2500Hz
         end
         otherwise -> alt(2500Hz)
       end
@@ -3407,13 +3293,11 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when before!=_@,_B,_I,_S,_U,_W,_b,_d,_e,_i,_m,_n,_o,_q,_r,_t,_v,_w,_z two-ahead!=_H,_i two-back!=vowels -> alt(2200Hz)
         end
         within three-ahead=_a
-          when two-back=_r after=fricatives -> 2200Hz
-          when two-back=_G after=_l -> 2200Hz
+          when two-back=_r after=fricatives or two-back=_G after=_l -> 2200Hz
           when after!=_n two-back=_s before=glides -> 2200Hz
         end
         within after!=_@,_A,_B,_E,_c,edge three-ahead=_a
-          when after!=_n -> alt(2200Hz)
-          when before!=_O,_j -> alt(2200Hz)
+          when after!=_n or before!=_O,_j -> alt(2200Hz)
           when before=affricates stress=none -> alt(2200Hz)
         end
         when two-ahead=_@,_B,_I,_Y,_c,_g,_i,_n,_o,_u after=_a before!=_b,_u -> alt(2200Hz)
@@ -3422,8 +3306,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when two-back!=_A,_B,_H,_I,_O,_S,_U,_X,_Y,_Z,_b,_c,_f,_g,_i,_o,_u,_x,edge after!=_u -> alt(2200Hz)
         end
         within two-ahead=_a
-          when before=_t after!=alveolars -> 2200Hz
-          when before=_f,_k after=retroflexes -> 2200Hz
+          when before=_t after!=alveolars or before=_f,_k after=retroflexes -> 2200Hz
         end
         when after!=_@,_A,_B,_E,edge three-ahead!=_a two-ahead=_a -> alt(2200Hz)
         within after=_a
@@ -3431,8 +3314,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when two-ahead!=pause,_G two-back=_n before!=stops -> 2200Hz
           when two-back!=_n two-ahead=_R before=labials -> 2200Hz
           within two-ahead!=_R
-            when two-back=_c before=nasals -> 2200Hz
-            when two-back=_i before=stops -> 2200Hz
+            when two-back=_c before=nasals or two-back=_i before=stops -> 2200Hz
             when two-back=_A before=retroflexes -> 2200Hz
           end
         end
@@ -3523,8 +3405,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
             alternate 2400Hz when formants=under-5 rate!=8k
           end
           within formants=under-5
-            when before=_a two-ahead!=affricates -> alt(2500Hz)
-            when before=_f next-join=none -> alt(2500Hz)
+            when before=_a two-ahead!=affricates or before=_f next-join=none -> alt(2500Hz)
             when two-ahead=unlisted,_@,_A,_B,_D,_H,_R,_W,_a,_b,_c,_d,_f,_h,_i,_l,_n,_u,_v,_x,_y before!=nasals -> alt(2500Hz)
           end
           otherwise -> 2500Hz
@@ -3536,8 +3417,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           within sound=glides
             when after=voiced before=affricates -> 2800Hz
             within formants=under-5
-              when two-back=_a -> alt(2800Hz)
-              when two-back=_T before!=affricates -> alt(2800Hz)
+              when two-back=_a or two-back=_T before!=affricates -> alt(2800Hz)
             end
           end
           within sound!=glides before!=glides
@@ -3579,8 +3459,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
         end
         when before=_H sound=glides -> 2500Hz
         when after=_i sound=glides -> omit
-        when after=_l sound=glides -> 2400Hz
-        when sound=_E before=_@ -> 2400Hz
+        when after=_l sound=glides or sound=_E before=_@ -> 2400Hz
         when after=_x sound=_E -> 2700Hz
         within formants=under-5
           when before=_@ after=_l -> 2400Hz
@@ -3608,8 +3487,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
     within before=unlisted,_A,_E,_O,_U,_W,_Y,_Z,_i,_u,edge
       within sound=glides
         within before=_U formants=under-5
-          when after=_a two-ahead!=pause -> alt(2400Hz)
-          when two-ahead=_a after!=glides -> alt(2400Hz)
+          when after=_a two-ahead!=pause or two-ahead=_a after!=glides -> alt(2400Hz)
           when after!=_a two-ahead!=_a two-back=_@ -> alt(2400Hz)
           when after=_z two-ahead=pause two-back!=glides -> alt(2400Hz)
         end
@@ -3632,8 +3510,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when after=_X -> omit
           within formants=under-5
             within after=_@,_E,_G,_O,_R,_S,_W,_Y,_Z,_b,_d,_g,_h,_i,_m,_o,_s,_t,_v,_x,_y,_z,edge
-              when two-back=_a -> alt(2400Hz)
-              when two-ahead=_a after!=_G,_S,_g -> alt(2400Hz)
+              when two-back=_a or two-ahead=_a after!=_G,_S,_g -> alt(2400Hz)
             end
             when after!=_@,_E,_G,_O,_R,_S,_W,_Y,_Z,_b,_d,_g,_h,_i,_m,_o,_s,_t,_v,_x,_y,_z,edge stress!=secondary -> alt(2400Hz)
           end
@@ -3720,8 +3597,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           when join!=syllable next-stress=mandarin after=_B,_G,_W,_n,_o three-ahead!=affricates -> 2400Hz
           when three-ahead!=velars two-back=_I stress=primary -> alt(2400Hz)
           within join!=syllable next-stress!=mandarin
-            when after!=_o three-ahead!=velars -> 2400Hz
-            when after=_@,_B -> 2400Hz
+            when after!=_o three-ahead!=velars or after=_@,_B -> 2400Hz
             when after!=diphthongs,_o stress=primary -> 2400Hz
           end
         end
@@ -3772,8 +3648,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
         end
         when syllable-size=under-5 formants=under-5 join=syllable before!=_U -> 2800Hz
         within two-back!=_H,_S,_X,_Z,_d,_f,_h,_k,_m,_p,_t,_v,_x,_z syllable-size=under-5
-          when formants=under-5 -> 2400Hz
-          when before=_I after=_l -> 2400Hz
+          when formants=under-5 or before=_I after=_l -> 2400Hz
         end
         when join!=syllable after=_l sound!=glides -> 2800Hz
         within two-back!=_H,_S,_X,_Z,_d,_f,_h,_k,_m,_p,_t,_v,_x,_z syllable-size=under-5 before!=_I
@@ -3781,8 +3656,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
         end
         when syllable-size=under-5 sound!=_E before=_U -> 2400Hz
         within two-back!=_H,_S,_X,_Z,_d,_f,_h,_k,_m,_p,_t,_v,_x,_z syllable-size=at-least-5
-          when sound=_R after=fricatives -> 2400Hz
-          when after=_l sound=glides -> 2400Hz
+          when sound=_R after=fricatives or after=_l sound=glides -> 2400Hz
           when sound!=glides,_R after!=_l before=_X -> 2700Hz
         end
         when syllable-size=at-least-5 sound!=glides,_R after!=_l before=_q -> 2700Hz
@@ -3833,8 +3707,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
             otherwise -> 2700Hz
           end
           within formants=under-4
-            when two-back!=_n,_t -> alt(2500Hz)
-            when before=fricatives stress=primary -> alt(2500Hz)
+            when two-back!=_n,_t or before=fricatives stress=primary -> alt(2500Hz)
           end
           within formants=at-least-4
             within rate=8k
@@ -3918,8 +3791,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
         within formants=under-5
           when stress!=secondary next-join!=syllable three-ahead!=_I,_S,_l,_n,_s,_y before!=stops -> alt(2400Hz)
           within rate=8k three-ahead=pause,_E,_G,_I,_S,_a,_b,_e,_l,_n,_s,_u,_y two-ahead=_@,_A,_O,_W,_X,_a,_e,_i,_o,_w,_y
-            when stress!=secondary -> 2400Hz
-            when previous-stress!=primary -> 2400Hz
+            when stress!=secondary or previous-stress!=primary -> 2400Hz
           end
           otherwise -> alt(2400Hz)
         end
@@ -3969,8 +3841,7 @@ within sound=_E,_H,_R,_U,_V,_c,_y
           within after!=glides syllable-size=under-3
             when three-ahead!=_h formants=under-5 rate!=8k -> alt(2700Hz)
             within formants=at-least-4 two-ahead!=_S,_o,_z two-back!=_@
-              when three-ahead!=_h -> 2700Hz
-              when before!=_l -> 2700Hz
+              when three-ahead!=_h or before!=_l -> 2700Hz
             end
             otherwise -> alt(2700Hz)
           end
@@ -4108,8 +3979,7 @@ within sound=_@,_Y,_r,_u
       within before=_a
         when two-ahead=pause,_@,_A,_D,_O,_R,_U,_V,_Y,_c,_d,_e,_h,_j,_k,_q,_s,_u,_y three-ahead=pause,_@,_H,_O,_R,_T,_X,_Z,_b,_e,_i,_k,_n,_p,_q,_x,_z,edge two-back=_G,_H,_I,_O,_S,_Y,_b,_d,_e,_h,_k,_m,_o,_r,_s,_y,edge -> 2300Hz
         within two-ahead!=pause,_@,_A,_D,_O,_R,_U,_V,_Y,_c,_d,_e,_h,_j,_k,_q,_s,_u,_y
-          when two-back=_W,_w after!=_R -> 2300Hz
-          when after=_E two-back=fricatives -> 2300Hz
+          when two-back=_W,_w after!=_R or after=_E two-back=fricatives -> 2300Hz
         end
         when two-ahead=_r after=_U -> 2300Hz
         when formants=under-5 -> alt(2300Hz)
@@ -4117,8 +3987,7 @@ within sound=_@,_Y,_r,_u
       within before!=_a
         within three-ahead=_a formants=under-5
           when before!=_B,_E,_G,_I,_O,_R,_X,_c,_d,_h,_m,_o,_p,_q,_r,_s,_u -> alt(2300Hz)
-          when after=_a before!=velars -> alt(2300Hz)
-          when after=_o before!=diphthongs -> alt(2300Hz)
+          when after=_a before!=velars or after=_o before!=diphthongs -> alt(2300Hz)
         end
         when three-ahead!=_a syllable-index=under-9 two-back=_i before=_q after=_c formants=under-5 -> alt(2300Hz)
         when syllable-index=under-9 three-ahead=_f two-back=_m formants=under-5 -> alt(2300Hz)
@@ -4197,8 +4066,7 @@ within sound=_@,_Y,_r,_u
         alternate 2350Hz when formants=under-5 rate!=8k
       end
       within formants=under-5
-        when two-back=_a two-ahead!=central-vowels -> alt(2400Hz)
-        when two-back!=nasals,_a before=_a -> alt(2400Hz)
+        when two-back=_a two-ahead!=central-vowels or two-back!=nasals,_a before=_a -> alt(2400Hz)
         when two-back=_w before!=fricatives -> alt(2400Hz)
       end
     end
@@ -4321,8 +4189,7 @@ within sound=_@,_Y,_r,_u
           when before=_u sound=fricatives -> 2150Hz
           when after=_m before=_r stress!=none sound!=fricatives -> 2400Hz,1800Hz
           within after!=_m before=_r
-            when next-join=none sound=_@ -> 2400Hz,1800Hz
-            when join!=none sound=_@ -> 2400Hz,1800Hz
+            when next-join=none sound=_@ or join!=none sound=_@ -> 2400Hz,1800Hz
           end
         end
         when after!=_m before=_r join!=none sound=_Y -> 2300Hz
@@ -4430,16 +4297,13 @@ within sound=voiced
     within three-ahead!=_@,_B,_I,_O,_R,_U,_V,_W,_c,_e,_u
       within rate=8k
         within two-back=_a
-          when three-ahead=labiodentals before!=affricates -> 2300Hz
-          when three-ahead=_G before=vowels -> 2300Hz
-          when three-ahead=_A before=nasals -> 2300Hz
-          when three-ahead=_i before=_q -> 2300Hz
+          when three-ahead=labiodentals before!=affricates or three-ahead=_G before=vowels -> 2300Hz
+          when three-ahead=_A before=nasals or three-ahead=_i before=_q -> 2300Hz
           when three-ahead!=voiced before=_R stress=none -> 2300Hz
         end
         when three-ahead!=voiced two-ahead=_e before=_Y -> 2300Hz
         within two-back=_a three-ahead!=voiced
-          when before=_X two-ahead=vowels -> 2300Hz
-          when two-ahead!=affricates,_e before=_i -> 2300Hz
+          when before=_X two-ahead=vowels or two-ahead!=affricates,_e before=_i -> 2300Hz
         end
         when two-ahead!=unlisted,pause,_X,_Z,_a,_f,_g,_h,_k,_l,_m,_n,_p,_r,_s,_v,_y,_z,edge before=_q two-back=fricatives -> alt(2300Hz)
         when two-ahead=_c before=_B -> alt(2300Hz)
@@ -4460,8 +4324,7 @@ within sound=voiced
         when two-ahead!=vowels two-back=_f,_i syllable-size=under-4 before=pause -> 2300Hz
         when two-back=_f,_i two-ahead!=_p,_s previous-stress!=none -> alt(2300Hz)
         within two-ahead!=vowels
-          when three-ahead!=_i,_k,_o two-back=_f,_i -> 2300Hz
-          when two-back=_V before=pause -> 2300Hz
+          when three-ahead!=_i,_k,_o two-back=_f,_i or two-back=_V before=pause -> 2300Hz
           when three-ahead!=_i,_k,_o two-back=_e before=_I -> 2300Hz
           when two-back=_e before=pause syllable-size=under-4 -> 2300Hz
           when three-ahead!=_i,_k,_o two-back=_B,_O,_W before=_@ -> 2300Hz
@@ -4523,8 +4386,7 @@ within before=_X
       within three-ahead!=_Y
         when three-ahead=_b two-ahead=_R,_t -> 2800Hz
         within three-ahead!=_b
-          when two-back=_d two-ahead=diphthongs -> 2800Hz
-          when two-back=_v two-ahead=_V -> 2800Hz
+          when two-back=_d two-ahead=diphthongs or two-back=_v two-ahead=_V -> 2800Hz
           when two-back=_x two-ahead=_A -> 2800Hz
         end
       end
@@ -4540,8 +4402,7 @@ within before=_X
         end
         when after=_Y -> 2350Hz
         within two-ahead!=_a
-          when after=_v two-back=_a -> alt(2800Hz)
-          when after=_Z three-ahead=_E -> alt(2800Hz)
+          when after=_v two-back=_a or after=_Z three-ahead=_E -> alt(2800Hz)
         end
         otherwise -> 2800Hz
       end
@@ -4563,16 +4424,14 @@ within before=_X
           end
           when two-ahead!=_A,_E,_G,_O,_U,_X,_c,_e,_h,_n,_o,_x,_z syllable-size=at-least-9 -> 2800Hz
           within two-ahead=_a
-            when previous-stress=edge -> 2800Hz
-            when after=_H two-back!=glides -> 2800Hz
+            when previous-stress=edge or after=_H two-back!=glides -> 2800Hz
           end
         end
         when two-back=_G,_S,_b,_g,_k,_l,_n,_z after=_c join=none -> alt(2800Hz)
         within three-ahead!=vowels
           when two-ahead!=_a two-back=_G,_S,_b,_g,_k,_l,_n,_z after=_@,_A,_B,_E,_I,_O,_b,_c,_p -> 2800Hz
           within two-back!=_G,_S,_a,_b,_g,_i,_k,_l,_n,_z two-ahead=_@,_R,_d,_q
-            when after!=retroflexes -> 2800Hz
-            when after!=voiced stress!=none -> 2800Hz
+            when after!=retroflexes or after!=voiced stress!=none -> 2800Hz
           end
           when two-ahead!=_A,_E,_G,_O,_U,_X,_a,_c,_e,_h,_n,_o,_x,_z two-back!=_G,_S,_a,_b,_g,_i,_k,_l,_n,_z after=stops -> 2800Hz
         end
@@ -4591,8 +4450,7 @@ within sound=_D
         within after=_a
           when two-back=_z two-ahead=_Y,_n -> 2300Hz
           when two-ahead=_i two-back=central-vowels three-ahead!=_l -> 2300Hz
-          when two-back=_s two-ahead=_@ -> 2300Hz
-          when two-back=_E two-ahead=affricates -> 2300Hz
+          when two-back=_s two-ahead=_@ or two-back=_E two-ahead=affricates -> 2300Hz
           when two-back=_I two-ahead=_X -> 2300Hz
           when two-ahead!=_i two-back=_o three-ahead=_z -> 2300Hz
         end
@@ -4608,8 +4466,7 @@ within sound=_D
         when two-back=_u after=diphthongs -> alt(2300Hz)
         within after!=_a two-back=_@,_A,_B,_E,_I,_O,_V,_W,_Y,_c,_e,_i,_o,_u,edge
           within two-ahead!=_A,_B,_G,_H,_Y,_a,_d,_g,_k,_l,_p,_v,_x after!=_G
-            when after!=_o -> 2300Hz
-            when two-back=vowels -> 2300Hz
+            when after!=_o or two-back=vowels -> 2300Hz
           end
           when after=vowels two-back=vowels -> 2300Hz
         end
@@ -4628,8 +4485,7 @@ within sound=_D
         end
         when syllable-size=under-7 after=_V stress=none two-back=palatals -> alt(2300Hz)
         within three-ahead!=vowels-or-pause syllable-size=under-7
-          when after=_V two-back=_S,_x -> 2300Hz
-          when after=_i two-back=_X,_s -> 2300Hz
+          when after=_V two-back=_S,_x or after=_i two-back=_X,_s -> 2300Hz
         end
         within two-back!=_@,_A,_B,_E,_I,_O,_V,_W,_Y,_c,_e,_i,_o,_u,edge syllable-size=under-7 three-ahead=_f
           when after=diphthongs -> 2300Hz
@@ -4657,8 +4513,7 @@ within sound=_D
     within two-ahead!=glides
       alternate 2400Hz when formants=reduced
     end
-    when formants=at-least-5 -> 2600Hz
-    when rate=8k formants=at-least-4 -> 2600Hz
+    when formants=at-least-5 or rate=8k formants=at-least-4 -> 2600Hz
   end
   otherwise -> alt(2600Hz)
 end
@@ -4666,8 +4521,7 @@ end
 within after=affricates
   within before=_W,_j,_q,_x
     when before!=diphthongs -> omit
-    when formants=at-least-5 -> 2800Hz
-    when rate=8k formants=at-least-4 -> 2800Hz
+    when formants=at-least-5 or rate=8k formants=at-least-4 -> 2800Hz
   end
   within before!=_W,_j,_q,_x
     within before=unlisted,_H,_X,_Y,_Z,edge
@@ -4733,17 +4587,14 @@ within after=affricates
           when before!=pause,_@,_A,_E,_I,_O,_U,_V,_b,_c,_e,_g,_i,_k,_m,_o,_p,_r,_v three-ahead!=pause,_E,_O,_V,_d,_f,_n,_o,_t,_x,_y,_z syllable-size=under-4 -> alt(2800Hz)
           when two-back=_f before=pause -> 2800Hz
           within before!=_@,_A,_E,_I,_O,_U,_b,_c,_e,_g,_i,_k,_m,_p,_r,_v three-ahead!=pause,_E,_O,_V,_d,_f,_n,_o,_t,_x,_y,_z syllable-size=at-least-4 two-back!=_@ segment-index=under-5
-            when before!=_R -> alt(2800Hz)
-            when two-back!=fricatives -> alt(2800Hz)
+            when before!=_R or two-back!=fricatives -> alt(2800Hz)
           end
         end
         within two-ahead!=_@,_A,_B,_E,_G,_I,_O,_R,_U,_V,_W,_Y,_b,_c,_i,_j,_o,_r,_u,_y
-          when two-ahead!=vowels -> 2800Hz
-          when three-ahead=diphthongs before!=_l -> 2800Hz
+          when two-ahead!=vowels or three-ahead=diphthongs before!=_l -> 2800Hz
         end
         when three-ahead!=diphthongs two-back=_Y before!=vowels -> 2800Hz
-        when before=_n two-back=_d -> 2800Hz
-        when before=_c two-back=_x -> 2800Hz
+        when before=_n two-back=_d or before=_c two-back=_x -> 2800Hz
         when before=_e two-back=_s -> 2800Hz
       end
     end
@@ -4764,8 +4615,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
           alternate 2800Hz when after!=_E,_G,_H,_I,_V,_W,_Y,_a,_c,_d,_e,_f,_g,_k,_l,_m,_r,_w,_y,edge before!=_g
         end
         within after=_O,_h
-          when stress=none -> 2800Hz
-          when after=diphthongs before!=fricatives -> 2800Hz
+          when stress=none or after=diphthongs before!=fricatives -> 2800Hz
         end
         when after=_l before=stops -> 2800Hz
       end
@@ -4790,8 +4640,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
           when after=fricatives stress!=none -> 2800Hz
         end
         within two-back=_a three-ahead!=pause,_A,_B,_D,_E,_V,_W,_Y,_d,_f,_h,_i,_j,_k,_m,_o,_u
-          when after!=_I,_R,_W,_k,_o -> alt(2800Hz)
-          when after=stops two-ahead!=fricatives -> alt(2800Hz)
+          when after!=_I,_R,_W,_k,_o or after=stops two-ahead!=fricatives -> alt(2800Hz)
         end
         when after!=_a before!=_a two-back=_a -> 2800Hz
         within syllable-size=under-7
@@ -4826,8 +4675,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
               when before!=palatals after=_s -> alt(2800Hz)
             end
             within three-ahead!=_c,_l after!=_H before!=palatals two-ahead=_s
-              when two-back=labials -> alt(2800Hz)
-              when two-back=_z after!=_W -> alt(2800Hz)
+              when two-back=labials or two-back=_z after!=_W -> alt(2800Hz)
             end
           end
           within two-back!=vowels-or-pause
@@ -4857,8 +4705,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
         end
         when two-back!=_o after=_z before=_t -> alt(2800Hz)
         within after!=_a,_d before!=_a syllable-size=at-least-7 three-ahead!=unlisted,_@,_A,_B,_D,_E,_G,_H,_I,_Y,_Z,_b,_e,_f,_g,_k,_o,_v two-ahead!=diphthongs
-          when two-back!=_o -> 2800Hz
-          when after!=_l -> 2800Hz
+          when two-back!=_o or after!=_l -> 2800Hz
         end
       end
     end
@@ -4868,8 +4715,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
         when before=pause,_D,_O,_T,_a,_d,_v,_z join!=none two-ahead=_G -> alt(2800Hz),alt(2100Hz)
         when after=_o before=stops -> 2800Hz
         within before=pause,_D,_O,_T,_a,_d,_v,_z join!=none
-          when after!=_i -> alt(2800Hz)
-          when before!=stops -> alt(2800Hz)
+          when after!=_i or before!=stops -> alt(2800Hz)
         end
         otherwise -> 2800Hz
       end
@@ -4883,26 +4729,22 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
           when two-ahead=_m -> alt(2800Hz)
         end
         within before=_D,_T,_a two-back=_@,_A,_R,_Y,_c,_o,edge
-          when after!=_m,edge -> alt(2800Hz)
-          when after=nasals stress!=none -> alt(2800Hz)
+          when after!=_m,edge or after=nasals stress!=none -> alt(2800Hz)
         end
         within after!=_a before=pause,_D,_T,_a,_d,_t two-back!=_@,_A,_R,_Y,_c,_o,edge
           when two-ahead=_G -> alt(2800Hz),alt(2100Hz)
           when two-ahead=_B,_E,_O after=voiced before!=stops -> alt(2800Hz)
         end
         within three-ahead!=_m
-          when after=_g two-back=_x -> 2800Hz
-          when two-back=_H after=_Y -> 2800Hz
+          when after=_g two-back=_x or two-back=_H after=_Y -> 2800Hz
         end
         within after!=_a
           within before=pause,_D,_T,_a,_d,_t two-back!=_@,_A,_R,_Y,_c,_o,edge two-ahead!=_B,_E,_O syllable-size=under-7
-            when three-ahead!=_m -> alt(2800Hz)
-            when after!=_V -> alt(2800Hz)
+            when three-ahead!=_m or after!=_V -> alt(2800Hz)
           end
           otherwise -> 2800Hz
         end
-        when two-back=_r before!=diphthongs -> 2800Hz
-        when three-ahead=_n before=fricatives -> 2800Hz
+        when two-back=_r before!=diphthongs or three-ahead=_n before=fricatives -> 2800Hz
       end
     end
   end
@@ -4915,14 +4757,12 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
       within two-ahead!=unlisted,pause,_D,_a,_k,_o,_y,edge
         when three-ahead=_a before=_c,_p -> 2800Hz
         within before!=_m
-          when two-back=_e after!=_X -> alt(2800Hz)
-          when two-back=_u after=_X -> alt(2800Hz)
+          when two-back=_e after!=_X or two-back=_u after=_X -> alt(2800Hz)
           when two-back!=_u two-ahead=_x after!=_X -> alt(2800Hz)
         end
         when two-back!=_e,_u two-ahead!=_x three-ahead=_@ before=vowels -> alt(2800Hz)
         within three-ahead!=_a two-back!=unlisted,pause,_A,_D,_E,_I,_O,_T,_Y,_a,_g,_k,_l,_n,_y segment-index=under-7
-          when before!=_m -> 2800Hz
-          when two-back=vowels-or-pause -> 2800Hz
+          when before!=_m or two-back=vowels-or-pause -> 2800Hz
         end
       end
       within two-ahead=unlisted,pause,_D,_a,_k,_o,_y,edge
@@ -4930,8 +4770,7 @@ within before!=unlisted,_H,_S,_X,_Y,_Z,_j,_q,_x,edge
         when two-back!=vowels,_g,_n,_x two-ahead=pause before=_I,_O,_U,_c,_e,_o,_u -> 2800Hz
         when two-ahead!=pause three-ahead=_I -> 2800Hz
         within two-back!=_U,_Y,_g,_n,_x two-ahead!=pause
-          when before=labiodentals stress!=none -> 2800Hz
-          when before=_e three-ahead=alveolars -> 2800Hz
+          when before=labiodentals stress!=none or before=_e three-ahead=alveolars -> 2800Hz
         end
       end
     end
@@ -4969,8 +4808,7 @@ within after!=unlisted,_B,_D,_R,_T,_a,_i,_j,_q,_y
         alternate 2800Hz,2500Hz when word-size=at-least-12 formants=under-5
       end
       within formants=under-5
-        when before=affricates stress!=none -> alt(2800Hz)
-        when after=voiced before=_j -> alt(2800Hz)
+        when before=affricates stress!=none or after=voiced before=_j -> alt(2800Hz)
         when before!=affricates stress=none -> alt(2800Hz)
       end
     end
@@ -4986,8 +4824,7 @@ within after!=unlisted,_B,_D,_R,_T,_a,_i,_j,_q,_y
     within two-ahead!=unlisted,_@,_U,_Z,_u,_w,edge
       within sound=affricates
         within formants=under-4
-          when three-ahead!=_G -> alt(2100Hz)
-          when after=_@ join=syllable -> alt(2100Hz)
+          when three-ahead!=_G or after=_@ join=syllable -> alt(2100Hz)
           otherwise -> alt(2500Hz)
         end
         within three-ahead=_G two-ahead=_a
@@ -5005,8 +4842,7 @@ within after!=unlisted,_B,_D,_R,_T,_a,_i,_j,_q,_y
         when after=palatal-pair -> omit
         when formants=under-4 -> alt(2800Hz)
         within formants=under-5
-          when two-back=_a after!=_H,_v -> alt(2800Hz)
-          when three-ahead=_a after=alveolars -> alt(2800Hz)
+          when two-back=_a after!=_H,_v or three-ahead=_a after=alveolars -> alt(2800Hz)
         end
       end
       within before!=palatals
@@ -5016,8 +4852,7 @@ within after!=unlisted,_B,_D,_R,_T,_a,_i,_j,_q,_y
           when formants=under-4 -> alt(2800Hz),alt(2450Hz)
           alternate fall-high,fall-mid when two-ahead=_a formants=under-5
         end
-        when formants=under-4 -> alt(2800Hz)
-        when after=_g formants=under-5 -> alt(2800Hz)
+        when formants=under-4 or after=_g formants=under-5 -> alt(2800Hz)
         when after=pause,_S,_X,_Z,_r,_x word-size=at-least-12 formants=under-5 -> alt(2800Hz)
       end
     end
@@ -5066,8 +4901,7 @@ within after!=unlisted,_B,_D,_R,_T,_a,_i,_j,_q,_y
           within formants=under-5
             when after=_G two-back!=_V -> alt(2500Hz)
             within three-ahead!=pause,_@,_A,_B,_D,_H,_I,_S,_T,_W,_b,_c,_d,_f,_k,_o,_p,_q,_u,_v,_w,_x
-              when after!=_V,_W,_X,_e,_u -> alt(2500Hz)
-              when next-stress=none two-back!=fricatives -> alt(2500Hz)
+              when after!=_V,_W,_X,_e,_u or next-stress=none two-back!=fricatives -> alt(2500Hz)
             end
           end
           otherwise -> 2500Hz
@@ -5141,15 +4975,12 @@ within after=_B,_R,_a
         within after=_R
           alternate 2000Hz when two-ahead!=_B,_G,_O,_V,_b,_c,_d,_e,_i,_m,_o,_t,_v,_z three-ahead!=_g
         end
-        when two-back=_Z two-ahead=fricatives -> 2000Hz
-        when two-back=_n two-ahead=stops -> 2000Hz
+        when two-back=_Z two-ahead=fricatives or two-back=_n two-ahead=stops -> 2000Hz
         when two-back=_z two-ahead=_f,_m -> 2000Hz
         when two-back=_Y two-ahead=_i,_s three-ahead!=affricates -> 2000Hz
-        when two-back=_i two-ahead=_r,_y -> 2000Hz
-        when two-back=_A two-ahead=nasals -> 2000Hz
+        when two-back=_i two-ahead=_r,_y or two-back=_A two-ahead=nasals -> 2000Hz
         within three-ahead=pause,_@,_A,_B,_D,_E,_G,_H,_I,_O,_R,_S,_T
-          when two-back=_c two-ahead=affricates -> 2000Hz
-          when two-ahead=_m two-back=diphthongs -> 2000Hz
+          when two-back=_c two-ahead=affricates or two-ahead=_m two-back=diphthongs -> 2000Hz
           when two-back=_u two-ahead=retroflexes -> 2000Hz
         end
         within two-back!=_Z
@@ -5225,8 +5056,7 @@ within after!=_B,_R,_a
       within before=glides
         alternate 2800Hz,2500Hz when formants=under-5
       end
-      when formants=under-4 -> alt(2800Hz)
-      when two-ahead=_a formants=under-5 -> alt(2800Hz)
+      when formants=under-4 or two-ahead=_a formants=under-5 -> alt(2800Hz)
     end
     within before!=palatals
       when before!=fricatives -> fall-high,fall-mid
@@ -5240,8 +5070,7 @@ within after!=_B,_R,_a
     end
     within formants=at-least-4 words-left=under-12
       when three-ahead=_m two-back!=fricatives -> alt(2300Hz)
-      when three-ahead!=_a -> 2300Hz
-      when formants=at-least-5 -> 2300Hz
+      when three-ahead!=_a or formants=at-least-5 -> 2300Hz
     end
     otherwise -> alt(2300Hz)
   end

@@ -105,16 +105,14 @@ within sound=fricatives
   end
   when sound=voiced after=l -> 54dB A R
   within before=pause,E,L,a,c,e,i,o,p,s,t,u,A,x join=none
-    when stress!=none -> 60dB A R
-    when sound=voiced -> 60dB A R
+    when stress!=none or sound=voiced -> 60dB A R
   end
   when after!=unlisted,G,N,l,m,n sound=voiced before!=vowels -> 60dB A R
   when sound!=voiced stress!=none join=syllable -> 60dB A R
   when before=pause,E,L,a,c,e,i,o,p,s,t,u,A,x after=unlisted,G,N,l,m,n sound=voiced -> 57dB A R
   when sound=voiced after=nasals -> 57dB A R
   within before!=pause,E,L,a,c,e,i,o,p,s,t,u,A,x
-    when sound=voiced -> 60dB A R
-    when stress!=none join!=word,pause,edge -> 60dB A R
+    when sound=voiced or stress!=none join!=word,pause,edge -> 60dB A R
   end
   otherwise -> 56dB A R
 end
@@ -129,13 +127,11 @@ within tail=under-16ms
       otherwise -> burst 58dB
     end
     within before=G,L,N,R,S,f,l,m,s,v
-      when next-join=none -> burst 54dB
-      when next-stress!=none next-join=syllable -> burst 54dB
+      when next-join=none or next-stress!=none next-join=syllable -> burst 54dB
       otherwise -> burst 58dB
     end
     within before!=E,Z,a,d,e,i,r,u,y
-      when after=N,g,r,z before!=coronals -> burst 55dB
-      when after=nasals before!=coronals -> burst 55dB
+      when after=N,g,r,z before!=coronals or after=nasals before!=coronals -> burst 55dB
       when after=R,Z,b,d,v before!=coronals -> burst 55dB
       otherwise -> 0dB A B
     end
@@ -145,8 +141,7 @@ within tail=under-16ms
         within stress=none
           when before=vowels join=syllable -> 0dB A B
           within before!=vowels next-join!=none
-            when two-ahead=c,l,o,r,w,y next-stress!=none -> burst 54dB
-            when two-back=edge two-ahead=a -> burst 54dB
+            when two-ahead=c,l,o,r,w,y next-stress!=none or two-back=edge two-ahead=a -> burst 54dB
             otherwise -> burst 58dB
           end
         end
@@ -177,8 +172,7 @@ within tail=at-least-16ms
   within sound=voiced
     when before=unlisted,c,d,o,w,A,x,edge -> decay 57dB
     within before=G,L,N,R,S,f,l,m,s,v
-      when next-join=none -> decay 59dB
-      when next-stress!=none before!=retroflexes -> decay 59dB
+      when next-join=none or next-stress!=none before!=retroflexes -> decay 59dB
       otherwise -> decay 63dB
     end
     when after=E,c stress=none before=E,e join=syllable -> 0dB A B
@@ -193,8 +187,7 @@ within tail=at-least-16ms
       end
       otherwise -> decay 56dB
     end
-    when after=pause,edge before=liquids -> decay 65dB
-    when before=liquids after!=voiced -> decay 65dB
+    when after=pause,edge before=liquids or before=liquids after!=voiced -> decay 65dB
     when before!=pause,b,g,k,n,p,t,z -> decay 55dB
     within before=pause,z
       when next-join=none -> decay 56dB

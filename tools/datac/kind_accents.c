@@ -280,14 +280,15 @@ void dc_accents_compile(clarus_datac *dc, dc_accent *table, int count)
     bool timed = false;
 
 #define FAIL(...) do { clarus_datac_error(dc, file, line, __VA_ARGS__); return; } while (0)
-    for (int i = 0; i < file->nline; i++) {
+    dc_alternatives arms = { 0 };
+    for (int i = 0; i < file->nline; i += !arms.next) {
         char *w[CLARUS_MATCH_FIELDS + 6];
-        int n = clarus_datac_words(file->line[i].text, w, CLARUS_COUNT(w));
+        int n = dc_rule_words(dc, &arms, file->line[i].text, w, CLARUS_COUNT(w));
         line = file->line[i].no;
         if (!n || (n > 0 && w[0][0] == '#'))
             continue;
         if (n < 0)
-            FAIL("too many words in accent instruction");
+            FAIL("too many words or invalid alternatives in accent instruction");
         if (!strcmp(w[0], "height") || !strcmp(w[0], "time")) {
             if (depth || (a && !stack[0].closed))
                 FAIL("finish the preceding accent rule with end or otherwise");

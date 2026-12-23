@@ -52,16 +52,14 @@ transition-parts
     within word-accent=accented,nuclear stress!=none
       when word-type=plain,fall -> single
       within word-type=plain,rise,fall
-        when join!=syllable -> single
-        when sound=a,c,e,u before!=b -> single
+        when join!=syllable or sound=a,c,e,u before!=b -> single
       end
     end
     otherwise -> divided
   end
   within after=pause,E,a,c,e,i,o,u join=word
     within sound=vowels
-      when word-type!=plain,rise,fall -> divided
-      when word-accent!=accented,nuclear -> divided
+      when word-type!=plain,rise,fall or word-accent!=accented,nuclear -> divided
       when sound=E,c carry!=before -> divided
     end
     when stress!=none word-accent=accented,nuclear word-type=plain,rise,fall -> single
@@ -72,8 +70,7 @@ transition-parts
     within three-ahead=u
       when before=k sound=o after!=pause,S,f,k,p,s,t -> divided
       when before=k sound=E,a,c,e,i,u phrase-tone!=low word-accent!=accented -> divided
-      when before=s sound=a -> divided
-      when before=n after=e -> divided
+      when before=s sound=a or before=n after=e -> divided
     end
     within three-ahead!=u
       when before=l after=e sound=vowels -> divided
@@ -81,12 +78,10 @@ transition-parts
       within syllable-from-end=under-5
         within before=G,N,m,n
           when three-ahead!=pause,E,S,n,o,s,t,y,edge stress!=none word-type=plain,fall -> single
-          when three-ahead!=pause,E,S,n,o,s,t,y,edge join!=none -> divided
-          when join!=none sound=E -> divided
+          when three-ahead!=pause,E,S,n,o,s,t,y,edge join!=none or join!=none sound=E -> divided
         end
         within before=r
-          when after=a sound=vowels -> divided
-          when after=i sound=o -> divided
+          when after=a sound=vowels or after=i sound=o -> divided
           when after=o sound=vowels -> divided
         end
         when before=v join!=none sound=vowels -> divided
@@ -97,8 +92,7 @@ transition-parts
     end
   end
   within sound=unlisted,pause,E,Z,c,i,o,u,edge two-back!=r after=o
-    when stress=none -> divided
-    when nuclear-tone!=exclamation,final -> divided
+    when stress=none or nuclear-tone!=exclamation,final -> divided
   end
   within after!=o
     when two-back=Z sound=unlisted,pause,E,e,o,u,w,edge -> divided
@@ -112,8 +106,7 @@ transition-parts
       when two-back!=L,r sound=e stress=none -> divided
       when two-back!=b,f,r sound=E -> divided
       within sound=unlisted,pause,G,Z,a,i,o,u,edge after!=e two-ahead!=E,a,k,v syllables-left=under-29
-        when two-back!=L,Z,p,r -> divided
-        when two-back=p word-type!=plain -> divided
+        when two-back!=L,Z,p,r or two-back=p word-type!=plain -> divided
       end
     end
   end
@@ -172,14 +165,12 @@ release
     within next-join!=none
       when before=d sound=d -> none
       when sound!=G,S,f,g,k,p,s,t before=d -> minimum
-      when before=S,s,t sound!=G,d,g,k -> none
-      when before=S,b,d,s,t sound!=G,S,d,f,g,k,p,s,t -> none
+      when before=S,s,t sound!=G,d,g,k or before=S,b,d,s,t sound!=G,S,d,f,g,k,p,s,t -> none
     end
   end
   when before!=S,b,d,s,t after!=unlisted,L,N,R,b,f,t sound=b,m,p,w -> minimum
   within sound=S,f,k,p,s,t
-    when after!=unlisted,L,N,R,f,t before=L,N,y -> medium
-    when before=w -> medium
+    when after!=unlisted,L,N,R,f,t before=L,N,y or before=w -> medium
   end
   within after=unlisted,L,N,R,f,t
     when sound!=d before=y -> 30ms

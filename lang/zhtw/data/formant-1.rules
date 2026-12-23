@@ -84,16 +84,14 @@ within sound=pause,_S,_l,_m,_n,_s,_v,_w,_y,_z
       when join=none sound=_l -> omit
       within next-join!=syllable,word
         when before=_V sound=_l -> 300Hz,350Hz
-        when sound!=_n -> 300Hz
-        when phrase!=mid -> 300Hz
+        when sound!=_n or phrase!=mid -> 300Hz
       end
       when before=_y -> 250Hz
     end
     within sound=glides
       when after=_l -> 420Hz
       when before=pause after=vowels -> omit
-      when after!=_i next-join!=word -> 300Hz
-      when after=fricatives -> 300Hz
+      when after!=_i next-join!=word or after=fricatives -> 300Hz
       when before=unlisted,_E,_H,_O,_W,_Z,_a,edge after!=_i -> 300Hz
     end
     when interior=at-least-3ms before=_y sound=_n -> 250Hz
@@ -289,8 +287,7 @@ within sound=_B,_H,_e,_u
     within stress=none
       when previous-stress=secondary after=fricatives -> 675Hz
       within previous-stress!=secondary
-        when word-accent!=nuclear -> 675Hz
-        when two-back!=_W,_e before!=_t -> 675Hz
+        when word-accent!=nuclear or two-back!=_W,_e before!=_t -> 675Hz
       end
     end
     within stress!=none
@@ -309,8 +306,7 @@ within sound=_B,_H,_e,_u
     within after=_h,_l,_m
       when two-back=_@,_B,_G,_O,_R,_V,_W,_Y,_a,_c,_e,_n two-ahead!=affricates -> 800Hz,650Hz
       within two-back!=_@,_B,_G,_O,_R,_V,_W,_Y,_a,_c,_e,_n
-        when previous-stress!=primary -> 800Hz,650Hz
-        when interior=at-least-89ms before!=stops -> 800Hz,650Hz
+        when previous-stress!=primary or interior=at-least-89ms before!=stops -> 800Hz,650Hz
       end
     end
     when after=_d,_n,_s,_t,_z next-join=syllable -> 800Hz,650Hz
@@ -386,8 +382,7 @@ within sound=_A,_V,_r
       when three-ahead!=_E,_X,_Z,_a,_f,_g,_j,_k,_t,_y,_z -> 720Hz
       when before!=_@,_D,_G,_H,_O,_T,_W,_a,_b,_h,_m,_o,_y two-ahead!=nasals -> 720Hz
     end
-    when two-back!=unlisted,_D,_T,_b,_j,_m,_n,_p,_q,_x -> 700Hz
-    when after=_H -> 700Hz
+    when two-back!=unlisted,_D,_T,_b,_j,_m,_n,_p,_q,_x or after=_H -> 700Hz
     within before=pause,_@,_A,_D,_E,_G,_H,_I,_O,_R,_T,_U,_V,_W,_X,_Y,_a,_z
       within two-back=fricatives two-ahead=_S,_T,_X,_b,_k,_p,edge three-ahead!=_A
         when before=voiced -> 700Hz
@@ -399,8 +394,7 @@ within sound=_A,_V,_r
         when stress!=none formants=at-least-5 syllable-size=under-6 -> 700Hz
       end
     end
-    when before=_k two-back=fricatives -> 700Hz
-    when before=_t two-ahead=_x -> 700Hz
+    when before=_k two-back=fricatives or before=_t two-ahead=_x -> 700Hz
   end
   otherwise -> 650Hz
 end
@@ -456,11 +450,9 @@ end
 
 within interior=under-16ms
   within stress!=none
-    when two-back=_l after=_H,_Y -> 700Hz
-    when two-back=_y after=_Y -> 700Hz
+    when two-back=_l after=_H,_Y or two-back=_y after=_Y -> 700Hz
     within after!=_S,_X,_Z,_b,_d,_g,_i,_k,_l,_m,_n,_p,_s,_t,_v,_w,_x,_y,_z,edge
-      when two-back!=_r -> 750Hz
-      when after!=glides -> 750Hz
+      when two-back!=_r or after!=glides -> 750Hz
     end
     otherwise -> 700Hz
   end
@@ -469,8 +461,7 @@ within interior=under-16ms
     when after=velars -> 750Hz
   end
   within previous-stress!=secondary
-    when two-back=_u after=_d -> 700Hz
-    when two-back=_i next-join=word -> 700Hz
+    when two-back=_u after=_d or two-back=_i next-join=word -> 700Hz
     when two-back!=_u after=_y next-join=word before!=stops -> 700Hz
   end
   otherwise -> 675Hz
@@ -479,8 +470,7 @@ end
 within after!=_S,_X,_Z,_b,_d,_g,_i,_k,_l,_m,_n,_p,_s,_t,_v,_w,_x,_y,_z,edge
   when stress=none next-join!=word -> back-step,back-low
   within stress!=none
-    when two-back=_l after=_H,_Y -> back-middle,back-low
-    when after=_Y two-back=_n,_y -> back-middle,back-low
+    when two-back=_l after=_H,_Y or after=_Y two-back=_n,_y -> back-middle,back-low
     when two-back=_r after=glides -> back-middle,back-low
   end
   otherwise -> back-high,back-step

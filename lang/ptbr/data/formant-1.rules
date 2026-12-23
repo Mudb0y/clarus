@@ -14,10 +14,8 @@ within sound!=unlisted,E,W,a,a~,c,e,e~,i,i~,ly,o,o~,p,u~,edge
 end
 
 within sound=unlisted,E,W,a~,c,e~,i~,ly,o,o~,p,u~,edge
-  when tail=at-least-4ms -> end
-  when interior=under-16ms sound=oral-stops -> end
-  when before!=unlisted,pause,R,r,M,edge sound=oral-stops -> end
-  when before=liquids sound=oral-stops -> end
+  when tail=at-least-4ms or interior=under-16ms sound=oral-stops -> end
+  when before!=unlisted,pause,R,r,M,edge sound=oral-stops or before=liquids sound=oral-stops -> end
 end
 otherwise -> release
 
@@ -66,8 +64,7 @@ within sound!=unlisted,E,W,a,a~,c,e,e~,i,i~,ly,o,o~,p,u~,edge
     within sound=pause,Y,r
       within after!=unlisted,a~,e~,i~,o~,u~
         within sound!=glides
-          when before=pause sound!=liquids -> omit
-          when before!=pause after!=edge -> omit
+          when before=pause sound!=liquids or before!=pause after!=edge -> omit
           otherwise -> 450Hz
         end
         when after!=vowels -> omit
@@ -93,14 +90,12 @@ within sound!=unlisted,E,W,a,a~,c,e,e~,i,i~,ly,o,o~,p,u~,edge
                 when two-back=b,k,n,r three-ahead=S,b,k,l,p,M,notyet two-ahead!=e~ -> 250Hz,300Hz
                 when three-ahead=b,g,r after!=e two-ahead=nasals -> 275Hz
                 within two-back!=b,k,n,r
-                  when three-ahead=b,g,r -> 250Hz,300Hz
-                  when carry!=before -> 250Hz,300Hz
+                  when three-ahead=b,g,r or carry!=before -> 250Hz,300Hz
                 end
                 when two-back=t three-ahead=s,t word-size=at-least-3 -> 250Hz,300Hz
                 within two-back!=b,k,n,r
                   within two-back!=t three-ahead=p
-                    when after=i -> 250Hz,300Hz
-                    when two-back=oral-stops after=e -> 250Hz,300Hz
+                    when after=i or two-back=oral-stops after=e -> 250Hz,300Hz
                   end
                   when two-back=labials three-ahead=alveolars -> 250Hz,300Hz
                 end
@@ -519,8 +514,7 @@ within before=unlisted,N,ly,M,edge
         end
         within after!=a
           within after=pause,N,ly,M,edge,unlisted
-            when two-ahead!=Y,b,e,k,ly,t,u~ -> 500Hz
-            when two-back!=E,a~,c,i~,o two-ahead=alveolars -> 500Hz
+            when two-ahead!=Y,b,e,k,ly,t,u~ or two-back!=E,a~,c,i~,o two-ahead=alveolars -> 500Hz
             otherwise -> 600Hz
           end
           within two-back!=unlisted,pause,d,p,r,edge
@@ -530,8 +524,7 @@ within before=unlisted,N,ly,M,edge
                 when syllable=mid after=f two-ahead!=Z,m -> a-mid
                 when after!=unlisted,pause,N,R,Z,f,g,l,ly,p,r,s,t,v,w,z,M,edge syllable=mid three-ahead=palatals -> a-mid
                 within syllable=mid three-ahead=palatals
-                  when after=velars stress=none -> a-mid
-                  when after=z before=liquids -> a-mid
+                  when after=velars stress=none or after=z before=liquids -> a-mid
                 end
                 within after!=unlisted,pause,N,ly,p,r,w,M,edge syllable=mid
                   when after!=stops,f three-ahead=n -> a-mid
@@ -574,8 +567,7 @@ within before=unlisted,N,ly,M,edge
                 when syllable=only three-ahead!=E,R,S,Y,a,a~,c,d,e,g,k,l,ly,m,n,u~,v,M two-back!=ly,n,o,z after=E -> a-mid
                 when two-ahead!=d syllable=only after=i before=liquids -> 525Hz
                 within after!=unlisted,pause,N,a~,ly,p,r,w,M,edge syllable=only three-ahead!=E,R,S,Y,a,a~,c,d,e,g,k,l,ly,m,n,u~,v,M two-back!=ly,n,o,z two-ahead!=i
-                  when after!=e~ -> a-mid
-                  when two-ahead!=a,u -> a-mid
+                  when after!=e~ or two-ahead!=a,u -> a-mid
                 end
                 when after!=unlisted,pause,N,Z,ly,p,r,s,w,M,edge two-ahead!=d syllable=only -> 525Hz
                 within two-ahead!=d
@@ -608,8 +600,7 @@ within before=unlisted,N,ly,M,edge
                   when two-ahead!=fricatives,nasals two-back=n -> a-mid
                 end
                 within two-back!=a~,e,o,u stress=none three-ahead!=R,Z,a,b,i,k,o~,r,edge after=R,S,W,a~,b,c,e,e~,f,g,i,i~,o,t,u,u~ two-ahead=a,e~,l,m,n,o,o~,t,y,z
-                  when two-ahead!=fricatives -> 525Hz
-                  when two-back!=liquids -> 525Hz
+                  when two-ahead!=fricatives or two-back!=liquids -> 525Hz
                 end
                 within two-ahead=unlisted,pause,E,Z,a~,i,i~,k,u,v,M,edge after!=unlisted,pause,E,N,Z,ly,m,o~,p,r,s,v,w,y,z,M,edge stress=none
                   when three-ahead!=R,Z,b,i,k,o~,r,edge two-back=glides -> 525Hz
@@ -617,8 +608,7 @@ within before=unlisted,N,ly,M,edge
                 when stress=none after=a~,o before=liquids -> a-mid
                 within two-ahead!=d
                   within two-back!=a~,e,o,u stress=none three-ahead=R,Z,b,i,k,o~,r,edge
-                    when after=a~,i~,o -> 525Hz
-                    when after=u~ before=liquids -> 525Hz
+                    when after=a~,i~,o or after=u~ before=liquids -> 525Hz
                   end
                   when stress!=none two-back=z after=high-nasals -> 525Hz
                 end
@@ -627,8 +617,7 @@ within before=unlisted,N,ly,M,edge
                 when two-back!=c two-ahead!=p three-ahead=S after=e -> a-mid
                 when three-ahead!=S,c,i~,r,s,t,u~,v,y,z,M,edge two-ahead!=p two-back=t after=i -> a-mid
                 within two-ahead!=R,d two-back!=E,a~,e,o,u,z after!=unlisted,pause,E,N,Z,ly,m,o~,p,r,s,v,w,y,z,M,edge stress!=none three-ahead!=c,r,s,t,u~,v,y,z,M,edge
-                  when three-ahead!=i~ -> 525Hz
-                  when after!=o -> 525Hz
+                  when three-ahead!=i~ or after!=o -> 525Hz
                 end
                 when after!=unlisted,pause,E,N,Z,ly,m,o~,p,r,s,v,w,y,z,M,edge two-back=m before=liquids -> a-mid
                 within two-back!=a~,e,o,u,u~,z after!=unlisted,pause,E,N,Z,ly,m,o~,p,r,s,v,w,y,z,M,edge stress!=none
@@ -639,8 +628,7 @@ within before=unlisted,N,ly,M,edge
                 when after!=unlisted,pause,N,W,Y,ly,p,r,w,y,M,edge two-ahead=f -> a-mid
                 when two-ahead!=S,d two-back=a~,e,o,u after=E,R,c,i,i~,y -> 525Hz
                 within after=unlisted,pause,N,ly,p,r,w,M,edge
-                  when two-ahead=pause,W,b,d,e~,o~,v two-back!=u~ -> 525Hz
-                  when two-back=e -> 525Hz
+                  when two-ahead=pause,W,b,d,e~,o~,v two-back!=u~ or two-back=e -> 525Hz
                   when two-ahead!=pause,W,b,d,e~,o~,v join!=none before=liquids stress=none -> 525Hz
                 end
               end
@@ -731,8 +719,7 @@ within before=unlisted,N,ly,M,edge
       within previous-duration=under-212ms
         within syllable-index=under-3
           within stress=primary
-            when two-back=i,z,M before!=liquids -> 425Hz
-            when after=R,m,r two-back=a,e,t -> 425Hz
+            when two-back=i,z,M before!=liquids or after=R,m,r two-back=a,e,t -> 425Hz
           end
           within stress!=primary
             within previous-stress=primary
@@ -748,8 +735,7 @@ within before=unlisted,N,ly,M,edge
                 when three-ahead=W,d,f,u after=S,k,m,s,t,w -> 525Hz
                 within three-ahead!=W,d,f,u
                   when after=W,l,r two-back!=vowels-and-M,pause -> 525Hz
-                  when two-back=b,l after!=velars -> 525Hz
-                  when after=b before=liquids -> 525Hz
+                  when two-back=b,l after!=velars or after=b before=liquids -> 525Hz
                 end
               end
             end
@@ -795,8 +781,7 @@ within before=unlisted,N,ly,M,edge
             end
             within two-ahead!=i~
               within two-back=a
-                when two-ahead=g,t,u~ -> 525Hz
-                when after=f,m stress=none -> 525Hz
+                when two-ahead=g,t,u~ or after=f,m stress=none -> 525Hz
               end
               within two-back=fricatives
                 within three-ahead=E,W,a,e,g,l,M
@@ -817,8 +802,7 @@ within before=unlisted,N,ly,M,edge
                     when next-join=none -> 525Hz
                   end
                   within two-ahead!=unlisted,pause,S,Z,f,k,p,s,t,u,u~,v,w,y,z,M,edge
-                    when three-ahead=i after=i~ -> 525Hz
-                    when three-ahead=s after=i -> 525Hz
+                    when three-ahead=i after=i~ or three-ahead=s after=i -> 525Hz
                   end
                   within three-ahead!=i,l,m,s after!=k,p two-ahead!=unlisted,pause,S,Z,f,k,p,s,t,u,u~,v,w,y,z,M,edge
                     when stress=primary before!=liquids -> 425Hz
@@ -835,8 +819,7 @@ within before=unlisted,N,ly,M,edge
               within two-back!=fricatives,a two-ahead!=voiced
                 when three-ahead=b,o,t,v,w,z after=Y,b,c,i,i~,l,o -> 525Hz
                 within three-ahead!=b,o,t,v,w,z
-                  when after=R -> 525Hz
-                  when after=p before=liquids -> 525Hz
+                  when after=R or after=p before=liquids -> 525Hz
                 end
               end
             end
@@ -844,18 +827,15 @@ within before=unlisted,N,ly,M,edge
           within after=unlisted,pause,N,a,g,ly,t,u,u~,v,w,y,z,M,edge
             within three-ahead=E,N,R,a,e,f,k,o~,p,u~,w
               when before!=liquids stress!=none next-join=none -> a-mid
-              when after=t,u,u~,v,y before!=liquids -> 525Hz
-              when after=u,y -> 525Hz
+              when after=t,u,u~,v,y before!=liquids or after=u,y -> 525Hz
               within after=t,u~
-                when stress=none next-join=none -> 525Hz
-                when stress!=none next-join!=none -> 525Hz
+                when stress=none next-join=none or stress!=none next-join!=none -> 525Hz
               end
               when stress=none after=fricatives before!=liquids -> 525Hz
             end
             within three-ahead!=E,N,R,a,e,f,k,o~,p,u~,w
               within two-ahead=S,b,l,o
-                when after!=vowels -> 525Hz
-                when before!=liquids stress=none -> 525Hz
+                when after!=vowels or before!=liquids stress=none -> 525Hz
               end
               when stress=primary after=t,w before!=liquids -> 425Hz
             end
@@ -865,19 +845,16 @@ within before=unlisted,N,ly,M,edge
       within previous-duration=at-least-212ms
         within after=a,a~,e,i~,o,o~
           within three-ahead!=unlisted,pause,E,Y,a,b,c,f,i,i~,k,l,o~,p,u~,v,edge
-            when after=a~ before=liquids -> a-mid
-            when after=o~ next-join!=none -> a-mid
+            when after=a~ before=liquids or after=o~ next-join!=none -> a-mid
           end
           when three-ahead=unlisted,pause,E,Y,a,b,c,f,i,i~,k,l,o~,p,u~,v,edge after!=a -> a-mid
           otherwise -> 525Hz
         end
         within three-ahead=S,Z,o,u~,w after!=fricatives
-          when stress=none after!=u~ -> 525Hz
-          when stress!=none after!=e~ -> 525Hz
+          when stress=none after!=u~ or stress!=none after!=e~ -> 525Hz
         end
         within three-ahead!=S,Z,o,u~,w
-          when two-back=R,l,v after!=e~ -> 525Hz
-          when two-back=o~ after=e~ -> 525Hz
+          when two-back=R,l,v after!=e~ or two-back=o~ after=e~ -> 525Hz
         end
       end
     end
@@ -893,11 +870,9 @@ within before=unlisted,N,ly,M,edge
       within two-ahead=E,N,R,S,W
         within three-ahead!=unlisted,pause,R,W,Y,a,b,d,e~,i~,l,ly,r,w,z,M,edge
           within two-back=N,R,S,W
-            when three-ahead!=a~,e,n,o,u~,v -> 550Hz,500Hz
-            when three-ahead=nasals next-join!=none -> 550Hz,500Hz
+            when three-ahead!=a~,e,n,o,u~,v or three-ahead=nasals next-join!=none -> 550Hz,500Hz
           end
-          when two-back=N,R,S,W,Y,c,d,f,g,l,ly,p,r,s,v,w -> a-high,a-low
-          when three-ahead=k,o~ after=a -> a-high,a-low
+          when two-back=N,R,S,W,Y,c,d,f,g,l,ly,p,r,s,v,w or three-ahead=k,o~ after=a -> a-high,a-low
         end
         when three-ahead=unlisted,pause,W,Y,a,b,d,e~,i~,l,ly,r,w,z,M,edge two-back=Z,k,w -> a-high,a-low
         otherwise -> 550Hz,500Hz
@@ -913,8 +888,7 @@ within before=unlisted,N,ly,M,edge
           when three-ahead!=e,r two-back=S two-ahead!=a~,d,e,g,i,i~,m,r,s,t,v -> 550Hz,500Hz
           when two-back!=N,R,S,Z,f,l,n,y three-ahead=c -> 550Hz,500Hz
           within three-ahead!=c,e two-back!=S
-            when two-ahead=u three-ahead!=R,d,i~,w -> 550Hz,500Hz
-            when two-ahead=a two-back!=N,d,m,p -> 550Hz,500Hz
+            when two-ahead=u three-ahead!=R,d,i~,w or two-ahead=a two-back!=N,d,m,p -> 550Hz,500Hz
           end
           when three-ahead=W two-back=liquids -> 550Hz,500Hz
           within three-ahead!=c,e two-back!=S
@@ -948,12 +922,10 @@ within before=unlisted,N,ly,M,edge
         within two-back!=Y,e,i~
           within after=edge
             within three-ahead=i
-              when two-ahead=nasals -> 450Hz,400Hz
-              when two-ahead=postalveolars next-stress=none -> 450Hz,400Hz
+              when two-ahead=nasals or two-ahead=postalveolars next-stress=none -> 450Hz,400Hz
             end
             within three-ahead!=i
-              when two-ahead=l three-ahead=glides -> 450Hz,400Hz
-              when two-ahead=Z three-ahead=velars -> 450Hz,400Hz
+              when two-ahead=l three-ahead=glides or two-ahead=Z three-ahead=velars -> 450Hz,400Hz
               when two-ahead=s three-ahead=nasals -> 450Hz,400Hz
             end
           end
@@ -962,8 +934,7 @@ within before=unlisted,N,ly,M,edge
               within after=S,W,Y,f,s,u
                 when two-back=N,R,W,a,b,c,i,k,m,o~ previous-stress!=primary -> 450Hz,400Hz
                 within two-back!=N,R,W,a,b,c,i,k,m,o~
-                  when three-ahead=a,n -> 450Hz,400Hz
-                  when after=labiodentals next-join=none -> 450Hz,400Hz
+                  when three-ahead=a,n or after=labiodentals next-join=none -> 450Hz,400Hz
                 end
               end
               when two-back=E,N,R,S,W,Z,a~,u two-ahead=l next-stress!=none after=a -> a-high,a-low
@@ -1019,8 +990,7 @@ within before=unlisted,N,ly,M,edge
                 when three-ahead!=E,N,R,S,n after!=l,n,w two-back=b,m,w two-ahead=z -> 450Hz,400Hz
               end
               within two-ahead!=E,g,i,ly two-back!=o~
-                when after!=i~ -> a-high,a-low
-                when two-ahead!=y,z two-back!=l -> a-high,a-low
+                when after!=i~ or two-ahead!=y,z two-back!=l -> a-high,a-low
               end
               when after!=S,W,Y,f,s,u two-back!=E,N,R,S,W,Z,a~,u two-ahead!=E,i -> 450Hz,400Hz
               when two-back!=E,N,R,S,W,Z,a~,g,k,u three-ahead=E,N,R,Z,d,g,o~ after=E,a,a~,c -> 450Hz,400Hz
@@ -1029,8 +999,7 @@ within before=unlisted,N,ly,M,edge
               when two-back=E,e~,y next-join!=none -> 450Hz,400Hz
               when two-ahead=a,l,z after=a next-join!=none -> a-high,a-low
               within two-back!=E,e~,y
-                when two-ahead=a,l,z -> 450Hz,400Hz
-                when after=i two-ahead=c -> 450Hz,400Hz
+                when two-ahead=a,l,z or after=i two-ahead=c -> 450Hz,400Hz
                 when after=u~ two-back=glides -> 450Hz,400Hz
               end
               when after!=i,u~ two-back=s two-ahead=o~ -> 450Hz,400Hz
@@ -1050,8 +1019,7 @@ within before=unlisted,N,ly,M,edge
               when two-back=b two-ahead!=W,a~,b,c,d,n,v,y -> 550Hz,500Hz
             end
             within three-ahead=E,N,R,S,W,Y,Z,a,a~,b,c
-              when two-back=f two-ahead=oral-stops -> 550Hz,500Hz
-              when two-ahead=e~ two-back=w -> 550Hz,500Hz
+              when two-back=f two-ahead=oral-stops or two-ahead=e~ two-back=w -> 550Hz,500Hz
             end
             within two-ahead!=s three-ahead=E,N,R,S,W,Y,Z,a,a~,b,c
               within two-ahead!=e~
@@ -1089,16 +1057,14 @@ within before=unlisted,N,ly,M,edge
         within after!=c,i~,o~,p,w
           within two-ahead=E,s,u~,v three-ahead=N,S,a~,d,f,i,i~,M
             when two-back=y two-ahead!=alveolars -> 550Hz,500Hz
-            when three-ahead!=oral-stops -> a-high,a-low
-            when two-back=alveolars -> a-high,a-low
+            when three-ahead!=oral-stops or two-back=alveolars -> a-high,a-low
           end
           within two-ahead!=E,s,u~,v
             when two-back=m two-ahead=N,Y,c,l,p three-ahead!=d -> a-high,a-low
             within two-back!=m
               when two-ahead=R two-back=fricatives -> a-high,a-low
               when two-ahead!=R two-back=w three-ahead=S,W,g,k,y -> a-high,a-low
-              when two-ahead=e,i two-back=R,f,g,t -> a-high,a-low
-              when two-back=s two-ahead=S,a,n -> a-high,a-low
+              when two-ahead=e,i two-back=R,f,g,t or two-back=s two-ahead=S,a,n -> a-high,a-low
               when two-back=Y two-ahead=N,f,l,y -> a-high,a-low
               within two-back!=Y,s,w
                 when three-ahead=R two-ahead=alveolars -> a-high,a-low
@@ -1170,8 +1136,7 @@ within before=unlisted,N,ly,M,edge
                   when three-ahead=c after!=oral-stops -> 450Hz,400Hz
                   when three-ahead!=glides two-ahead=postalveolars after!=fricatives -> a-high,a-low
                   within three-ahead!=c
-                    when three-ahead!=glides -> 450Hz,400Hz
-                    when after!=i two-ahead!=palatals -> 450Hz,400Hz
+                    when three-ahead!=glides or after!=i two-ahead!=palatals -> 450Hz,400Hz
                   end
                 end
                 when two-back=b,n,p two-ahead=S,i -> 450Hz,400Hz
@@ -1193,8 +1158,7 @@ within before=unlisted,N,ly,M,edge
           within after!=vowels
             within two-back!=unlisted,S,a~,b,c,g
               within syllable-size=under-5
-                when after=l three-ahead=alveolars -> a-high,a-low
-                when after=s two-ahead=liquids -> a-high,a-low
+                when after=l three-ahead=alveolars or after=s two-ahead=liquids -> a-high,a-low
                 when two-ahead=o after=labials -> a-high,a-low
                 within after!=l
                   when two-ahead=l after=alveolars -> a-high,a-low
@@ -1233,12 +1197,10 @@ within before=unlisted,N,ly,M,edge
                   when two-ahead!=Z three-ahead=R two-back=b,g,k,m,t -> 450Hz,400Hz
                 end
                 within three-ahead!=t
-                  when two-back=N two-ahead=Y -> a-high,a-low
-                  when two-back=k two-ahead=W -> a-high,a-low
+                  when two-back=N two-ahead=Y or two-back=k two-ahead=W -> a-high,a-low
                 end
                 within two-ahead!=coronals,Z,g two-back!=labiodentals three-ahead!=R,o
-                  when three-ahead!=t -> 450Hz,400Hz
-                  when two-back!=labials -> 450Hz,400Hz
+                  when three-ahead!=t or two-back!=labials -> 450Hz,400Hz
                 end
               end
             end
@@ -1266,8 +1228,7 @@ within before=unlisted,N,ly,M,edge
             within two-back=N,Y,Z,a,d,f,g,k,ly,m,p,r,t,w,y,z,edge
               when three-ahead=R,S,W,Y,Z,a,b,d two-ahead=liquids two-back=liquids -> 550Hz,500Hz
               within three-ahead!=R,S,W,Y,Z,a,b,d
-                when two-back=N,Z,a,g,k,ly,z -> 550Hz,500Hz
-                when three-ahead=glides two-back!=glides -> 550Hz,500Hz
+                when two-back=N,Z,a,g,k,ly,z or three-ahead=glides two-back!=glides -> 550Hz,500Hz
               end
             end
             when two-back!=N,Y,Z,a,d,f,g,k,ly,m,p,r,t,w,y,z,edge next-stress!=none -> 550Hz,500Hz
@@ -1296,8 +1257,7 @@ within before=unlisted,N,ly,M,edge
                 within two-back=unlisted,pause,E,a~,c,e,e~,u,w,y,z,M,edge
                   when three-ahead=E,S,a,o -> a-high,a-low
                   within three-ahead=nasals
-                    when two-ahead=oral-stops -> a-high,a-low
-                    when two-ahead=u~ two-back=labials -> a-high,a-low
+                    when two-ahead=oral-stops or two-ahead=u~ two-back=labials -> a-high,a-low
                   end
                 end
               end
@@ -1377,8 +1337,7 @@ within after=unlisted,N,ly,M
             within before=a
               within stress=none
                 within two-back=R,W,Y
-                  when two-ahead=glides -> 525Hz
-                  when two-back!=glides word-size=under-11 -> 525Hz
+                  when two-ahead=glides or two-back!=glides word-size=under-11 -> 525Hz
                 end
                 when three-ahead=y two-back=n,s -> 525Hz
                 when two-back!=fricatives,R,W,Y three-ahead=y two-ahead=velars -> 525Hz
@@ -1461,8 +1420,7 @@ within after=unlisted,N,ly,M
                   when before!=z two-back=a~ syllable-from-end=at-least-4 -> 525Hz
                 end
                 within three-ahead!=b,o,w two-back!=b
-                  when two-ahead!=z -> a-mid
-                  when after=liquids -> a-mid
+                  when two-ahead!=z or after=liquids -> a-mid
                 end
               end
               when transition=at-least-32ms two-back!=W,a,a~,b,c,e,f,g,o,M before=glides -> a-mid
@@ -1472,8 +1430,7 @@ within after=unlisted,N,ly,M
             within two-back!=r
               when two-back=o before=Y,t -> 525Hz
               within two-back!=o
-                when two-back=e before=n,w -> 525Hz
-                when before=c two-back=liquids -> 525Hz
+                when two-back=e before=n,w or before=c two-back=liquids -> 525Hz
                 when two-back!=e before=d stress!=none -> 525Hz
               end
             end
@@ -1485,8 +1442,7 @@ within after=unlisted,N,ly,M
           within three-ahead=Y,a,a~,b,c,e,f,i,k
             within two-back=E,R,a,a~,b,d,e,g,i,k,l,ly,m,o~,p,t,v,w
               within two-ahead=R,S,W,Z,d,e~,f,g,i~,l,ly,s,t,v,w,z
-                when two-back=t after=liquids -> a-mid
-                when two-back=nasals after!=liquids -> a-mid
+                when two-back=t after=liquids or two-back=nasals after!=liquids -> a-mid
                 when two-back!=nasals two-ahead=s after=liquids -> a-mid
               end
               within two-ahead!=R,S,W,Z,d,e~,f,g,i~,l,ly,s,t,v,w,z
@@ -1498,8 +1454,7 @@ within after=unlisted,N,ly,M
           end
           within three-ahead!=Y,a,a~,b,c,e,f,i,k
             within before=W,a~,f,i,o,u~
-              when after=liquids before=i -> a-mid
-              when after!=liquids before=o -> a-mid
+              when after=liquids before=i or after!=liquids before=o -> a-mid
             end
             within before!=W,a~,f,i,o,u~
               when two-back=c,g three-ahead!=E,Z,i~,n,s two-ahead!=oral-stops -> a-mid
@@ -1511,8 +1466,7 @@ within after=unlisted,N,ly,M
                     when two-ahead!=N,W,m,p previous-stress=secondary three-ahead=W,g after!=liquids -> 525Hz
                   end
                   within previous-stress=secondary three-ahead!=W,g
-                    when two-ahead=Y two-back=S,b -> 525Hz
-                    when two-back=Z two-ahead=fricatives -> 525Hz
+                    when two-ahead=Y two-back=S,b or two-back=Z two-ahead=fricatives -> 525Hz
                   end
                   when previous-stress!=secondary two-back=R,d,w,y two-ahead=S,b,k,l,r,t,v,y -> 525Hz
                   within two-ahead!=N,W,m,p previous-stress!=secondary two-back=R,d,w,y
@@ -1536,13 +1490,11 @@ within after=unlisted,N,ly,M
                     when previous-stress!=secondary two-back!=R,Z,d,w,y three-ahead!=z two-ahead=s after!=liquids -> 525Hz
                     otherwise -> a-mid
                   end
-                  when two-ahead!=Y,Z,f,ly,n,w -> a-mid
-                  when three-ahead=liquids two-ahead!=fricatives -> a-mid
+                  when two-ahead!=Y,Z,f,ly,n,w or three-ahead=liquids two-ahead!=fricatives -> a-mid
                 end
                 when three-ahead!=e~ before=glides two-back=oral-stops -> 525Hz
                 within before!=a two-ahead!=i
-                  when three-ahead!=e~ -> a-mid
-                  when after=liquids -> a-mid
+                  when three-ahead!=e~ or after=liquids -> a-mid
                 end
               end
             end
@@ -1577,14 +1529,12 @@ within after=unlisted,N,ly,M
       within transition=under-47ms
         within before=a,i,o
           within three-ahead!=unlisted,pause,E,N,R,S,Y,b,i,l,ly,n,o~,r,w,y,M,edge
-            when two-ahead=N,R,S,a,b,c,d,f,k,m,p,r,s,w two-back!=edge -> 525Hz
-            when two-back=c,i -> 525Hz
+            when two-ahead=N,R,S,a,b,c,d,f,k,m,p,r,s,w two-back!=edge or two-back=c,i -> 525Hz
           end
           within three-ahead=unlisted,pause,E,N,R,S,Y,b,i,l,ly,n,o~,r,w,y,M,edge
             when two-ahead=R,Z,i,v three-ahead=S,Y,y -> 525Hz
             within two-ahead!=R,Z,i,v
-              when two-back=s -> 525Hz
-              when two-back=z syllable-size=under-3 -> 525Hz
+              when two-back=s or two-back=z syllable-size=under-3 -> 525Hz
             end
           end
         end
@@ -1621,8 +1571,7 @@ within after=unlisted,N,ly,M
                 when two-back=t stress=none before=a -> 525Hz
                 when two-ahead=k two-back!=Z,e three-ahead!=t -> a-mid
                 within two-back!=t
-                  when two-ahead=k -> 525Hz
-                  when before=i~ stress!=none -> 525Hz
+                  when two-ahead=k or before=i~ stress!=none -> 525Hz
                   when before=n after!=liquids -> 525Hz
                   when before=oral-vowels,a~,e~,o~,u~ two-ahead=a -> 525Hz
                 end
@@ -1648,8 +1597,7 @@ within after=unlisted,N,ly,M
         end
         within syllable-from-end=at-least-7
           within before=m
-            when three-ahead=e -> 525Hz
-            when two-ahead=glides next-stress=none -> 525Hz
+            when three-ahead=e or two-ahead=glides next-stress=none -> 525Hz
           end
           within before!=m
             when three-ahead=y two-back=w -> 525Hz
@@ -1686,8 +1634,7 @@ within syllables-left=under-3
           within three-ahead!=E,i~,z
             within syllable-size=under-6
               within after=E,R,S,W,Y,u~
-                when two-ahead=l,n,p,v,z after!=E -> a-high
-                when two-ahead!=l,n,p,v,z three-ahead=b -> a-high
+                when two-ahead=l,n,p,v,z after!=E or two-ahead!=l,n,p,v,z three-ahead=b -> a-high
               end
               within after!=E,R,S,W,Y,u~
                 when two-back=W after=fricatives -> a-high
@@ -1717,8 +1664,7 @@ within syllables-left=under-3
               when three-ahead=glides two-back=N,n,o,w,y previous-stress!=primary -> a-high
               when three-ahead!=glides two-back=s after=a -> a-high
               within three-ahead=nasals
-                when two-back=n,w after=a -> a-high
-                when two-back=postalveolars previous-stress=none -> a-high
+                when two-back=n,w after=a or two-back=postalveolars previous-stress=none -> a-high
               end
             end
           end
@@ -1775,8 +1721,7 @@ within syllables-left=under-3
         within three-ahead=E,R,W,a,a~,g,i,k,l,ly,m,n,o,o~,p,s,z
           within after!=unlisted,pause,E,N,a,b,c,d,e,e~,g,ly,n,o,o~,z,M,edge before=S,W,b,d,e,g,k,l,m,n,o~,p,r,s,t,u~,v,y,z
             within two-back=pause,E,R,S,W,Y,Z,b,e,g,i,p,r,s,t,v,w,y,M
-              when after=t two-ahead!=e~,l,r -> 550Hz
-              when after=w before=alveolars -> 550Hz
+              when after=t two-ahead!=e~,l,r or after=w before=alveolars -> 550Hz
               when after!=t before=l stress!=none -> 550Hz
               otherwise -> a-high
             end
@@ -1792,8 +1737,7 @@ within syllables-left=under-3
           within two-back!=pause,E,N,R,S,a~,k,l,o,o~,s
             when two-ahead=c,e,e~ after!=glides -> a-high
             within two-ahead!=c,e,e~
-              when after=d -> a-high
-              when before=m after=glides -> a-high
+              when after=d or before=m after=glides -> a-high
             end
           end
         end
@@ -1831,8 +1775,7 @@ within syllables-left=under-3
           end
           within three-ahead!=R,Z,a,b,d,e,f,g,i,l,ly,m,n,o,r,s,u,z,M two-ahead=a~,c,i,k,o~,p,r,u~ two-back=S,W,b,c,d,f,y
             within after=oral-stops
-              when three-ahead=W -> 550Hz
-              when before!=fricatives two-ahead=c -> 550Hz
+              when three-ahead=W or before!=fricatives two-ahead=c -> 550Hz
             end
             otherwise -> a-high
           end
@@ -1849,8 +1792,7 @@ within syllables-left=under-3
               when previous-stress=none -> 550Hz
             end
             within two-ahead=glides
-              when after=n two-back=glides -> 550Hz
-              when after=t two-back=fricatives -> 550Hz
+              when after=n two-back=glides or after=t two-back=fricatives -> 550Hz
             end
             when after!=n,t two-back=t previous-stress=none two-ahead=W -> 550Hz
             within two-back!=vowels-and-M,pause
@@ -1860,15 +1802,13 @@ within syllables-left=under-3
             when two-ahead!=glides,t after=s two-back=velars -> 550Hz
             when after!=k two-back!=vowels-and-M,pause -> a-high
             within after=labials
-              when two-back=o~ -> 550Hz
-              when two-back=c two-ahead!=glides -> 550Hz
+              when two-back=o~ or two-back=c two-ahead!=glides -> 550Hz
               when two-back=u after!=voiced -> 550Hz
             end
             within two-ahead=R,S,W,Y,Z,b,d,f,k,l,ly,m,p,t,v,w,y,z
               when after=labials two-back!=c,e,u three-ahead=Y -> 550Hz
               within after!=velars
-                when after!=f -> a-high
-                when two-back!=o -> a-high
+                when after!=f or two-back!=o -> a-high
               end
             end
             when after!=k two-ahead!=R,S,W,Y,Z,b,d,f,k,l,ly,m,p,t,v,w,y,z two-back=E -> a-high
@@ -1881,8 +1821,7 @@ within syllables-left=under-3
             end
             within two-back!=u
               when two-ahead=n after!=fricatives -> 550Hz
-              when after!=z -> a-high
-              when two-back=fricatives -> a-high
+              when after!=z or two-back=fricatives -> a-high
             end
           end
         end
@@ -1902,13 +1841,11 @@ within syllables-left=under-3
               when previous-stress!=primary three-ahead=velars next-join=none after!=E -> a-high
               when after=i~ before=liquids next-join!=none -> 550Hz
               within previous-stress!=primary three-ahead!=velars after!=nasals
-                when before!=f -> a-high
-                when two-back=N,S,s,u~ -> a-high
+                when before!=f or two-back=N,S,s,u~ -> a-high
               end
             end
             within after=unlisted,pause,N,R,S,b,f,k,l,ly,n,p,s,v,z,M,edge
-              when two-back=o -> a-high
-              when after=s previous-stress=none -> a-high
+              when two-back=o or after=s previous-stress=none -> a-high
             end
           end
           within two-ahead=unlisted,pause,N,f,k,r,z,edge
@@ -1959,8 +1896,7 @@ within syllables-left=under-3
         when before=S,a~,k,l,t,z two-ahead!=i -> a-high
         within before!=S,a~,k,l,t,z
           within syllable=only
-            when two-back=a,e,v -> a-high
-            when three-ahead=pause,E,s two-back=o~,p -> a-high
+            when two-back=a,e,v or three-ahead=pause,E,s two-back=o~,p -> a-high
           end
           within syllable!=only
             when two-ahead=k after=W -> a-high
@@ -1970,8 +1906,7 @@ within syllables-left=under-3
       end
       within duration=at-least-70ms
         within duration=under-72ms
-          when before=oral-stops after=labials -> 550Hz
-          when before!=E,Z,a,c,e~,i~,p,r,z after!=e~ -> 550Hz
+          when before=oral-stops after=labials or before!=E,Z,a,c,e~,i~,p,r,z after!=e~ -> 550Hz
           otherwise -> a-high
         end
         within after=c,e,i,o,o~,u
@@ -2000,14 +1935,12 @@ within syllables-left=under-3
                     when before!=b two-back!=b word-size=at-least-13 after!=e,i -> 550Hz
                   end
                   within transition=at-least-94ms
-                    when after!=i,o -> 550Hz
-                    when after=o before!=fricatives -> 550Hz
+                    when after!=i,o or after=o before!=fricatives -> 550Hz
                   end
                 end
                 otherwise -> a-high
               end
-              when after=c,i before!=oral-stops -> a-high
-              when after=e before!=nasals -> a-high
+              when after=c,i before!=oral-stops or after=e before!=nasals -> a-high
             end
             within two-back=unlisted,pause,Y,Z,a,e,g,i,u,y,z,M,edge
               within before=Z,g,m,n
@@ -2016,8 +1949,7 @@ within syllables-left=under-3
               end
               when next-join=none before=R,d,s,t -> a-high
               within next-join!=none
-                when before=labiodentals after=o~,u -> a-high
-                when after=c before=r,t -> a-high
+                when before=labiodentals after=o~,u or after=c before=r,t -> a-high
               end
             end
           end
@@ -2029,8 +1961,7 @@ within syllables-left=under-3
             within three-ahead!=R,a,e~,k,n,o~,p,w
               when after=o before=oral-stops next-join=none -> a-high
               within after!=o
-                when before=k after!=e -> a-high
-                when before=Z next-join=none -> a-high
+                when before=k after!=e or before=Z next-join=none -> a-high
               end
             end
           end
@@ -2041,8 +1972,7 @@ within syllables-left=under-3
             within two-ahead!=R,S,f,k,o~,s
               when before=R,f,m two-ahead=Y,d,g,ly,w,z -> a-high
               within before!=R,f,m
-                when after=e~ -> a-high
-                when two-ahead!=voiced after=fricatives -> a-high
+                when after=e~ or two-ahead!=voiced after=fricatives -> a-high
               end
             end
           end
@@ -2051,8 +1981,7 @@ within syllables-left=under-3
               within before!=E,a,c,l
                 when after!=E,a before=t -> a-high
                 within after!=nasals
-                  when after!=a -> 550Hz
-                  when before!=velars -> 550Hz
+                  when after!=a or before!=velars -> 550Hz
                 end
               end
               otherwise -> a-high
@@ -2063,15 +1992,13 @@ within syllables-left=under-3
                 when two-ahead=E,N,a,c,e,e~,g,ly,o,o~,p,r,v,w,y,z three-ahead!=o -> a-high
               end
               within two-back!=E,Y,Z,a~,e,e~,k,l,ly,o,p,r,s,w,y
-                when after=e~,u~ next-join!=none -> a-high
-                when after=liquids next-join!=none -> a-high
+                when after=e~,u~ next-join!=none or after=liquids next-join!=none -> a-high
               end
             end
             within before!=E,b,l,o,r,v,z
               within two-back=R,m,u
                 within three-ahead=w
-                  when after=palatals -> a-high
-                  when previous-stress=secondary after=liquids -> a-high
+                  when after=palatals or previous-stress=secondary after=liquids -> a-high
                 end
                 when three-ahead!=b,c,e~,g,i,ly,m,p,r,t,v,y,M before!=R,s,t transition=under-75ms two-ahead!=t -> 550Hz
                 otherwise -> a-high
@@ -2081,8 +2008,7 @@ within syllables-left=under-3
                   when before!=g,t three-ahead=S,u previous-stress=primary -> 550Hz
                   when after!=fricatives,k two-ahead=z -> a-high
                   within before!=g,t three-ahead!=S,u two-ahead!=f
-                    when after!=k -> 550Hz
-                    when before!=a -> 550Hz
+                    when after!=k or before!=a -> 550Hz
                   end
                   otherwise -> a-high
                 end
@@ -2107,8 +2033,7 @@ within syllables-left=under-3
                   when two-ahead=S,Z,e,g,l,n,v two-back!=a~,d,e~,i,u~,w three-ahead!=nasals -> 550Hz
                 end
                 within word-size=at-least-9 fold=under-16ms duration=under-118ms
-                  when two-back=e two-ahead=oral-stops -> a-high
-                  when two-back=s two-ahead=i~ -> a-high
+                  when two-back=e two-ahead=oral-stops or two-back=s two-ahead=i~ -> a-high
                 end
                 within two-back!=N,W,Y,Z,r next-transition=at-least-9ms fold=under-16ms two-ahead!=S,Z,e,g,l,n,v three-ahead!=v previous-duration=at-least-29ms
                   when duration=under-118ms -> 550Hz
@@ -2148,8 +2073,7 @@ within syllables-left=under-3
     within two-ahead=N,W,Y,Z,b,d,e~,g,i~,l,ly,m,n,r,v,w,y,z
       within before=a join=none
         within two-back!=m
-          when two-back=a after=labiodentals -> 550Hz
-          when two-back=k two-ahead=nasals -> 550Hz
+          when two-back=a after=labiodentals or two-back=k two-ahead=nasals -> 550Hz
           otherwise -> a-high
         end
         when two-ahead=W,Y,d,ly,n,r,v,w,y -> a-high
@@ -2162,8 +2086,7 @@ within syllables-left=under-3
               when before!=nasals,f three-ahead=n -> 550Hz
               when three-ahead!=n two-back=r before=alveolars -> 550Hz
               within before!=f two-back!=r
-                when three-ahead=a~ before=fricatives -> 550Hz
-                when three-ahead=o after!=oral-stops -> 550Hz
+                when three-ahead=a~ before=fricatives or three-ahead=o after!=oral-stops -> 550Hz
               end
               otherwise -> a-high
             end
@@ -2216,8 +2139,7 @@ within syllables-left=under-3
         within word-size=under-9
           when before=E,R,S,a,p two-ahead!=u -> a-high
           within before!=E,R,S,a,p
-            when three-ahead=Y,r after!=nasals -> a-high
-            when three-ahead!=Y,r join!=none -> a-high
+            when three-ahead=Y,r after!=nasals or three-ahead!=Y,r join!=none -> a-high
           end
         end
         within word-size=at-least-9
@@ -2233,13 +2155,11 @@ within syllables-left=under-3
               end
               when two-back=a~,f two-ahead!=fricatives -> a-high
               within two-back=liquids
-                when after=glides three-ahead=R,S,Z,g -> a-high
-                when after!=glides two-ahead=labials -> a-high
+                when after=glides three-ahead=R,S,Z,g or after!=glides two-ahead=labials -> a-high
               end
               when three-ahead=f two-back=S,t,M -> a-high
               within two-back!=liquids,a~,f
-                when three-ahead=l after!=l -> a-high
-                when three-ahead=m after=nasals -> a-high
+                when three-ahead=l after!=l or three-ahead=m after=nasals -> a-high
               end
               within three-ahead!=f
                 when three-ahead!=m two-back=s after=oral-stops -> a-high
@@ -2261,20 +2181,17 @@ within syllables-left=under-3
             within before=R,b,d,k,m,n,o,p,r,t,v
               within previous-stress=secondary
                 within two-back!=Y
-                  when three-ahead=i~ two-back!=f,k,r -> 550Hz
-                  when three-ahead=Y before=liquids -> 550Hz
+                  when three-ahead=i~ two-back!=f,k,r or three-ahead=Y before=liquids -> 550Hz
                 end
                 within three-ahead=N,Y,Z,a~,b,c,d,f,g,i~,l,n,o,o~,r,t,v,y two-back=S,W,Y,Z,a,b,f,g,k,ly,p,r,s,t,w,z two-ahead!=o~
-                  when two-back!=Y -> a-high
-                  when before!=oral-stops -> a-high
+                  when two-back!=Y or before!=oral-stops -> a-high
                 end
                 within two-back=S,k,l,m,v,y
                   when before!=voiced three-ahead!=S,m two-ahead!=o~ -> 550Hz
                   when three-ahead=S,W,k,m,w,M -> a-high
                 end
                 within three-ahead!=N,Y,Z,a~,b,c,d,f,g,i~,l,n,o,o~,r,t,v,y two-back!=S,k,l,m,v,y
-                  when next-join=none -> a-high
-                  when two-back=fricatives before!=nasals -> a-high
+                  when next-join=none or two-back=fricatives before!=nasals -> a-high
                   when two-back!=fricatives three-ahead=alveolars before=labials -> a-high
                 end
               end
@@ -2282,8 +2199,7 @@ within syllables-left=under-3
             end
             within before!=R,b,d,k,m,n,o,p,r,t,v
               within two-back=E,f,o,v
-                when three-ahead=E,S,Z,b,f,g,k,o,t after!=S -> a-high
-                when after=Z,k -> a-high
+                when three-ahead=E,S,Z,b,f,g,k,o,t after!=S or after=Z,k -> a-high
                 when after=n two-ahead!=fricatives -> a-high
               end
               within two-back!=E,f,o,v
@@ -2300,8 +2216,7 @@ within syllables-left=under-3
                 within three-ahead=y
                   when two-back=R word-size=at-least-10 -> 550Hz
                   within two-back=R,W,d,i,m,r,y,M after=S,Z,d,k,m,p,v,w
-                    when after!=nasals -> a-high
-                    when two-back=glides -> a-high
+                    when after!=nasals or two-back=glides -> a-high
                   end
                 end
                 within two-back!=t
@@ -2369,8 +2284,7 @@ within syllables-left=under-3
                   when after=Z next-stress!=none -> a-high
                 end
                 within two-back!=N,R,Y,a,n,o~,p before!=labiodentals three-ahead!=N,s
-                  when two-back!=r -> 550Hz
-                  when three-ahead!=oral-stops previous-stress!=none -> 550Hz
+                  when two-back!=r or three-ahead!=oral-stops previous-stress!=none -> 550Hz
                 end
                 within two-back!=t
                   within three-ahead!=E,a,a~,f,u,v,y two-ahead!=E,R,S,a,a~,c,e,f,i,k,o after!=liquids,v,y
@@ -2423,16 +2337,13 @@ within syllables-left=under-3
             within three-ahead!=E,R,d,u
               within syllable-index=under-3
                 within after=S,p,t
-                  when before=Y,f,t -> a-high
-                  when after!=fricatives stress!=none -> a-high
+                  when before=Y,f,t or after!=fricatives stress!=none -> a-high
                 end
                 when after!=S,p,t transition=at-least-25ms -> a-high
               end
               within syllable-index=at-least-3
-                when before=a,s three-ahead=fricatives -> a-high
-                when before=n after=Z,r -> a-high
-                when after=E,k before=Z,r -> a-high
-                when before=l after=labiodentals -> a-high
+                when before=a,s three-ahead=fricatives or before=n after=Z,r -> a-high
+                when after=E,k before=Z,r or before=l after=labiodentals -> a-high
                 when before!=a,l,n,s after!=labials,E,k two-ahead=u~ -> a-high
               end
             end
@@ -2446,8 +2357,7 @@ within syllables-left=under-3
             within after!=w
               when before=d after=S,c,g,o~,v -> a-high
               within before!=d
-                when after=e~ before!=glides -> 550Hz
-                when before=f after=oral-stops -> 550Hz
+                when after=e~ before!=glides or before=f after=oral-stops -> 550Hz
                 when after=v before=oral-stops -> 550Hz
                 within after!=E,R,S,Y
                   when after=Z,f,s,z before=Y -> 550Hz
@@ -2455,8 +2365,7 @@ within syllables-left=under-3
                 end
                 when before=a after!=fricatives -> a-high
                 when before=s,z after!=fricatives -> 550Hz
-                when before!=a,g,k after!=liquids -> a-high
-                when after!=fricatives,liquids -> a-high
+                when before!=a,g,k after!=liquids or after!=fricatives,liquids -> a-high
               end
             end
           end
@@ -2467,8 +2376,7 @@ within syllables-left=under-3
         end
         within two-ahead=unlisted,pause,E,S,a~,o~,u,w,z,M,edge
           within two-back=N,f,g,i,k,l,p,r,v after=R,W,Y,f,g,i~,l,m,r,t,u,u~,v
-            when three-ahead=R,a,b after=Y,f,i~ -> a-high
-            when three-ahead!=R,a,b after!=palatals -> a-high
+            when three-ahead=R,a,b after=Y,f,i~ or three-ahead!=R,a,b after!=palatals -> a-high
           end
           within two-back!=N,f,g,i,k,l,p,r,v
             when three-ahead=i~,l,u after!=alveolars -> a-high
@@ -2480,14 +2388,12 @@ within syllables-left=under-3
     within word-size=at-least-7
       within transition=under-24ms
         within after=R
-          when before=e -> a-high
-          when two-back=f two-ahead=glides -> a-high
+          when before=e or two-back=f two-ahead=glides -> a-high
         end
         within after!=R
           within word-size=under-8
             within previous-stress=primary
-              when after=a~ next-join!=none -> a-high
-              when after=z before=velars -> a-high
+              when after=a~ next-join!=none or after=z before=velars -> a-high
             end
             when previous-stress!=primary three-ahead=d,i,l,o,p -> a-high
           end
@@ -2499,8 +2405,7 @@ within syllables-left=under-3
                 when after!=E,S,Y,Z,a,d,k,l,n,r,u,u~,v,y,z two-back=i~ -> a-high
               end
               within two-back=unlisted,pause,a~,b,c,e,e~,f,i,l,p,s,u,u~,v,w,y,edge
-                when before=p -> a-high
-                when after=f before!=oral-stops -> a-high
+                when before=p or after=f before!=oral-stops -> a-high
               end
             end
             within two-ahead!=E,W,f,g,o~,p,z
@@ -2568,8 +2473,7 @@ within syllables-left=under-3
                 end
                 when before!=liquids,t two-ahead=unlisted,pause,w,y,M,edge after!=Z,y -> 550Hz
                 within before!=Y,a~,o,o~,p,y
-                  when two-back!=W,w -> a-high
-                  when two-ahead=S,a~,m,n,u~ after!=glides -> a-high
+                  when two-back!=W,w or two-ahead=S,a~,m,n,u~ after!=glides -> a-high
                 end
               end
             end
@@ -2608,8 +2512,7 @@ within syllables-left=under-3
             end
           end
           within stress!=none
-            when three-ahead=E,b,f,m,r before!=postalveolars -> a-high
-            when after=Z before=oral-stops -> a-high
+            when three-ahead=E,b,f,m,r before!=postalveolars or after=Z before=oral-stops -> a-high
           end
         end
       end
@@ -2626,8 +2529,7 @@ within syllables-left=under-3
     end
     within stress!=none
       within previous-stress=primary
-        when two-back=l,z before!=glides -> a-high
-        when two-back=p before=fricatives -> a-high
+        when two-back=l,z before!=glides or two-back=p before=fricatives -> a-high
       end
       within previous-stress!=primary
         within syllable=only three-ahead=E,R,Y,w,z two-back!=nasals
@@ -2649,14 +2551,12 @@ within syllables-left=under-3
     within two-ahead!=n
       within before!=m
         within three-ahead=Z
-          when two-back=w -> a-high
-          when after=e~ before!=fricatives -> a-high
+          when two-back=w or after=e~ before!=fricatives -> a-high
         end
         within three-ahead!=Z
           when after=labiodentals before=glides -> a-high
           within after!=labiodentals
-            when after=e~ two-back=alveolars -> a-high
-            when two-back=a after=a~ -> a-high
+            when after=e~ two-back=alveolars or two-back=a after=a~ -> a-high
           end
         end
         otherwise -> 550Hz
@@ -2670,8 +2570,7 @@ within syllables-left=under-3
       within three-ahead!=unlisted,pause,a~,d,e~,f,g,n,o,edge next-join=none
         within two-back=labials two-ahead=E,N,a,a~,c,e,f,i~,n,o,o~,p,u~,v
           within three-ahead!=S
-            when two-ahead=i~ before=labials -> 550Hz
-            when two-ahead=c before!=labials -> 550Hz
+            when two-ahead=i~ before=labials or two-ahead=c before!=labials -> 550Hz
             otherwise -> a-high
           end
           when before!=W -> a-high
@@ -2700,8 +2599,7 @@ within syllables-left=under-3
             when previous-stress!=primary three-ahead=E,S,W,Y,Z,b,c,d,e~,i,i~,ly,o,o~ -> a-high
             when two-back=k stress=none next-stress=none -> 550Hz
             within previous-stress!=primary after=Y,a,a~,m,o~,t before!=y two-back!=labiodentals two-ahead!=a~
-              when two-back!=N -> a-high
-              when next-join!=none -> a-high
+              when two-back!=N or next-join!=none -> a-high
             end
           end
           when three-ahead=unlisted,pause,N,R,a,a~,e,f,g,k,l,m,n,p,r,s,u~,edge two-ahead=e,o after!=oral-stops -> a-high
@@ -2767,8 +2665,7 @@ within syllables-left=under-3
                 end
                 when after!=d,n,z two-back=glides syllable-size=at-least-6 previous-stress!=none -> a-high
                 within three-ahead!=postalveolars
-                  when after!=d,n,z -> 550Hz
-                  when after=nasals previous-stress!=primary -> 550Hz
+                  when after!=d,n,z or after=nasals previous-stress!=primary -> 550Hz
                 end
               end
             end
@@ -2827,8 +2724,7 @@ within syllables-left=under-3
                   when after!=E,Y,c,i~,m,o,o~,u before!=E,W,Y,c,i,l,o~,u -> 550Hz
                 end
                 within three-ahead=W,i~,l,ly,t,u,z,M
-                  when after!=a,a~,c,d,o,u -> 550Hz
-                  when before=W after!=u -> 550Hz
+                  when after!=a,a~,c,d,o,u or before=W after!=u -> 550Hz
                 end
                 otherwise -> a-high
               end
@@ -2836,24 +2732,21 @@ within syllables-left=under-3
               when three-ahead!=Y,e,g,i,y after=u~ before=labials -> 575Hz
             end
             within two-ahead!=E,N,R,W,a~,b,c,d,f,i~,k,ly,m,o,p,s,u~,z
-              when after=a,c,e~,i,k before!=Y -> a-high
-              when before=w next-join!=none -> a-high
+              when after=a,c,e~,i,k before!=Y or before=w next-join!=none -> a-high
             end
           end
           within next-class!=vowel,glide,liquid
             within two-ahead!=W,k,o
               within three-ahead!=E,e,g,s,z
                 within two-ahead!=oral-stops
-                  when after=a~ two-ahead!=R,i,s,w,z -> 550Hz
-                  when after=s before!=fricatives -> 550Hz
+                  when after=a~ two-ahead!=R,i,s,w,z or after=s before!=fricatives -> 550Hz
                   when after=R,S,W,c,e,f,g,i,l,m,o,o~,p,r,t,u,v,w,z two-back=o -> 550Hz
                   when before=labiodentals after=W -> 550Hz
                   when two-back!=o before=labiodentals after=oral-stops word-size=at-least-6 -> 550Hz
                   when after=unlisted,pause,E,N,Y,a,b,e~,i~,k,ly,u~,M,edge before!=velars -> 550Hz
                   otherwise -> a-high
                 end
-                when three-ahead=W,Y,d,r,u,v,w -> a-high
-                when after=f previous-stress!=primary -> a-high
+                when three-ahead=W,Y,d,r,u,v,w or after=f previous-stress!=primary -> a-high
               end
               when three-ahead=E,e,g,s,z after=nasals -> a-high
             end
@@ -2863,8 +2756,7 @@ within syllables-left=under-3
         within three-ahead=unlisted,pause,R,b,c,e~,k,o~,edge
           when before=Y,k,m,p,y,z two-back!=o -> a-high
           within before!=Y,k,m,p,y,z
-            when after=palatals -> a-high
-            when before=E,W after=S,w -> a-high
+            when after=palatals or before=E,W after=S,w -> a-high
           end
         end
       end
@@ -2883,8 +2775,7 @@ within syllables-left=under-3
           within after=E,S,Y,c,f,o~,p,t,y three-ahead=E,N,W,Y,d,e,e~,g,m,n,w,M
             when next-join!=none -> a-high
             within three-ahead=E,Y,e,e~,n,w,M
-              when after=voiced -> a-high
-              when previous-stress=none word-size=under-9 -> a-high
+              when after=voiced or previous-stress=none word-size=under-9 -> a-high
             end
           end
           when after=a~ next-join!=none -> a-high
@@ -2906,8 +2797,7 @@ within syllables-left=under-3
               end
             end
             within two-back!=E,S,W,Y,Z,a,b,c,e,e~,n,r,s,u,z,M after=a~,e
-              when stress!=none -> a-high
-              when after=a~ next-join!=none -> a-high
+              when stress!=none or after=a~ next-join!=none -> a-high
               when after=e next-join=none -> a-high
             end
           end
@@ -2944,8 +2834,7 @@ within syllables-left=under-3
               within two-ahead=N,S,W,Z,a,a~,d,e,ly,o,s,u,u~,w,y,M
                 when after!=z join!=none two-back!=S,b,r -> 550Hz
                 within before=Z,c,d,g,i~,k,l,p,t,u,w,z
-                  when three-ahead!=S after!=z -> a-high
-                  when three-ahead=d,e~ -> a-high
+                  when three-ahead!=S after!=z or three-ahead=d,e~ -> a-high
                 end
               end
               within two-ahead!=N,S,W,Z,a,a~,d,e,ly,o,s,u,u~,w,y,M
@@ -2964,8 +2853,7 @@ within syllables-left=under-3
               within previous-duration=under-139ms
                 when two-ahead=Z,f,w after=k,u,v -> a-high
                 within two-ahead!=Z,f,w
-                  when interior=at-least-29ms -> a-high
-                  when two-back=velars after=vowels -> a-high
+                  when interior=at-least-29ms or two-back=velars after=vowels -> a-high
                 end
                 within two-back!=velars
                   when two-ahead=W -> 575Hz
@@ -2974,8 +2862,7 @@ within syllables-left=under-3
                 within two-ahead!=Z,f,w
                   when two-back!=velars before!=voiced three-ahead=Y,c,u,v next-join!=none -> a-high
                   within before!=voiced three-ahead!=Y,c,u,v two-back=open-mid-vowels
-                    when after=d -> a-high
-                    when after=p syllable-size=under-7 -> a-high
+                    when after=d or after=p syllable-size=under-7 -> a-high
                   end
                   when two-back!=E,c,g before=S three-ahead!=Y,c,u,v after!=labiodentals -> a-high
                 end
@@ -2997,8 +2884,7 @@ within syllables-left=under-3
                 end
                 within three-ahead!=o~,s,w two-ahead!=R,y
                   within after=Z,c
-                    when before=c,w -> a-high
-                    when before=liquids after!=fricatives -> a-high
+                    when before=c,w or before=liquids after!=fricatives -> a-high
                   end
                   when after!=Z,c before=d -> a-high
                 end
@@ -3007,8 +2893,7 @@ within syllables-left=under-3
                   within three-ahead!=o~,s,w
                     when two-ahead!=R,y after!=Z,c two-back=r three-ahead=labials -> a-high
                     within three-ahead!=E,N,o two-back!=r
-                      when two-ahead=e~ after=oral-stops -> a-high
-                      when two-ahead=a~ after=liquids -> a-high
+                      when two-ahead=e~ after=oral-stops or two-ahead=a~ after=liquids -> a-high
                     end
                   end
                 end
@@ -3054,8 +2939,7 @@ within previous-duration=at-least-211ms
                 when two-ahead=postalveolars two-back!=a~,o,u~ after=a -> 550Hz
                 when two-back!=e two-ahead!=postalveolars before=W after!=E,o~,u~ -> 550Hz
                 within two-ahead!=postalveolars
-                  when before=b,p,w after=u~ -> 550Hz
-                  when before=Y after=a~ -> 550Hz
+                  when before=b,p,w after=u~ or before=Y after=a~ -> 550Hz
                 end
                 when two-back!=e two-ahead!=postalveolars before!=voiced stress!=none -> 550Hz
               end
@@ -3082,8 +2966,7 @@ within previous-duration=at-least-211ms
                 within two-back!=E,a,a~,c,e,e~
                   when before=Y,d,l,t,v,y -> a-high
                   within three-ahead=E,i~
-                    when before=W,Z -> a-high
-                    when stress!=none before!=fricatives -> a-high
+                    when before=W,Z or stress!=none before!=fricatives -> a-high
                   end
                   when three-ahead!=E,i~ after=E before=glides -> a-high
                 end
@@ -3103,8 +2986,7 @@ within previous-duration=at-least-211ms
                 when syllable-size=under-4 three-ahead!=k before=g stress!=none -> a-high
                 within two-ahead!=E,l,o after!=a~ three-ahead!=a
                   within syllable-size=under-4 three-ahead!=z
-                    when three-ahead!=k -> 550Hz
-                    when before!=liquids -> 550Hz
+                    when three-ahead!=k or before!=liquids -> 550Hz
                   end
                   when syllable-size=at-least-4 before!=fricatives three-ahead!=glides -> 550Hz
                 end
@@ -3125,8 +3007,7 @@ within previous-duration=at-least-211ms
                   when before=W,Y,Z,b,d,g,m,n,w,y,z two-ahead!=i~ three-ahead=liquids two-back!=labials -> 550Hz
                   when two-ahead!=i~ three-ahead=i~ before=glides -> 550Hz
                   within before=W,Y,Z,b,d,g,m,n,w,y,z
-                    when three-ahead!=b before!=W,Y,Z -> a-high
-                    when three-ahead=Z,c,f,u,v -> a-high
+                    when three-ahead!=b before!=W,Y,Z or three-ahead=Z,c,f,u,v -> a-high
                   end
                   when before!=W,Y,Z,b,d,g,m,n,w,y,z three-ahead=E,a~,d,p,t two-ahead!=liquids -> a-high
                   when three-ahead!=E,a~,d,p,t before=fricatives stress!=none next-join!=none -> a-high
@@ -3141,8 +3022,7 @@ within previous-duration=at-least-211ms
                 when before=b,l stress!=none next-join!=none -> 550Hz
                 when three-ahead!=R,W,Y,a,a~,e,g,l,s before=b,l two-ahead=N,S,a~,e~,f -> a-high
                 within before!=b,l
-                  when three-ahead=w two-ahead=e,e~ -> a-high
-                  when three-ahead=M,c before!=glides -> a-high
+                  when three-ahead=w two-ahead=e,e~ or three-ahead=M,c before!=glides -> a-high
                 end
                 when three-ahead=d before=glides -> a-high
               end
@@ -3155,8 +3035,7 @@ within previous-duration=at-least-211ms
                 when before=Y,g,w -> a-high
               end
               within three-ahead=oral-vowels,a~,e~,o~ two-back=nasals
-                when before!=labials -> a-high
-                when two-back=alveolars three-ahead!=a~ -> a-high
+                when before!=labials or two-back=alveolars three-ahead!=a~ -> a-high
               end
             end
             within two-ahead!=y
@@ -3176,8 +3055,7 @@ within previous-duration=at-least-211ms
     end
     within join!=syllable before=W,Y,Z,b,d,f,g,k,l,m,p,s,t,v,w,y
       within two-back!=w
-        when after=S before!=glides -> 550Hz
-        when after=labials before=fricatives -> 550Hz
+        when after=S before!=glides or after=labials before=fricatives -> 550Hz
         otherwise -> a-high
       end
       when before=glides -> a-high
@@ -3193,8 +3071,7 @@ within previous-duration=at-least-211ms
           otherwise -> a-high
         end
         within after!=labials
-          when before=alveolars next-join!=none -> a-high
-          when before!=alveolars next-join=none -> a-high
+          when before=alveolars next-join!=none or before!=alveolars next-join=none -> a-high
         end
       end
       when two-back=unlisted,pause,R,Y,Z,d,e~,f,m,p,t,u~,v,M,edge after!=e~ before=alveolars -> a-high
@@ -3202,8 +3079,7 @@ within previous-duration=at-least-211ms
     within two-ahead=unlisted,pause,a,f,i,l,m,r,s,u,z,M,edge
       when two-back=Y,Z,a~,o,s,y,z,edge after=a,c,e~,o~,t,v -> a-high
       within two-back!=Y,Z,a~,o,s,y,z,edge
-        when three-ahead=Y,g,u after!=postalveolars -> a-high
-        when after=v two-back=a -> a-high
+        when three-ahead=Y,g,u after!=postalveolars or after=v two-back=a -> a-high
       end
     end
     otherwise -> 450Hz
@@ -3248,8 +3124,7 @@ within previous-duration=at-least-211ms
             within before!=l,s,w
               when after=oral-stops -> a-high
               within before!=E,R,S,Z,d,f,g,k,m,n,r
-                when after=i~ -> a-high
-                when next-join!=none after!=i -> a-high
+                when after=i~ or next-join!=none after!=i -> a-high
               end
             end
           end
@@ -3280,8 +3155,7 @@ within previous-duration=at-least-211ms
                 when after=s before=nasals next-join=none -> 550Hz
                 when before=t after=vowels -> 550Hz
                 within before=E,Y,Z,a~,b,e,f,g,i,i~,k,m,o,p,t,v,w,z three-ahead=N,S,Y,Z,d,i,k,m,n,o,p,r,s,t,u,u~,v,w,z
-                  when before!=f -> a-high
-                  when after!=fricatives -> a-high
+                  when before!=f or after!=fricatives -> a-high
                 end
                 when before=unlisted,pause,N,R,S,W,d,l,ly,n,r,s,y,M,edge after=e,e~ -> a-high
               end
@@ -3298,15 +3172,13 @@ within previous-duration=at-least-211ms
                 end
                 when after!=E,i two-back!=S,Z,edge before=s three-ahead=i~ -> 550Hz
                 within three-ahead!=unlisted,pause,N,v,edge before!=o two-ahead!=M syllable-index=under-9
-                  when three-ahead!=r -> a-high
-                  when after=a,p -> a-high
+                  when three-ahead!=r or after=a,p -> a-high
                 end
                 when three-ahead=unlisted,pause,N,v,edge after=e~,o~ -> a-high
               end
             end
             within two-back=unlisted,pause,a,b,p,M
-              when after=E,Y,e,e~,k,s before!=labiodentals -> a-high
-              when before=velars next-join=none -> a-high
+              when after=E,Y,e,e~,k,s before!=labiodentals or before=velars next-join=none -> a-high
             end
           end
           within after=unlisted,pause,N,W,a~,b,i~,ly,m,r,u~,M,edge
@@ -3315,8 +3187,7 @@ within previous-duration=at-least-211ms
               otherwise -> a-high
             end
             within three-ahead!=Z,g,i~,l,n,o,y,z
-              when before=labiodentals -> a-high
-              when before=l after=a~ -> a-high
+              when before=labiodentals or before=l after=a~ -> a-high
             end
           end
         end
@@ -3332,8 +3203,7 @@ within previous-duration=at-least-211ms
           end
           within before!=E,R,S,W,Y
             within two-back=v
-              when three-ahead!=a,a~,e~,l,o -> 550Hz
-              when three-ahead=a~ after!=a -> 550Hz
+              when three-ahead!=a,a~,e~,l,o or three-ahead=a~ after!=a -> 550Hz
             end
             within two-back!=v
               within after=E,S,Z,a,a~
@@ -3342,8 +3212,7 @@ within previous-duration=at-least-211ms
                   when after=a -> a-high
                 end
                 within syllable-size=under-5
-                  when two-back=nasals next-stress!=none -> 550Hz
-                  when two-back=b next-join!=none -> 550Hz
+                  when two-back=nasals next-stress!=none or two-back=b next-join!=none -> 550Hz
                   when two-back!=nasals,b three-ahead=Y before=voiced -> 550Hz
                   when two-back=S three-ahead=o~ -> 550Hz
                 end
@@ -3367,8 +3236,7 @@ within previous-duration=at-least-211ms
                 end
                 when three-ahead=m before!=voiced -> 550Hz
                 within three-ahead!=m
-                  when after=n before!=liquids -> 550Hz
-                  when before=e~ after!=fricatives -> 550Hz
+                  when after=n before!=liquids or before=e~ after!=fricatives -> 550Hz
                 end
                 when after=u three-ahead=E -> 550Hz
                 when before!=u three-ahead!=m two-ahead=ly after=glides -> 550Hz
@@ -3431,15 +3299,13 @@ within interior=at-least-30ms
               when after=unlisted,pause,N,R,b,d,f,g,i~,ly,o~,s,z,M,edge three-ahead=S,W,e -> a-high
             end
             within three-ahead=unlisted,pause,E,a~,i~,l,u~,v,edge
-              when two-ahead=f,n,t,w -> a-high
-              when two-back=alveolars after!=a -> a-high
+              when two-ahead=f,n,t,w or two-back=alveolars after!=a -> a-high
             end
           end
           within two-back=unlisted,pause,N,W,a~,g,l,o,o~,p,r,s,M,edge
             when three-ahead=E,Y,a,a~,b,c,l,p,s,u two-ahead=N,R,Y,Z,b,f,l,n,p,s,t,w,z two-back!=palatals -> a-high
             within three-ahead!=E,Y,a,a~,b,c,l,p,s,u
-              when after=f,i~,l,o,t,u,y two-ahead!=s -> a-high
-              when two-ahead=a~,l,m,r after=a,e,u~ -> a-high
+              when after=f,i~,l,o,t,u,y two-ahead!=s or two-ahead=a~,l,m,r after=a,e,u~ -> a-high
               when after=E,a,a~,c,e,e~,i,o~,u~ two-ahead!=a~,l,m,r three-ahead=m -> a-high
               when three-ahead!=m two-ahead=k two-back=fricatives -> a-high
             end
@@ -3450,21 +3316,18 @@ within interior=at-least-30ms
           within three-ahead=R,W,a,d,e,l,ly,r,s,v,w,z join=none
             when after!=nasals,g,k three-ahead=oral-stops -> 450Hz
             within two-ahead!=c
-              when after!=velars -> a-high
-              when next-join=none -> a-high
+              when after!=velars or next-join=none -> a-high
             end
           end
           within three-ahead!=R,W,a,d,e,l,ly,r,s,v,w,z
-            when interior=at-least-262ms -> a-high
-            when two-back!=voiced interior=at-least-117ms -> a-high
+            when interior=at-least-262ms or two-back!=voiced interior=at-least-117ms -> a-high
           end
           otherwise -> 450Hz
         end
         within two-ahead=i~,n,o~,z
           when after!=W,a~,c,e~,l,m,r,w,y -> 450Hz
           within after=W,a~,c
-            when before!=alveolars -> 450Hz
-            when after=c next-join=none -> 450Hz
+            when before!=alveolars or after=c next-join=none -> 450Hz
           end
         end
         within two-ahead!=i~,n,o~,z two-back!=a~,f,u
@@ -3502,12 +3365,10 @@ within interior=at-least-30ms
             when two-ahead!=liquids -> 550Hz
           end
           within three-ahead!=postalveolars
-            when two-ahead=c -> 550Hz
-            when two-back=n before!=alveolars -> 550Hz
+            when two-ahead=c or two-back=n before!=alveolars -> 550Hz
             within two-back!=n
               within two-ahead=E,N,R
-                when two-back!=W,Y,Z,b,m,p,r -> 550Hz
-                when two-back=b after=a -> 550Hz
+                when two-back!=W,Y,Z,b,m,p,r or two-back=b after=a -> 550Hz
               end
               within two-ahead!=E,N,R
                 when three-ahead=o~ before=alveolars -> 550Hz
@@ -3543,8 +3404,7 @@ within interior=at-least-30ms
       end
       within syllable-index=at-least-3
         within previous-duration=under-50ms
-          when after!=E,W,c,e,e~,i,i~,o,o~,u~,y -> 550Hz
-          when two-ahead=W after=E -> 550Hz
+          when after!=E,W,c,e,e~,i,i~,o,o~,u~,y or two-ahead=W after=E -> 550Hz
         end
         within previous-duration=at-least-50ms
           when interior=under-44ms after=Y before=alveolars -> 550Hz
@@ -3554,14 +3414,12 @@ within interior=at-least-30ms
                 when two-back=W three-ahead!=E,R,Y,a,b,c,e,g,i,k,u next-join=none -> 550Hz
                 when two-back!=N,W three-ahead=c interior=under-50ms -> 550Hz
                 within previous-duration=under-169ms
-                  when two-back!=N -> a-high
-                  when before!=alveolars -> a-high
+                  when two-back!=N or before!=alveolars -> a-high
                 end
               end
               otherwise -> 550Hz
             end
-            when after=glides -> 550Hz
-            when three-ahead=Y two-back=glides -> 550Hz
+            when after=glides or three-ahead=Y two-back=glides -> 550Hz
           end
         end
       end
@@ -3574,8 +3432,7 @@ within interior=at-least-30ms
             within three-ahead!=W,Z,r,M
               when same-syllable-ahead=no two-ahead=s after!=voiced -> 450Hz
               within after=S,W,Y,Z,a,a~,b,d,f,g,l,m,p,s,t,u,v,w,edge
-                when same-syllable-ahead=no -> a-high
-                when after!=coronals,u two-back=y -> a-high
+                when same-syllable-ahead=no or after!=coronals,u two-back=y -> a-high
               end
               within two-ahead!=labials
                 when three-ahead=voiced two-back=n after=nasals -> 450Hz
@@ -3587,8 +3444,7 @@ within interior=at-least-30ms
               when after=S,W,Y,Z,a,a~,b,d,f,g,l,m,p,s,t,v,w,edge two-back!=y two-ahead!=labials -> a-high
               when three-ahead=R,S,Y,g,l,m,p,y after=glides interior=124..151ms -> 450Hz
               within after=S,W,Y,Z,a,a~,b,d,f,g,l,m,p,s,t,v,w,edge two-back!=y
-                when three-ahead=R,S,Y,g,l,m,p,y -> a-high
-                when before=alveolars after!=liquids -> a-high
+                when three-ahead=R,S,Y,g,l,m,p,y or before=alveolars after!=liquids -> a-high
               end
             end
             within three-ahead=W,Z,r,M
@@ -3639,8 +3495,7 @@ within interior=at-least-30ms
               end
               when two-back!=unlisted,pause,W,Y,a,e~,i~,n,w,y,z,edge two-ahead=o~ -> 450Hz
               within three-ahead=n,o,o~,p,r,t,u,u~,w,y,M two-ahead!=glides,b two-back!=unlisted,pause,N,R,a,b,e~,i~,k,n,o~,s,u,u~,edge previous-stress!=none after!=E
-                when two-ahead!=c -> a-high
-                when next-stress!=none -> a-high
+                when two-ahead!=c or next-stress!=none -> a-high
               end
               within two-back!=unlisted,pause,a,e~,i~,n,edge
                 when three-ahead=n,o,o~,p,r,t,u,u~,w,y,M two-back=N,R,b,k,o~,s,u,u~ two-ahead=oral-stops -> a-high
@@ -3661,16 +3516,14 @@ within interior=at-least-30ms
         within three-ahead=unlisted,pause,N,b,c,e,edge
           within two-ahead=R,W,Y,b,f,i~,l,n,o,s,u,z two-back=R,b,d,k,l,ly,n,r,s,t,w,edge
             when two-back=d before!=alveolars -> 450Hz
-            when two-back!=b -> a-high
-            when two-ahead!=fricatives -> a-high
+            when two-back!=b or two-ahead!=fricatives -> a-high
           end
           when two-ahead!=R,W,Y,b,f,i~,l,n,o,s,u,z two-back=Y,e,g,ly after!=glides -> a-high
         end
         otherwise -> 450Hz
       end
       within two-ahead=E,S,Y,Z,b,f,i~,k,u~,v,y
-        when three-ahead!=Y,a,d,i,i~,k,ly,m,p,s,u,u~,M -> 450Hz
-        when after=e~ next-join!=none -> 450Hz
+        when three-ahead!=Y,a,d,i,i~,k,ly,m,p,s,u,u~,M or after=e~ next-join!=none -> 450Hz
       end
       within two-ahead!=E,S,Y,Z,b,f,i~,k,u~,v,y two-back!=k three-ahead!=R
         when two-back=S after=e~ -> a-high
@@ -3681,8 +3534,7 @@ within interior=at-least-30ms
       within syllables-left=under-8
         within after=glides two-ahead!=R,S,W,g,i~
           within join!=none
-            when after=y -> a-high
-            when after=W before=alveolars -> a-high
+            when after=y or after=W before=alveolars -> a-high
           end
           otherwise -> 450Hz
         end
@@ -3695,8 +3547,7 @@ within interior=at-least-30ms
                 when after!=a,a~,e~,g,u two-back!=R -> 450Hz
               end
               within syllable-size=under-7
-                when two-back=liquids -> a-high
-                when two-ahead=E three-ahead=e~,o,p -> a-high
+                when two-back=liquids or two-ahead=E three-ahead=e~,o,p -> a-high
                 when two-ahead!=E three-ahead=r two-back=n,v,w,edge -> a-high
                 within three-ahead!=r previous-duration=under-61ms two-back!=unlisted,pause,E,R,a,a~,c,d,e,g,i~,k,l,ly,o,r,u,u~
                   when two-ahead=a after=a,i~ -> a-high
@@ -3710,8 +3561,7 @@ within interior=at-least-30ms
                 within two-ahead!=E
                   when three-ahead!=f,i~,r,v previous-duration=under-61ms two-ahead!=a after=c two-back=S,m,t,edge -> a-high
                   within previous-duration=under-61ms two-back!=unlisted,pause,E,R,a,a~,c,d,e,g,i~,k,l,ly,o,r,u,u~ two-ahead!=a after!=c
-                    when three-ahead=W two-ahead!=palatals -> a-high
-                    when three-ahead=i two-ahead!=w -> a-high
+                    when three-ahead=W two-ahead!=palatals or three-ahead=i two-ahead!=w -> a-high
                   end
                   within three-ahead!=W,f,i,i~,r,v previous-duration=under-61ms two-ahead!=liquids,a
                     when after!=c two-back=z -> a-high
@@ -3719,8 +3569,7 @@ within interior=at-least-30ms
                 end
               end
               within previous-duration=under-61ms
-                when two-ahead=e after=e~ -> 450Hz
-                when two-ahead=u~ before!=alveolars -> 450Hz
+                when two-ahead=e after=e~ or two-ahead=u~ before!=alveolars -> 450Hz
               end
               within syllable-size=under-7 two-ahead!=E three-ahead!=r previous-duration=under-61ms
                 within two-back!=unlisted,pause,E,R,a,a~,c,d,e,g,i~,k,l,ly,o,r,u,u~ two-ahead!=a three-ahead!=f,i~,v after!=c
@@ -3735,8 +3584,7 @@ within interior=at-least-30ms
               within three-ahead!=Y
                 when three-ahead!=t two-back=Y before!=alveolars next-join=none -> 450Hz
                 within after!=o~ three-ahead!=t two-back!=Y
-                  when two-ahead=i~ after!=oral-stops -> 450Hz
-                  when two-ahead=r before=alveolars -> 450Hz
+                  when two-ahead=i~ after!=oral-stops or two-ahead=r before=alveolars -> 450Hz
                 end
               end
               when after!=fricatives,o~ two-back!=Y two-ahead!=i~ three-ahead=w before=alveolars -> 450Hz
@@ -3775,23 +3623,20 @@ within interior=at-least-30ms
                 within next-stress!=none
                   when two-ahead=r three-ahead=glides -> 450Hz
                   within two-ahead!=r
-                    when three-ahead=b next-join!=none -> 450Hz
-                    when three-ahead=d two-ahead=alveolars -> 450Hz
+                    when three-ahead=b next-join!=none or three-ahead=d two-ahead=alveolars -> 450Hz
                   end
                   when two-ahead=m three-ahead=postalveolars -> 450Hz
                 end
                 when three-ahead!=b,c,d,i,m next-stress!=none two-ahead=i~ before=alveolars -> 450Hz
                 within next-stress!=none
                   when two-ahead!=m,r three-ahead=s before=alveolars -> 450Hz
-                  when two-ahead=E three-ahead=liquids -> 450Hz
-                  when two-ahead=y three-ahead=u~ -> 450Hz
+                  when two-ahead=E three-ahead=liquids or two-ahead=y three-ahead=u~ -> 450Hz
                   when two-ahead!=E,i~,m,r,y three-ahead=n next-join!=none -> 450Hz
                   when two-ahead=o~ three-ahead=M before!=alveolars -> 450Hz
                 end
               end
               within after!=r,edge
-                when two-ahead=o two-back=velars -> 450Hz
-                when two-ahead=R two-back=fricatives -> 450Hz
+                when two-ahead=o two-back=velars or two-ahead=R two-back=fricatives -> 450Hz
                 when two-ahead=N three-ahead=u -> 450Hz
               end
             end
@@ -3840,8 +3685,7 @@ within interior=at-least-30ms
               end
               when three-ahead=S two-ahead=velars two-back=fricatives -> 550Hz
               within two-ahead!=g before!=o,u~ three-ahead=S two-back=N,S,W,Z,b,c,d,g,k,m,n,p,r,t,u,z
-                when two-back!=liquids -> a-high
-                when next-stress=none -> a-high
+                when two-back!=liquids or next-stress=none -> a-high
               end
               when two-back!=unlisted,pause,N,a~,e~,i~,m,n,o,o~,u~,M,edge three-ahead!=E,R,e,ly,n,o,p two-ahead=ly -> 550Hz
               when two-ahead!=ly,m three-ahead=e two-back=d -> 550Hz
@@ -3849,8 +3693,7 @@ within interior=at-least-30ms
               when three-ahead=m two-back=t -> 550Hz
               within two-back!=unlisted,pause,a~,e~,i~,o,o~,u~,M,edge
                 within three-ahead!=S,W,k,l,ly,t two-ahead!=N,R,g before!=o,u~
-                  when two-ahead!=m -> a-high
-                  when three-ahead!=o two-back=voiced -> a-high
+                  when two-ahead!=m or three-ahead!=o two-back=voiced -> a-high
                 end
                 when two-back!=ly three-ahead!=ly -> 550Hz
               end
@@ -3884,8 +3727,7 @@ within interior=at-least-30ms
                   when two-back=labials three-ahead!=glides -> 550Hz
                 end
                 within three-ahead!=a previous-stress!=primary syllable-size=under-3
-                  when two-ahead=o two-back!=Z,d,p,u -> 550Hz
-                  when two-back=R two-ahead=fricatives -> 550Hz
+                  when two-ahead=o two-back!=Z,d,p,u or two-back=R two-ahead=fricatives -> 550Hz
                 end
                 within previous-stress!=primary syllable-size=under-3
                   when two-back=laterals-and-tap three-ahead=k -> 550Hz
@@ -3976,8 +3818,7 @@ within interior=at-least-30ms
               when two-back=y two-ahead!=g,k,o,p,t -> 550Hz
               when two-back!=y three-ahead=p two-ahead!=Z,ly,s,z -> 550Hz
               within three-ahead!=p
-                when two-back=N two-ahead!=nasals -> 550Hz
-                when two-back=s two-ahead!=N,d,l,m,t -> 550Hz
+                when two-back=N two-ahead!=nasals or two-back=s two-ahead!=N,d,l,m,t -> 550Hz
               end
               when two-ahead=R two-back=fricatives -> 550Hz
               within three-ahead!=p
@@ -3989,8 +3830,7 @@ within interior=at-least-30ms
                 when two-ahead!=R two-back=i before=a -> 550Hz
               end
               within two-ahead=oral-stops
-                when two-back=R three-ahead=glides -> 550Hz
-                when two-back=m after!=voiced -> 550Hz
+                when two-back=R three-ahead=glides or two-back=m after!=voiced -> 550Hz
                 when two-back=w two-ahead=alveolars -> 550Hz
               end
             end
@@ -4001,16 +3841,13 @@ within interior=at-least-30ms
               when three-ahead!=E,S,e~,i,k,l,o,p,r,t,u~,y,z two-ahead!=oral-stops -> 550Hz
             end
             within two-back!=Z
-              when three-ahead=b two-back=b -> 550Hz
-              when three-ahead=g two-ahead=r -> 550Hz
+              when three-ahead=b two-back=b or three-ahead=g two-ahead=r -> 550Hz
               within three-ahead!=b,g
-                when two-back=r two-ahead=d -> 550Hz
-                when two-back=E two-ahead=m -> 550Hz
+                when two-back=r two-ahead=d or two-back=E two-ahead=m -> 550Hz
               end
               when two-back!=E,r two-ahead=ly three-ahead=W -> 550Hz
               within three-ahead!=b,g
-                when two-back=i two-ahead=b -> 550Hz
-                when two-ahead=Z two-back=R -> 550Hz
+                when two-back=i two-ahead=b or two-ahead=Z two-back=R -> 550Hz
               end
             end
           end
@@ -4022,8 +3859,7 @@ within interior=at-least-30ms
             when three-ahead=t two-back!=Y,b,k,s,z -> 550Hz
             within three-ahead!=t
               when two-back=labials three-ahead=unlisted,pause,E,W,a,b,c,i,i~,n,o~,p,u,z,M,edge -> 550Hz
-              when three-ahead=e two-back=postalveolars -> 550Hz
-              when three-ahead=a~ two-back=a -> 550Hz
+              when three-ahead=e two-back=postalveolars or three-ahead=a~ two-back=a -> 550Hz
               within two-back!=labials
                 when three-ahead=E,N two-back!=R,d,f,o~,s -> 550Hz
                 when three-ahead!=E,N,a~,e two-ahead=v two-back=oral-stops -> 550Hz
@@ -4038,11 +3874,9 @@ within interior=at-least-30ms
             within previous-stress!=primary
               when before=R two-ahead=o~ next-stress=none -> 550Hz
               within before=g
-                when two-back!=R,S,Z,f,g,w,y,z -> 550Hz
-                when two-back=labiodentals two-ahead!=e~ -> 550Hz
+                when two-back!=R,S,Z,f,g,w,y,z or two-back=labiodentals two-ahead!=e~ -> 550Hz
               end
-              when before!=coronals,R two-back=s -> 550Hz
-              when before=p two-back!=m,p,r,t,z -> 550Hz
+              when before!=coronals,R two-back=s or before=p two-back!=m,p,r,t,z -> 550Hz
               when before=v two-back=nasals -> 550Hz
               when before!=unlisted,pause,R,S,f,k,p,s,t,v,edge two-back=t -> 550Hz
               within two-back=postalveolars
@@ -4059,12 +3893,10 @@ within interior=at-least-30ms
             end
             within two-back!=M
               within two-ahead=v
-                when before=z two-back!=d,ly -> 550Hz
-                when before=S,Z,f,s,v three-ahead=d -> 550Hz
+                when before=z two-back!=d,ly or before=S,Z,f,s,v three-ahead=d -> 550Hz
                 when two-back=f three-ahead=r -> 550Hz
                 within two-back!=e~
-                  when three-ahead!=o -> a-high
-                  when before=liquids -> a-high
+                  when three-ahead!=o or before=liquids -> a-high
                 end
                 otherwise -> 550Hz
               end
@@ -4090,14 +3922,12 @@ within interior=at-least-30ms
                 when after=a two-ahead=z before=S two-back!=nasals -> a-high
                 when previous-stress!=primary after=a two-ahead=z before=p two-back=fricatives -> 550Hz
                 within after=a two-ahead=z before!=S two-back!=g three-ahead!=labiodentals
-                  when two-back!=ly -> a-high
-                  when before!=alveolars -> a-high
+                  when two-back!=ly or before!=alveolars -> a-high
                 end
                 within previous-stress!=primary after=a
                   when two-ahead=z -> 550Hz
                   within three-ahead=d
-                    when two-back=W two-ahead!=N,r,t -> 550Hz
-                    when two-ahead=R before!=b -> 550Hz
+                    when two-back=W two-ahead!=N,r,t or two-ahead=R before!=b -> 550Hz
                     when before=v two-back=fricatives -> 550Hz
                   end
                   when three-ahead!=d two-ahead=i~ before!=R,Z,g,k,l,p,s,t,z two-back!=glides -> 550Hz
@@ -4188,8 +4018,7 @@ within interior=at-least-30ms
                 when three-ahead!=vowels,d two-back=t two-ahead=e before=alveolars -> 550Hz
               end
               within syllable-size=under-5 previous-stress!=primary after=a two-back!=fricatives,t
-                when two-ahead=r three-ahead=s -> 550Hz
-                when two-ahead=E three-ahead=l -> 550Hz
+                when two-ahead=r three-ahead=s or two-ahead=E three-ahead=l -> 550Hz
               end
               when previous-stress!=primary after=a two-ahead!=E,i~,m,r,w three-ahead=W two-back=R -> 550Hz
               within syllable-size=under-5
@@ -4201,8 +4030,7 @@ within interior=at-least-30ms
                 when previous-stress!=primary after!=a two-back!=pause,E,N three-ahead=o -> 550Hz
               end
               within previous-stress!=primary after!=a two-back=i
-                when three-ahead=z -> 550Hz
-                when three-ahead=Z after!=fricatives -> 550Hz
+                when three-ahead=z or three-ahead=Z after!=fricatives -> 550Hz
               end
               within syllable-size=under-5 previous-stress!=primary after!=a
                 when two-back=o two-ahead!=N,Y,Z,a,b,l,ly,m,n,r,s,t,w,y,z -> 550Hz
@@ -4246,8 +4074,7 @@ within interior=at-least-30ms
               when two-back=c three-ahead=unlisted,pause,N,R,a~,c,d,e,e~,g,k,ly,o,o~,s,y,edge -> 550Hz
               when two-back=M after=l two-ahead!=Y,g,k,l,m,p,r,t,w,y -> 550Hz
               within two-back=o
-                when two-ahead=y -> 550Hz
-                when after=palatals before=a -> 550Hz
+                when two-ahead=y or after=palatals before=a -> 550Hz
               end
               when two-back!=c,o,M two-ahead=e~ before=liquids after!=c -> 550Hz
               when two-ahead!=e~ after=r two-back=E -> 550Hz
@@ -4321,20 +4148,16 @@ within interior=at-least-30ms
               end
             end
             within two-ahead=unlisted,pause,e,ly,o~,u~,z,edge
-              when before=d after!=liquids -> 550Hz
-              when two-back!=W,Y,d,g,ly,z before!=S,p -> 550Hz
+              when before=d after!=liquids or two-back!=W,Y,d,g,ly,z before!=S,p -> 550Hz
             end
           end
           within three-ahead=unlisted,pause,c,e~,o~,u,M,edge
             within two-back=b,g,l,t,y before=voiced
-              when before=postalveolars -> 550Hz
-              when next-join=none before!=liquids -> 550Hz
+              when before=postalveolars or next-join=none before!=liquids -> 550Hz
             end
             within two-back!=b,g,l,t,y
-              when two-ahead=i~ before!=fricatives -> a-high
-              when two-back=S before!=fricatives -> a-high
-              when before!=S,Z,l -> 550Hz
-              when before!=voiced next-join!=none -> 550Hz
+              when two-ahead=i~ before!=fricatives or two-back=S before!=fricatives -> a-high
+              when before!=S,Z,l or before!=voiced next-join!=none -> 550Hz
             end
           end
         end
@@ -4344,15 +4167,12 @@ within interior=at-least-30ms
         within duration=under-75ms
           within duration=under-70ms
             within two-back!=unlisted,pause,E,W,Y,b,d,g,m,n,p,t,v,y,M,edge
-              when three-ahead=b after=fricatives -> 550Hz
-              when three-ahead=c before!=liquids -> 550Hz
+              when three-ahead=b after=fricatives or three-ahead=c before!=liquids -> 550Hz
               within three-ahead!=unlisted,pause,E,R,W,Y,e~,i~,o~,p,u~,v,edge two-ahead!=k
-                when three-ahead!=y -> a-high
-                when after=voiced -> a-high
+                when three-ahead!=y or after=voiced -> a-high
               end
               within three-ahead=unlisted,pause,E,R,W,Y,e~,i~,o~,p,u~,v,edge
-                when after=alveolars -> a-high
-                when after=liquids previous-stress=none -> a-high
+                when after=alveolars or after=liquids previous-stress=none -> a-high
               end
             end
             within two-back=unlisted,pause,E,W,Y,b,d,g,m,n,p,t,v,y,M,edge
@@ -4362,8 +4182,7 @@ within interior=at-least-30ms
           end
           within duration=at-least-70ms before!=velars
             when before=a~ after=fricatives -> 550Hz
-            when after!=l -> a-high
-            when before!=liquids -> a-high
+            when after!=l or before!=liquids -> a-high
           end
         end
         within duration=at-least-75ms
@@ -4406,8 +4225,7 @@ within interior=at-least-30ms
               when two-back=unlisted,pause,g,i~,y,M,edge three-ahead=R,W,a,ly -> a-high
             end
             within two-ahead=unlisted,pause,a~,e,e~,f,k,l,o~,u,u~,M,edge
-              when after=g,p before!=c -> a-high
-              when before=o,v -> a-high
+              when after=g,p before!=c or before=o,v -> a-high
             end
           end
           within previous-stress!=primary
@@ -4491,8 +4309,7 @@ within interior=at-least-30ms
         otherwise -> 550Hz
       end
       within three-ahead=i~
-        when before=alveolars next-join=none -> 550Hz
-        when before!=alveolars two-back=r -> 550Hz
+        when before=alveolars next-join=none or before!=alveolars two-back=r -> 550Hz
       end
       within three-ahead!=i~
         when three-ahead=o~ before!=R,S,Z,d,f,g,s,u,v after!=i~ -> 550Hz
@@ -4529,8 +4346,7 @@ within interior=at-least-30ms
           end
           within two-ahead=W
             within two-back=N,S,Z,k,l,m,p,r,s,t,u,w,z
-              when three-ahead=b -> 550Hz
-              when three-ahead=c before!=liquids -> 550Hz
+              when three-ahead=b or three-ahead=c before!=liquids -> 550Hz
             end
             when two-back!=N,S,Z,k,l,m,p,r,s,t,u,w,z before!=oral-stops -> 550Hz
           end
@@ -4539,12 +4355,10 @@ within interior=at-least-30ms
             within before!=i
               when two-back=i~ before=oral-stops after!=E -> 550Hz
               within two-back!=i~ three-ahead=n
-                when after=o -> 550Hz
-                when before=d next-join!=none -> 550Hz
+                when after=o or before=d next-join!=none -> 550Hz
               end
               within three-ahead!=n two-ahead=Y
-                when two-back=n -> 550Hz
-                when two-back=fricatives three-ahead!=Y,o,u -> 550Hz
+                when two-back=n or two-back=fricatives three-ahead!=Y,o,u -> 550Hz
               end
               when two-back!=i~ three-ahead!=n two-ahead!=Y before=u~ after=i -> 550Hz
               when three-ahead!=n two-ahead!=Y before!=u~ two-back=o after=c -> 550Hz
@@ -4609,8 +4423,7 @@ within interior=at-least-30ms
         within after!=u~
           when two-back=y after=i -> 550Hz
           within two-back!=y
-            when before=o~ after=e~ -> 550Hz
-            when three-ahead=Y before=liquids -> 550Hz
+            when before=o~ after=e~ or three-ahead=Y before=liquids -> 550Hz
           end
         end
       end
@@ -4623,8 +4436,7 @@ within interior=at-least-30ms
           within two-back=E,N,W,Y,Z,b,c,e,i,l,ly,n,o,p,r,t,v,w
             within two-ahead!=unlisted,pause,E,N,Z,a~,c,e~,i,i~,o~,r,u,u~,y,M,edge three-ahead!=u~
               when two-ahead=w two-back!=glides -> 550Hz
-              when two-back!=p -> a-high
-              when two-ahead=fricatives -> a-high
+              when two-back!=p or two-ahead=fricatives -> a-high
             end
             when two-ahead=unlisted,pause,E,N,Z,a~,c,e~,i,i~,o~,r,u,u~,y,M,edge two-back=nasals -> a-high
           end
@@ -4662,8 +4474,7 @@ within interior=at-least-30ms
             when before!=R,S,Z,k,p,s,t,v,z two-ahead=fricatives -> a-high
           end
           within two-back!=R,W,Y,Z,d,f,g,ly,n,s,t,z
-            when two-ahead=Y,u before=alveolars -> a-high
-            when two-ahead!=Y,u after=liquids -> a-high
+            when two-ahead=Y,u before=alveolars or two-ahead!=Y,u after=liquids -> a-high
           end
         end
         within two-ahead!=Y,c,g,k,l,m,o,r,u,z
@@ -4682,12 +4493,10 @@ within interior=at-least-30ms
                 when two-back!=glides -> a-high
               end
               within two-ahead!=Z
-                when before=c two-back!=fricatives -> a-high
-                when before=u word-size=at-least-12 -> a-high
+                when before=c two-back!=fricatives or before=u word-size=at-least-12 -> a-high
                 when two-back=t before=alveolars -> a-high
                 within before!=c,u two-back!=t
-                  when two-ahead=N before!=alveolars -> a-high
-                  when two-ahead=W two-back=alveolars -> a-high
+                  when two-ahead=N before!=alveolars or two-ahead=W two-back=alveolars -> a-high
                 end
               end
             end
@@ -4710,8 +4519,7 @@ within interior=at-least-30ms
               when three-ahead=u~ previous-stress=none two-back=fricatives -> 550Hz
               within three-ahead!=u~
                 within three-ahead=E,S
-                  when two-back!=W,c,f,i,n,o,w,M -> 550Hz
-                  when two-back=i after!=glides -> 550Hz
+                  when two-back!=W,c,f,i,n,o,w,M or two-back=i after!=glides -> 550Hz
                 end
                 when three-ahead=a before!=liquids -> 550Hz
                 when three-ahead!=E,S,a two-ahead=r after=glides -> 550Hz
@@ -4758,8 +4566,7 @@ within interior=at-least-30ms
           within three-ahead=W,Y,a,b,d,e,e~,i~,m,n,o~,r,t,w,z two-back=R,S,W,Z,a~,b,c,d,f,g,i~,k,l,o,p,r,s,t
             within two-back!=Z
               when two-back=liquids three-ahead!=W,b,d,e before!=liquids -> 550Hz
-              when two-back!=liquids three-ahead=d -> 550Hz
-              when before=p two-back=labials -> 550Hz
+              when two-back!=liquids three-ahead=d or before=p two-back=labials -> 550Hz
               otherwise -> a-high
             end
             when before=f,r,v three-ahead=voiced -> a-high
@@ -4767,28 +4574,24 @@ within interior=at-least-30ms
           within three-ahead!=W,Y,a,b,d,e,e~,i~,m,n,o~,r,t,w,z
             when before=d,g,l,v previous-stress!=none two-back!=labiodentals -> a-high
             within before!=d,g,l,v
-              when two-back=W,a -> a-high
-              when three-ahead=o after!=liquids -> a-high
+              when two-back=W,a or three-ahead=o after!=liquids -> a-high
               when three-ahead!=o two-back=postalveolars before=b,t -> a-high
             end
           end
           otherwise -> 550Hz
         end
         within two-back=l
-          when three-ahead!=Z,a~,i,ly,u~,w -> 550Hz
-          when before=alveolars three-ahead=glides -> 550Hz
+          when three-ahead!=Z,a~,i,ly,u~,w or before=alveolars three-ahead=glides -> 550Hz
         end
         within two-back!=l
           within three-ahead=palatals
-            when two-ahead=Y -> 550Hz
-            when two-back=g before=fricatives -> 550Hz
+            when two-ahead=Y or two-back=g before=fricatives -> 550Hz
             when two-back=R before!=alveolars -> 550Hz
           end
           within three-ahead!=palatals
             within next-class=vowel,glide,liquid
               within two-ahead!=unlisted,pause,a,c,f,i~,n,o,s,v,w,y,z,M,edge
-                when two-back=N two-ahead!=R,a~,d -> 550Hz
-                when two-back=d three-ahead!=b,r -> 550Hz
+                when two-back=N two-ahead!=R,a~,d or two-back=d three-ahead!=b,r -> 550Hz
                 when two-back=k after!=liquids -> 550Hz
                 within three-ahead!=unlisted,pause,N,R,W,Y,a~,c,f,l,ly,m,t,v,y,edge
                   when two-back=p two-ahead!=Z,p -> 550Hz
@@ -4837,8 +4640,7 @@ within interior=at-least-30ms
                     when before=velars after=a -> 550Hz
                   end
                   within three-ahead=E,S,W,Z,a,b,d,e,e~,g,i,i~,o,o~ two-back=N,R,S,W,Z,a,b,d,f,g,k,ly,n,o two-ahead!=R,k,t syllable-size=under-5
-                    when before!=labiodentals -> a-high
-                    when two-back!=fricatives -> a-high
+                    when before!=labiodentals or two-back!=fricatives -> a-high
                   end
                 end
                 when three-ahead=E,S,W,Z,a,b,d,e,e~,g,i~,o,o~ two-back!=N,R,S,W,Z,a,b,d,f,g,k,ly,n,o two-ahead=N,s,t -> a-high
@@ -4858,15 +4660,13 @@ within interior=at-least-30ms
                   otherwise -> 550Hz
                 end
                 within two-ahead=N,R,S,W,Z,a,a~,e~,f,ly,m,o,o~,p,t,u~ syllable-size=under-4 three-ahead=nasals
-                  when next-stress=none before!=Z,t,v -> 550Hz
-                  when before=d after=a -> 550Hz
+                  when next-stress=none before!=Z,t,v or before=d after=a -> 550Hz
                 end
                 when syllable-size=under-4 three-ahead!=nasals before=v two-ahead=labials two-back!=R -> 550Hz
                 within two-ahead=N,R,S,W,Z,a,a~,e~,f,ly,m,o,o~,p,t,u~
                   when syllable-size=under-4 three-ahead!=nasals before=b two-back=liquids -> 550Hz
                   within syllable-size=at-least-4
-                    when two-back!=R,b,k -> 550Hz
-                    when two-back=liquids previous-stress=none -> 550Hz
+                    when two-back!=R,b,k or two-back=liquids previous-stress=none -> 550Hz
                   end
                 end
                 when two-ahead!=N,R,S,W,Z,a,a~,e~,f,ly,m,o,o~,p,t,u~ before!=b two-back!=p -> 550Hz
@@ -4900,14 +4700,12 @@ within interior=at-least-30ms
           within three-ahead!=E,N,S,W,Y,Z,a~,b,e,g
             within before=R,a,b,d,f,g,k,l,p,r,v,w,z
               within syllable-size=under-3
-                when before=p next-join!=none -> 550Hz
-                when two-ahead=l before=velars -> 550Hz
+                when before=p next-join!=none or two-ahead=l before=velars -> 550Hz
                 when two-ahead!=l three-ahead=y before=liquids -> 550Hz
               end
               within syllable-size=at-least-3
                 within before=R,b,g,k,p,r,z
-                  when two-back=alveolars -> 550Hz
-                  when two-ahead=s three-ahead=fricatives -> 550Hz
+                  when two-back=alveolars or two-ahead=s three-ahead=fricatives -> 550Hz
                 end
                 when before=a,d,f,l,v,w three-ahead!=liquids two-ahead!=fricatives -> 550Hz
               end
@@ -4956,13 +4754,11 @@ within interior=at-least-30ms
   within syllable-from-end=at-least-5
     within previous-stress=primary
       within after=labiodentals
-        when two-back=R -> 550Hz
-        when two-ahead!=N,R,W,b,f,g,k,t,w,y two-back!=postalveolars -> 550Hz
+        when two-back=R or two-ahead!=N,R,W,b,f,g,k,t,w,y two-back!=postalveolars -> 550Hz
       end
       within after!=labiodentals
         within three-ahead=Z
-          when after!=a,c,g,i~,o~,s -> 550Hz
-          when before=vowels after=a -> 550Hz
+          when after!=a,c,g,i~,o~,s or before=vowels after=a -> 550Hz
         end
         within three-ahead!=Z
           when two-back=a after!=R,Y,s,y before!=fricatives -> 550Hz
@@ -4972,8 +4768,7 @@ within interior=at-least-30ms
               when three-ahead=N,R,S,b,c,e,g,i,i~,m,r,y,z two-ahead!=y -> a-high
               otherwise -> 550Hz
             end
-            when three-ahead=N -> 550Hz
-            when three-ahead=u two-back!=Z,d,k,r,y,M -> 550Hz
+            when three-ahead=N or three-ahead=u two-back!=Z,d,k,r,y,M -> 550Hz
             within three-ahead!=u
               when three-ahead=v after=nasals -> 550Hz
               when three-ahead!=v two-ahead=b after=liquids -> 550Hz
@@ -5015,12 +4810,10 @@ within interior=at-least-30ms
                 within two-ahead!=e before!=Z
                   when before!=liquids,v three-ahead=S,W,a,a~,e~,f,i,i~,ly,o,s,u,v,w,y two-back=f -> a-high
                   within two-back!=f,t before!=v three-ahead=S,W,a,a~,e~,f,i,i~,ly,o,s,u,v,w,y
-                    when two-back!=nasals -> a-high
-                    when two-ahead!=a three-ahead!=o -> a-high
+                    when two-back!=nasals or two-ahead!=a three-ahead!=o -> a-high
                   end
                 end
-                when three-ahead!=e -> 550Hz
-                when two-back!=f,g,k,ly before!=g -> 550Hz
+                when three-ahead!=e or two-back!=f,g,k,ly before!=g -> 550Hz
               end
             end
             when three-ahead=unlisted,pause,c,g,l,M,edge before!=S,b,l,r,w two-back!=r,s,w -> 550Hz
@@ -5032,8 +4825,7 @@ within interior=at-least-30ms
               within two-ahead!=o
                 when three-ahead!=d,o~ before=r two-back=S,Z,d,g,ly,m,n,z -> a-high
                 within before!=c,r
-                  when three-ahead=Y before=voiced -> a-high
-                  when three-ahead=ly two-back=d,ly,v,z -> a-high
+                  when three-ahead=Y before=voiced or three-ahead=ly two-back=d,ly,v,z -> a-high
                 end
                 within two-back=liquids three-ahead=E,R,S,b,c,e,e~,g,i,k,o,o~,p,t,u,v,w,z,M
                   when two-ahead=m before!=liquids -> 550Hz
@@ -5088,11 +4880,9 @@ within interior=at-least-30ms
               when two-back=v after=p -> 550Hz
               within two-back!=v
                 within after=labiodentals
-                  when two-back=y -> 550Hz
-                  when three-ahead=ly after!=voiced -> 550Hz
+                  when two-back=y or three-ahead=ly after!=voiced -> 550Hz
                   within three-ahead!=ly
-                    when two-back=labiodentals two-ahead!=glides -> 550Hz
-                    when two-ahead=g two-back=e -> 550Hz
+                    when two-back=labiodentals two-ahead!=glides or two-ahead=g two-back=e -> 550Hz
                     when two-ahead=l,ly two-back=nasals -> 550Hz
                   end
                   when three-ahead=unlisted,pause,R,Y,d,e~,l,m,o~,p,u,v,M,edge two-back!=velars -> 550Hz
@@ -5138,8 +4928,7 @@ within interior=at-least-30ms
             within two-back=E,N,R,S
               when two-ahead=f two-back=fricatives -> 550Hz
               within two-ahead=N,b,f,k,l,m,p,t,v three-ahead=N,R,S,Z,a~,b,c,d,e,f,p,s,w
-                when two-ahead!=t -> a-high
-                when two-back!=fricatives three-ahead!=Z -> a-high
+                when two-ahead!=t or two-back!=fricatives three-ahead!=Z -> a-high
               end
             end
             within two-back!=E,N,R,S
@@ -5154,12 +4943,10 @@ within interior=at-least-30ms
               end
               when two-ahead=t,v,w three-ahead!=e -> a-high
               within three-ahead!=nasals
-                when two-back=nasals two-ahead=labials -> 550Hz
-                when two-back=b two-ahead=nasals -> 550Hz
+                when two-back=nasals two-ahead=labials or two-back=b two-ahead=nasals -> 550Hz
               end
               within two-ahead!=m,p three-ahead!=e two-back!=n
-                when three-ahead!=nasals -> a-high
-                when after!=voiced -> a-high
+                when three-ahead!=nasals or after!=voiced -> a-high
               end
             end
           end
@@ -5193,13 +4980,11 @@ within interior=at-least-30ms
         within two-ahead!=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,p,u,u~,z,M,edge
           when two-back=liquids two-ahead!=N,S,b,r,v,w -> 550Hz
           within two-back!=liquids
-            when two-back=z -> 550Hz
-            when three-ahead=w two-ahead!=W,f,n,t,w,y -> 550Hz
+            when two-back=z or three-ahead=w two-ahead!=W,f,n,t,w,y -> 550Hz
             within three-ahead!=w
               when three-ahead=n two-back!=N,S,e,m,n,s,u -> 550Hz
               within three-ahead!=n
-                when two-back=f two-ahead=glides -> 550Hz
-                when three-ahead=Y two-back=nasals -> 550Hz
+                when two-back=f two-ahead=glides or three-ahead=Y two-back=nasals -> 550Hz
                 when two-back!=f three-ahead!=Y two-ahead=ly after=voiced -> 550Hz
                 when two-ahead!=ly three-ahead=g two-back=alveolars -> 550Hz
               end
@@ -5209,8 +4994,7 @@ within interior=at-least-30ms
         when two-ahead=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,p,u,u~,z,M,edge two-back!=Y,b,f,o,M -> 550Hz
       end
       within three-ahead=unlisted,pause,W,a,b,e~,i,l,z,M,edge
-        when two-back=S,e,m,n,M two-ahead!=N,g,s,w,z -> 550Hz
-        when two-back!=S,e,m,n,M two-ahead!=p -> 550Hz
+        when two-back=S,e,m,n,M two-ahead!=N,g,s,w,z or two-back!=S,e,m,n,M two-ahead!=p -> 550Hz
       end
     end
     otherwise -> a-high
@@ -5228,8 +5012,7 @@ within interior=at-least-30ms
         within three-ahead!=unlisted,pause,a,a~,i,i~,n,o,o~,p,s,v,y,M,edge
           within two-ahead=N,R,S,Y,Z,b,g,k,l,ly,m,p,s,t,v,w,y,z before!=liquids two-back!=b
             within two-ahead!=Y
-              when three-ahead=ly after=alveolars -> 550Hz
-              when three-ahead=l after=glides -> 550Hz
+              when three-ahead=ly after=alveolars or three-ahead=l after=glides -> 550Hz
               otherwise -> a-high
             end
             when two-back=fricatives -> a-high
@@ -5255,18 +5038,15 @@ within interior=at-least-30ms
             when three-ahead=g two-back!=Y,g,n,v before!=postalveolars -> 550Hz
             within three-ahead!=g
               within three-ahead=e~
-                when before!=R,S,d,k,s,t -> 550Hz
-                when two-ahead!=N,g,s,w before=alveolars -> 550Hz
+                when before!=R,S,d,k,s,t or two-ahead!=N,g,s,w before=alveolars -> 550Hz
               end
               within three-ahead!=e~
                 when three-ahead=o before=labials -> 550Hz
                 within three-ahead!=o
-                  when two-ahead=l before=fricatives -> 550Hz
-                  when two-ahead=p after!=a -> 550Hz
+                  when two-ahead=l before=fricatives or two-ahead=p after!=a -> 550Hz
                 end
                 within two-ahead!=l,p
-                  when three-ahead=i~ before=d -> 550Hz
-                  when three-ahead=Y two-back=fricatives -> 550Hz
+                  when three-ahead=i~ before=d or three-ahead=Y two-back=fricatives -> 550Hz
                 end
                 within three-ahead!=o two-ahead!=l
                   within three-ahead!=Y,i~ two-back=W two-ahead=alveolars
@@ -5286,8 +5066,7 @@ within interior=at-least-30ms
         end
       end
       within three-ahead=unlisted,pause,d,e,y,z,M,edge
-        when before=z after=a -> 550Hz
-        when two-back!=S,Y,b,c,g,ly,n,p,u before!=r -> 550Hz
+        when before=z after=a or two-back!=S,Y,b,c,g,ly,n,p,u before!=r -> 550Hz
       end
       otherwise -> a-high
     end
@@ -5335,8 +5114,7 @@ within interior=at-least-30ms
                 when two-ahead!=E two-back=g before=velars -> 550Hz
                 within next-stress!=none
                   within three-ahead!=glides,g,k,r two-back=N,S,Z,b,f,g,k,l,ly,m,n,r,s,v,w,y two-ahead!=Z
-                    when two-ahead!=E -> a-high
-                    when before!=s two-back!=liquids -> a-high
+                    when two-ahead!=E or before!=s two-back!=liquids -> a-high
                   end
                   when two-back=p,t three-ahead!=glides before=alveolars -> a-high
                   when two-back!=N,S,Z,b,f,g,k,l,ly,m,n,p,r,s,t,v,w,y two-ahead=E,Z,e~ three-ahead!=e -> a-high
@@ -5356,8 +5134,7 @@ within interior=at-least-30ms
                 when two-ahead!=oral-stops three-ahead!=ly two-back=d after!=R -> a-high
                 when three-ahead!=z before=f after=a~ -> 550Hz
                 within before!=f
-                  when two-back=e~ after!=Y -> 550Hz
-                  when two-ahead=R two-back=fricatives -> 550Hz
+                  when two-back=e~ after!=Y or two-ahead=R two-back=fricatives -> 550Hz
                 end
                 when three-ahead!=z before!=f two-back!=e~ two-ahead=r after=glides -> 550Hz
                 within two-ahead!=oral-stops three-ahead!=ly
@@ -5366,8 +5143,7 @@ within interior=at-least-30ms
                 end
               end
               within three-ahead=unlisted,pause,R,W,c,i,o,r,s,edge after=liquids
-                when two-ahead=p,t,v -> a-high
-                when after!=alveolars two-ahead=fricatives -> a-high
+                when two-ahead=p,t,v or after!=alveolars two-ahead=fricatives -> a-high
               end
             end
             when two-back=Z,b,p,s,u~ two-ahead=R,Z,l,u~ -> a-high
@@ -5375,15 +5151,13 @@ within interior=at-least-30ms
         end
       end
       within two-back=unlisted,pause,W,o~,M,edge
-        when two-ahead=S,W,e,e~,i,k,o,u three-ahead!=oral-stops -> a-high
-        when three-ahead=glides -> a-high
+        when two-ahead=S,W,e,e~,i,k,o,u three-ahead!=oral-stops or three-ahead=glides -> a-high
       end
     end
     within two-ahead=unlisted,pause,Y,a,b,g,n,y,M,edge
       when two-back=c,i,k,m,p,r,s,y,M three-ahead=R,S,Y,m,r,s,t,u~ -> a-high
       within two-back!=c,i,k,m,p,r,s,y,M
-        when before=R,d,p three-ahead!=a~ -> a-high
-        when three-ahead=oral-stops after!=glides -> a-high
+        when before=R,d,p three-ahead!=a~ or three-ahead=oral-stops after!=glides -> a-high
       end
     end
   end
@@ -5494,8 +5268,7 @@ within syllable-index=at-least-5
             when three-ahead=a,g,i~,ly,o,o~,v before=labiodentals after!=c -> 550Hz
             within three-ahead!=a,g,i~,ly,o,o~,v before!=z
               when after=e before=labials -> a-high
-              when after!=i~ -> 550Hz
-              when before!=fricatives -> 550Hz
+              when after!=i~ or before!=fricatives -> 550Hz
             end
           end
           otherwise -> a-high
@@ -5514,12 +5287,10 @@ within syllable-index=at-least-5
                 when after=u before=t next-join=none -> a-high
                 within two-back!=v three-ahead!=e
                   within after=u
-                    when before!=b,f,m,p,r,v,z -> 550Hz
-                    when before=z next-join=none -> 550Hz
+                    when before!=b,f,m,p,r,v,z or before=z next-join=none -> 550Hz
                   end
                   when after=o~ three-ahead!=c,e~,g,ly,s before!=fricatives -> 550Hz
-                  when after!=E,c,o~,u two-ahead=v -> 550Hz
-                  when after=Y three-ahead!=E,Y,a,b,d,e~,g,t -> 550Hz
+                  when after!=E,c,o~,u two-ahead=v or after=Y three-ahead!=E,Y,a,b,d,e~,g,t -> 550Hz
                   when after=nasals before!=alveolars -> 550Hz
                 end
                 when two-ahead!=v three-ahead=b after=E -> 550Hz
@@ -5548,8 +5319,7 @@ within syllable-index=at-least-5
                   when before!=S,a,b,d,f,l,w two-back=o,y syllable-size=at-least-3 -> a-high
                 end
                 within three-ahead=fricatives
-                  when two-ahead=S after!=o -> 550Hz
-                  when two-ahead=v after!=glides -> 550Hz
+                  when two-ahead=S after!=o or two-ahead=v after!=glides -> 550Hz
                 end
                 within three-ahead!=N,S two-ahead!=unlisted,pause,R,d,n,u~,y,M,edge
                   when three-ahead=fricatives -> a-high
@@ -5561,8 +5331,7 @@ within syllable-index=at-least-5
                 end
                 within three-ahead!=N,S two-ahead!=unlisted,pause,R,d,n,u~,y,M,edge
                   within two-back!=m before!=labiodentals two-ahead=vowels
-                    when after!=liquids two-back!=l -> a-high
-                    when after=o -> a-high
+                    when after!=liquids two-back!=l or after=o -> a-high
                   end
                   within before!=labiodentals two-ahead!=vowels syllable=only
                     when two-back=e,i,r,u~,z after!=u -> a-high
@@ -5585,8 +5354,7 @@ within syllable-index=at-least-5
                 end
                 within three-ahead!=N,S
                   within two-back!=c,m syllable!=only after=Y,a~,c,e two-ahead=N,S,Y,Z,f,k,l,m,r,s,t,v,w,z
-                    when before=W,a,d,g,k,p,t,z -> a-high
-                    when after!=c before!=fricatives -> a-high
+                    when before=W,a,d,g,k,p,t,z or after!=c before!=fricatives -> a-high
                   end
                   within two-ahead!=unlisted,pause,R,d,n,u~,y,M,edge
                     within before!=labiodentals syllable!=only after=Y,a~,c,e
@@ -5603,8 +5371,7 @@ within syllable-index=at-least-5
                   when after!=Y,a~,c,e three-ahead=liquids two-ahead=b,l,ly,t,w -> a-high
                 end
                 within three-ahead!=liquids,N,S two-ahead=W,Y,b,f,g,k,l,ly,p,r,s,t,v,w,z two-back!=c,i,m before!=labiodentals syllable!=only after!=Y,a~,c,e
-                  when two-ahead!=liquids -> a-high
-                  when two-back=voiced three-ahead!=a~ -> a-high
+                  when two-ahead!=liquids or two-back=voiced three-ahead!=a~ -> a-high
                 end
                 when two-ahead=unlisted,pause,R,u~,y,M,edge three-ahead!=N,S before=a,t -> a-high
               end
@@ -5643,15 +5410,13 @@ within syllable-index=at-least-5
               when two-back!=E,N,R,S,Y,Z,a,d,f,l,ly,n,p,s,u,u~,v,y after=E -> a-high
             end
             within three-ahead!=S,Y,Z,a,b,c,d,k,ly,n,o,o~,s,u~,w
-              when two-back=E,i,m,p,u,u~ after=E,e,o~,u,y -> a-high
-              when before=postalveolars after=e -> a-high
+              when two-back=E,i,m,p,u,u~ after=E,e,o~,u,y or before=postalveolars after=e -> a-high
             end
           end
           within two-ahead!=W,Z,a,a~,c,d,e,e~,f,i,m,o~,t,u,v,w
             when three-ahead=o,o~,u after=E,i~,o -> a-high
             within three-ahead!=o,o~,u
-              when two-back=i,n,r -> a-high
-              when stress=none after=e~ -> a-high
+              when two-back=i,n,r or stress=none after=e~ -> a-high
             end
           end
         end
@@ -5671,13 +5436,11 @@ within syllable-index=at-least-5
           within before=S,Y,Z,a,c,l,m,z
             when two-back=E,N,S,Y,i,m,n,p,r,u~ after!=i~ -> a-high
             within two-back!=E,N,S,Y,i,m,n,p,r,u~
-              when before=Y,c,l,z -> a-high
-              when stress=none after!=glides -> a-high
+              when before=Y,c,l,z or stress=none after!=glides -> a-high
             end
           end
           within before!=S,Y,Z,a,c,l,m,z
-            when two-back=a~,b -> a-high
-            when after=o,o~ before!=d -> a-high
+            when two-back=a~,b or after=o,o~ before!=d -> a-high
             within after!=o,o~
               when two-ahead=n after!=E -> a-high
               when two-back=Y after=i~ before!=fricatives -> a-high
@@ -5693,8 +5456,7 @@ within syllable-index=at-least-5
           within two-ahead=R
             within three-ahead=R,S,Y,a~,b,c,d,f,i~,l,o,p,s,u~,v,z
               within two-back=E,R,S,W,Y,Z,d,i,l,m,p,s,t,u,w,z,M
-                when after=s two-back!=fricatives -> 550Hz
-                when after=g two-back=fricatives -> 550Hz
+                when after=s two-back!=fricatives or after=g two-back=fricatives -> 550Hz
               end
               when two-back!=E,R,S,W,Y,Z,d,i,l,m,p,s,t,u,w,z,M three-ahead!=vowels -> 550Hz
               otherwise -> a-high
@@ -5746,18 +5508,15 @@ within syllable-index=at-least-5
                 when after=liquids two-back!=voiced -> a-high
                 within previous-stress=none
                   when two-back=p after!=fricatives -> 550Hz
-                  when after=postalveolars two-back!=oral-stops -> 550Hz
-                  when two-back=l after=glides -> 550Hz
+                  when after=postalveolars two-back!=oral-stops or two-back=l after=glides -> 550Hz
                   within three-ahead=N,W,Y,a,c,e~,m,n,p,r,v,w,z after=E,Y,Z,c,d,g,i,i~,k,s,t,w,z
-                    when two-back=S,W,Y,Z,a~,b,e,f,l,m,n,p,t,u~,w,y -> a-high
-                    when after=glides -> a-high
+                    when two-back=S,W,Y,Z,a~,b,e,f,l,m,n,p,t,u~,w,y or after=glides -> a-high
                   end
                   when three-ahead=d,i,ly,o,u,y after=z -> a-high
                 end
                 when three-ahead=e~ after=velars -> 550Hz
                 when previous-stress!=none after=E,W,Y,Z,c,d,g,k,m -> a-high
-                when two-back=e~ after=nasals -> 550Hz
-                when two-back=w two-ahead!=fricatives -> 550Hz
+                when two-back=e~ after=nasals or two-back=w two-ahead!=fricatives -> 550Hz
                 when two-back=S two-ahead=postalveolars -> 550Hz
                 when after!=liquids previous-stress!=none two-back=E,N,S,Z,b,c,e~,f,g,i,i~,k,n,p,t,w,z before!=R -> a-high
                 within previous-stress!=none two-back=E,N,S,Z,b,c,e~,f,g,i,i~,k,m,n,p,t,w,z before!=R
@@ -5772,8 +5531,7 @@ within syllable-index=at-least-5
             within two-back=unlisted,pause,R,a,d,o,o~,r,v,M,edge
               within three-ahead=a,c,d,e~,f,i,k,ly,t,z
                 when previous-stress=primary after=fricatives -> 550Hz
-                when after=Z,k,r,s,t,w,z -> a-high
-                when three-ahead=e~ -> a-high
+                when after=Z,k,r,s,t,w,z or three-ahead=e~ -> a-high
                 when two-back!=liquids before!=liquids -> a-high
               end
               when three-ahead!=a,c,d,e~,f,i,k,ly,t,z after=nasals two-back=fricatives -> a-high
@@ -5830,17 +5588,14 @@ within syllable-index=at-least-5
             when after=S,n,y two-ahead=S,f,k,t two-back!=vowels -> a-high
             within after!=S,n,y
               within two-ahead=fricatives
-                when two-back=o -> a-high
-                when three-ahead=labials after=glides -> a-high
+                when two-back=o or three-ahead=labials after=glides -> a-high
               end
               within two-ahead!=fricatives
                 when three-ahead=e,i~,l,u~ after=d,g,s,z -> a-high
                 within three-ahead!=e,i~,l,u~
-                  when after=k -> a-high
-                  when after=labials two-back=ly,o -> a-high
+                  when after=k or after=labials two-back=ly,o -> a-high
                 end
-                when after=s two-back=glides -> a-high
-                when after!=coronals,labials three-ahead=E -> a-high
+                when after=s two-back=glides or after!=coronals,labials three-ahead=E -> a-high
                 when three-ahead!=e,i~,l,u~ two-back!=voiced after!=alveolars -> a-high
               end
             end
@@ -5850,8 +5605,7 @@ within syllable-index=at-least-5
     end
     within stress!=secondary
       within before=unlisted,pause,N,R,c,i~,ly,o~,M,edge
-        when after=S next-join!=none -> 550Hz
-        when after!=S,Z,d,g,k,m,n,t two-back!=k -> 550Hz
+        when after=S next-join!=none or after!=S,Z,d,g,k,m,n,t two-back!=k -> 550Hz
         otherwise -> a-high
       end
       within after!=unlisted,pause,N,R,a,b,l,ly,p,v,M,edge
@@ -5874,8 +5628,7 @@ within syllable-index=at-least-5
             when after!=Y,Z,m,n,s,t before=a~ two-back!=i -> 550Hz
             when before=w after=u~ -> 575Hz
             within after!=m before!=a~,w three-ahead=o~
-              when two-ahead=d after!=Z,t -> 550Hz
-              when two-ahead!=d two-back=p -> 550Hz
+              when two-ahead=d after!=Z,t or two-ahead!=d two-back=p -> 550Hz
             end
             when before!=a~,w three-ahead!=o~ two-ahead=v after=W -> 550Hz
             when after!=fricatives,m before!=a~,w three-ahead!=o~ two-ahead=v two-back=z -> 550Hz
@@ -5899,8 +5652,7 @@ within syllable-index=at-least-5
             when three-ahead!=o~ two-ahead!=ly,v two-back=a~ before=t after=glides -> 550Hz
             within before!=W,a~,w two-ahead!=ly,v
               within after=s
-                when three-ahead=i~ two-back=glides -> 550Hz
-                when three-ahead=Z two-back=liquids -> 550Hz
+                when three-ahead=i~ two-back=glides or three-ahead=Z two-back=liquids -> 550Hz
               end
               when after=S,Z,f,z two-back=z three-ahead=e~ -> 550Hz
             end
@@ -5937,8 +5689,7 @@ within syllable-index=at-least-5
           within two-ahead=vowels
             within after=S,W,Z,g,p,r,s
               within three-ahead=N,W,Y,a,d,e,f,i,ly,m,o~,s,t,w,M
-                when after=velars before=fricatives -> a-high
-                when before!=a~,z after!=velars -> a-high
+                when after=velars before=fricatives or before!=a~,z after!=velars -> a-high
               end
               otherwise -> 550Hz
             end
@@ -5963,8 +5714,7 @@ within syllable-index=at-least-5
               end
               within three-ahead!=y
                 within three-ahead!=a
-                  when after=a~ two-ahead=Y,m -> a-high
-                  when two-ahead=y after=E,e~,i~,s -> a-high
+                  when after=a~ two-ahead=Y,m or two-ahead=y after=E,e~,i~,s -> a-high
                 end
                 when two-ahead!=y before=d after=S,u~ three-ahead=S,a~,e~ -> a-high
                 when after!=S,a~,u~ two-ahead!=y before=d three-ahead=Y two-back=fricatives -> a-high
@@ -5991,8 +5741,7 @@ within syllable-index=at-least-5
                   when two-ahead!=W,w,y before=b,g,k,p,t three-ahead!=i~ after=Z -> a-high
                   otherwise -> 550Hz
                 end
-                when before=Z,k after=vowels -> 550Hz
-                when before!=Z,k,m after!=o~ -> 550Hz
+                when before=Z,k after=vowels or before!=Z,k,m after!=o~ -> 550Hz
               end
             end
           end
@@ -6026,15 +5775,13 @@ within syllable-index=at-least-5
           within after=unlisted,pause,N,R,a,c,d,e,g,i,ly,s,u~,z,M,edge
             when two-ahead=f,n,o~,u,w before=velars -> 550Hz
             within two-ahead!=f,n,o~,u,w
-              when before!=k,n,v -> 550Hz
-              when two-ahead!=palatals three-ahead!=i~ -> 550Hz
+              when before!=k,n,v or two-ahead!=palatals three-ahead!=i~ -> 550Hz
             end
           end
         end
         within three-ahead=unlisted,pause,E,R,W,Y,e,e~,k,r,v,y,edge
           within two-ahead=R,S,a,l,s,u,w
-            when before!=E,a,d,k,n,s,t,z -> 550Hz
-            when two-ahead=s previous-stress=none -> 550Hz
+            when before!=E,a,d,k,n,s,t,z or two-ahead=s previous-stress=none -> 550Hz
           end
           within two-ahead!=R,S,a,l,s,u,w syllable-size=under-6
             when before=d next-join!=none -> a-high
@@ -6060,8 +5807,7 @@ within syllable-index=at-least-5
               when after!=S two-ahead=z two-back=c -> a-high
               when two-ahead=z three-ahead=o~ before!=E -> a-high
               within two-ahead!=R,o,z three-ahead=palatals
-                when after=m -> a-high
-                when after=l before!=E -> a-high
+                when after=m or after=l before!=E -> a-high
               end
             end
             otherwise -> 550Hz
@@ -6072,14 +5818,12 @@ within syllable-index=at-least-5
       within stress!=none
         within two-ahead=R,W,d,e,e~,g,i,n,o~,t,u,y
           within previous-stress=secondary
-            when after!=f,l,t,u -> 550Hz
-            when after=fricatives before=a -> 550Hz
+            when after!=f,l,t,u or after=fricatives before=a -> 550Hz
           end
           when previous-stress!=secondary two-ahead=labials -> 550Hz
         end
         within two-ahead!=R,W,d,e,e~,g,i,n,o~,t,u,y
-          when three-ahead!=alveolar-stops -> 550Hz
-          when after=voiced before!=E -> 550Hz
+          when three-ahead!=alveolar-stops or after=voiced before!=E -> 550Hz
         end
       end
       otherwise -> a-high
@@ -6108,15 +5852,13 @@ within syllable-index=at-least-5
                   when before=S,Z,f,v after!=R,S,W,Z,c,d,l,m,o~,r,v,w next-join=none -> 550Hz
                   otherwise -> a-high
                 end
-                when before=b after=labials -> 550Hz
-                when before=Z,g,m,s,t after=postalveolars -> 550Hz
+                when before=b after=labials or before=Z,g,m,s,t after=postalveolars -> 550Hz
                 when before=n after!=fricatives -> 550Hz
                 within before=S,Z,b,d,f,g,k,m,n,s,t
                   when before=d,s,t after=labiodentals next-join=none stress=none -> 550Hz
                   otherwise -> a-high
                 end
-                when after!=velars next-join!=none -> a-high
-                when after=fricatives before=fricatives -> a-high
+                when after!=velars next-join!=none or after=fricatives before=fricatives -> a-high
               end
             end
           end
@@ -6135,15 +5877,13 @@ within syllable-index=at-least-5
           otherwise -> a-high
         end
         within stress=none
-          when two-ahead=a~,v -> a-high
-          when three-ahead=c after=i,z -> a-high
+          when two-ahead=a~,v or three-ahead=c after=i,z -> a-high
           within three-ahead!=c
             when three-ahead=N before!=fricatives -> a-high
             within three-ahead!=N
               when before=v two-ahead=N,w -> a-high
               within before!=v
-                when before=S after=c -> a-high
-                when before=p after=glides -> a-high
+                when before=S after=c or before=p after=glides -> a-high
                 when before=n after=labiodentals -> a-high
               end
             end
@@ -6152,15 +5892,13 @@ within syllable-index=at-least-5
         within stress!=none
           within three-ahead=Y,Z,a,e~,o,o~,u,y
             within before=S,b,d,f,g,s,t,v,z
-              when after=a two-back!=u -> 550Hz
-              when before=d after=oral-stops -> 550Hz
+              when after=a two-back!=u or before=d after=oral-stops -> 550Hz
               otherwise -> a-high
             end
             when after=oral-stops two-back!=u before!=fricatives -> a-high
           end
           within three-ahead!=Y,Z,a,e~,o,o~,u,y
-            when before=k after=fricatives -> a-high
-            when before=s after!=alveolars -> a-high
+            when before=k after=fricatives or before=s after!=alveolars -> a-high
           end
         end
       end
@@ -6183,25 +5921,21 @@ within syllable-index=at-least-5
                 when after=s before!=oral-stops stress!=none -> 550Hz
                 when two-back!=E after=s -> a-high
                 within after!=labiodentals
-                  when before=p after!=glides -> 550Hz
-                  when before=velars after!=R,l,n,w -> 550Hz
+                  when before=p after!=glides or before=velars after!=R,l,n,w -> 550Hz
                 end
                 when after=R before=fricatives -> 550Hz
                 within two-back!=E
-                  when after!=labiodentals -> a-high
-                  when before=labials -> a-high
+                  when after!=labiodentals or before=labials -> a-high
                   when before!=fricatives stress=none -> a-high
                 end
               end
               within after!=R,S,Y,Z,d,l,m,n,s,t,u~,v,w
-                when before=n,p stress=none -> a-high
-                when after!=voiced before=fricatives -> a-high
+                when before=n,p stress=none or after!=voiced before=fricatives -> a-high
               end
               otherwise -> 550Hz
             end
             within syllable=last
-              when after!=R,S,g,k,s -> 550Hz
-              when before=d two-back!=nasals -> 550Hz
+              when after!=R,S,g,k,s or before=d two-back!=nasals -> 550Hz
             end
             within syllable!=last
               within next-stress=none
@@ -6223,8 +5957,7 @@ within syllable-index=at-least-5
                   when three-ahead=E,R,W,d,o~,u,u~,v,w,M two-back!=E,i after!=d -> 550Hz
                 end
                 within two-ahead!=S,Y,Z,b,d,f,g,k,m,r,t,v,w
-                  when after!=S,Y,Z,g,s,t -> 550Hz
-                  when after=Z before!=fricatives -> 550Hz
+                  when after!=S,Y,Z,g,s,t or after=Z before!=fricatives -> 550Hz
                   when before!=b,f,p,t after!=g -> 550Hz
                 end
               end
@@ -6237,8 +5970,7 @@ within syllable-index=at-least-5
                 when after=R before=alveolars -> a-high
                 when three-ahead!=f,l,m,o~,z,M after=R,W before!=Z,b,f,k -> 550Hz
                 within after=m
-                  when before!=Z,d,n,p,t,z -> 550Hz
-                  when before=d stress=none -> 550Hz
+                  when before!=Z,d,n,p,t,z or before=d stress=none -> 550Hz
                 end
                 when after=s before!=f,t -> 550Hz
                 within after!=S
@@ -6258,8 +5990,7 @@ within syllable-index=at-least-5
                     when after!=R,W,m,s join!=none before!=voiced -> 550Hz
                   end
                   within three-ahead=f,l,m,o~,z,M
-                    when before=v after!=liquids -> 550Hz
-                    when after!=R,n,t before!=t -> 550Hz
+                    when before=v after!=liquids or after!=R,n,t before!=t -> 550Hz
                   end
                 end
               end
@@ -6281,19 +6012,16 @@ within syllable-index=at-least-5
         end
         within two-ahead=unlisted,pause,R,l,o~,z,M,edge
           within after=R,W,b,k,m,w
-            when before=m -> 550Hz
-            when before=velars after=oral-stops -> 550Hz
+            when before=m or before=velars after=oral-stops -> 550Hz
           end
           within after!=R,W,b,k,m,w before!=m,t
-            when after=s before!=nasals -> 550Hz
-            when after!=s before!=b -> 550Hz
+            when after=s before!=nasals or after!=s before!=b -> 550Hz
           end
         end
       end
       within before!=Z,b,d,f,g,k,m,n,p,s,t,v,z
         within three-ahead=N,R,S,b,e,e~,g,i~,k,o,p,w,M
-          when join!=none -> 550Hz
-          when after=k stress=none -> 550Hz
+          when join!=none or after=k stress=none -> 550Hz
           when after=R stress!=none -> 550Hz
         end
         within three-ahead!=N,R,S,b,e,e~,g,i~,k,o,p,w,M
@@ -6333,8 +6061,7 @@ within syllable-index=at-least-5
                 end
                 when after=t before=fricatives -> 550Hz
                 within two-ahead!=E,N,R,S,W,Z,a,a~,b,c,e~,g,i,i~,k,ly,m,n,o before=S,Z,b,d,k,p,r,s after!=S
-                  when after!=d -> a-high
-                  when before!=labials -> a-high
+                  when after!=d or before!=labials -> a-high
                 end
                 when before=alveolars stress!=none -> 550Hz
                 when before=g,m,n,t after!=voiced next-join=none -> a-high
@@ -6346,8 +6073,7 @@ within syllable-index=at-least-5
         end
         within after!=i~,k,l,m,n,r,w
           within stress!=none
-            when before=v after=fricatives -> a-high
-            when before!=coronals,v after!=fricatives -> a-high
+            when before=v after=fricatives or before!=coronals,v after!=fricatives -> a-high
           end
           otherwise -> 550Hz
         end
@@ -6375,8 +6101,7 @@ within syllable-index=at-least-5
             within before!=o~
               when after=u~ before=w -> 575Hz
               within after!=u~
-                when after=k before=W -> 550Hz
-                when before=u after=vowels -> 550Hz
+                when after=k before=W or before=u after=vowels -> 550Hz
               end
             end
           end
@@ -6422,8 +6147,7 @@ within syllable-index=at-least-5
                 when before!=w after=e~ stress!=none -> 550Hz
               end
               within after!=u~ two-back!=N,S,f,k three-ahead!=unlisted,pause,e~,i,l,n,z,edge two-ahead=palatals before!=liquids
-                when before!=w -> a-high
-                when stress!=none -> a-high
+                when before!=w or stress!=none -> a-high
               end
               within two-back!=N three-ahead!=unlisted,pause,e~,i,n,z,edge
                 within three-ahead!=l two-ahead!=v
@@ -6438,8 +6162,7 @@ within syllable-index=at-least-5
               within two-back=voiced
                 within after=a
                   within two-ahead!=unlisted,pause,N,Y,a~,ly,p,r,s,t,u,u~,v,w,y,z,M,edge
-                    when three-ahead=u~ before!=W,l,y -> 550Hz
-                    when three-ahead=o stress=none -> 550Hz
+                    when three-ahead=u~ before!=W,l,y or three-ahead=o stress=none -> 550Hz
                   end
                   within two-ahead=unlisted,pause,N,Y,a~,ly,p,r,s,t,u,u~,v,w,y,z,M,edge
                     when three-ahead=d next-stress=none -> 550Hz
@@ -6458,8 +6181,7 @@ within syllable-index=at-least-5
               within after!=u~
                 within two-back!=N,S,f,k
                   within three-ahead!=unlisted,pause,e~,i,l,n,z,edge two-ahead!=palatals,R,a~,v after!=i~ before!=u
-                    when after!=labials -> a-high
-                    when before!=glides -> a-high
+                    when after!=labials or before!=glides -> a-high
                   end
                   when three-ahead=unlisted,pause,e~,i,n,z,edge before=W,e,y after!=a~ -> a-high
                 end
@@ -6543,8 +6265,7 @@ within syllable-index=at-least-5
                   when after=u~ before=w stress=none -> 575Hz
                 end
                 within after!=b three-ahead!=c
-                  when two-back!=t,u,u~,v,w,y,z before!=u -> a-high
-                  when two-back=i,k,n -> a-high
+                  when two-back!=t,u,u~,v,w,y,z before!=u or two-back=i,k,n -> a-high
                   when two-back!=t,u,u~,v,w,y,z after=labials -> 575Hz
                 end
                 when two-ahead!=unlisted,pause,R,S,W,a,a~,e~,g,i,k,l,ly,s,t,u~,M,edge two-back=palatals after=u -> 550Hz
@@ -6559,16 +6280,14 @@ within syllable-index=at-least-5
         within three-ahead=unlisted,pause,Y,a~,e,v,y,z,M,edge
           within after=E,W,a~,c,e,f,g,i~,m,o,o~,v,w,y,z before!=i
             within after!=w
-              when after=nasals before=glides -> 550Hz
-              when after=a~ before!=labials -> 550Hz
+              when after=nasals before=glides or after=a~ before!=labials -> 550Hz
               otherwise -> a-high
             end
             when before!=glides -> a-high
             when before!=W -> 575Hz
           end
           within after!=E,W,a~,c,e,f,g,i~,m,o,o~,v,w,y,z
-            when two-back=Z,d,k,r before!=u -> a-high
-            when after=Z before=palatals -> a-high
+            when two-back=Z,d,k,r before!=u or after=Z before=palatals -> a-high
           end
         end
       end
@@ -6582,8 +6301,7 @@ within syllable-index=at-least-5
       within after!=R,S,b,d,f,g,i,p,t
         within after=alveolars
           within stress=none
-            when before=Y -> a-high
-            when before=W after=fricatives -> a-high
+            when before=Y or before=W after=fricatives -> a-high
             when after!=voiced before=glides -> a-high
           end
           when stress!=none before=w -> a-high
@@ -6597,8 +6315,7 @@ within syllable-index=at-least-5
     within two-back!=unlisted,pause,c,k,o,z,M,edge
       within two-ahead=unlisted,pause,Y,e~,g,i,ly,z,M,edge
         within three-ahead=Y,Z,a~,e,i,i~,ly,o,t,v,y
-          when after=Y,a,c,o~,t,w two-back=d -> 550Hz
-          when after!=Y,Z,a,c,f,o~,s,t,w before!=W -> 550Hz
+          when after=Y,a,c,o~,t,w two-back=d or after!=Y,Z,a,c,f,o~,s,t,w before!=W -> 550Hz
         end
         within three-ahead!=Y,Z,a~,e,i,i~,ly,o,t,v,y after!=Z,w
           within before!=liquids
@@ -6620,8 +6337,7 @@ within syllable-index=at-least-5
             within after=o~
               when before!=glides -> 550Hz
               within before!=Y next-join=none
-                when before=labials stress=none -> 550Hz
-                when before!=labials stress!=none -> 550Hz
+                when before=labials stress=none or before!=labials stress!=none -> 550Hz
               end
             end
             within after!=o~
@@ -6635,8 +6351,7 @@ within syllable-index=at-least-5
                 when after=o two-back=glides -> 550Hz
                 when two-ahead=o~ before!=W after=a -> a-high
                 within after!=o
-                  when two-ahead=o~ -> 550Hz
-                  when two-ahead=c two-back!=R,S,m,v,y -> 550Hz
+                  when two-ahead=o~ or two-ahead=c two-back!=R,S,m,v,y -> 550Hz
                 end
                 when two-ahead!=c three-ahead=s after=u~ -> 575Hz
                 within after!=o
@@ -6660,8 +6375,7 @@ within syllable-index=at-least-5
         end
         within three-ahead=unlisted,pause,b,e,f,i,o,r,t,edge
           within two-ahead!=Z,c,o,o~,t,u~
-            when stress=none -> 550Hz
-            when after!=e~,g,u~ stress!=primary -> 550Hz
+            when stress=none or after!=e~,g,u~ stress!=primary -> 550Hz
           end
           otherwise -> a-high
         end
@@ -6669,13 +6383,11 @@ within syllable-index=at-least-5
           when two-back=v stress=none after!=e -> a-high
           within two-back!=v
             within two-back=N
-              when before=w -> a-high
-              when after=a before=glides -> a-high
+              when before=w or after=a before=glides -> a-high
             end
             within two-back!=N
               within two-ahead=fricatives
-                when stress!=none -> a-high
-                when before=W after=a -> a-high
+                when stress!=none or before=W after=a -> a-high
               end
               within two-ahead!=fricatives
                 within two-back!=Y
@@ -6683,8 +6395,7 @@ within syllable-index=at-least-5
                   within two-ahead!=p
                     when three-ahead=u~ before=glides after=a -> 550Hz
                     within three-ahead!=u~
-                      when after=i before!=labials -> 550Hz
-                      when after=s before=labials -> 550Hz
+                      when after=i before!=labials or after=s before=labials -> 550Hz
                     end
                   end
                   when three-ahead!=u~ after!=s two-ahead=t before!=glides -> 550Hz
@@ -6693,8 +6404,7 @@ within syllable-index=at-least-5
                 when two-back!=Y,g two-ahead!=p,t three-ahead=u after=a -> 550Hz
                 when two-ahead!=p,t three-ahead!=u,u~ after=a~ two-back=nasals -> 550Hz
                 within two-ahead!=m
-                  when two-back!=Y -> a-high
-                  when stress=none -> a-high
+                  when two-back!=Y or stress=none -> a-high
                 end
               end
             end
@@ -6716,8 +6426,7 @@ within syllable-index=at-least-5
           within after!=R,S,Z,a,a~,d,e,f,i~,k
             when before=y after!=oral-stops -> 550Hz
             within before!=y
-              when after=oral-stops -> 550Hz
-              when after=labiodentals before!=labials -> 550Hz
+              when after=oral-stops or after=labiodentals before!=labials -> 550Hz
             end
           end
           otherwise -> a-high
@@ -6743,8 +6452,7 @@ within syllable-index=at-least-5
             when next-join=none -> 575Hz
           end
           within after!=u~
-            when before=Y after!=c -> a-high
-            when after=E before=labials -> a-high
+            when before=Y after!=c or after=E before=labials -> a-high
           end
           otherwise -> 550Hz
         end
@@ -6775,11 +6483,9 @@ within syllable-index=at-least-5
         within after!=a
           when two-back=R after!=i stress=none -> 550Hz
           within two-back!=R
-            when before=i~ -> 550Hz
-            when after=i~ before=W -> 550Hz
+            when before=i~ or after=i~ before=W -> 550Hz
             within after!=i~
-              when after=i before=W -> 550Hz
-              when after=w before=palatals -> 550Hz
+              when after=i before=W or after=w before=palatals -> 550Hz
             end
           end
         end
@@ -6788,8 +6494,7 @@ within syllable-index=at-least-5
         within after=Y,Z,a,c
           when three-ahead=Y,Z,u two-ahead!=Y,e,i~,l,m -> 550Hz
           within three-ahead!=Y,Z,e,p,u
-            when before!=W,c -> 550Hz
-            when two-back!=d,l,u two-ahead!=i~ -> 550Hz
+            when before!=W,c or two-back!=d,l,u two-ahead!=i~ -> 550Hz
           end
         end
         when after!=Y,Z,a,c three-ahead!=liquids -> 550Hz
@@ -6843,15 +6548,13 @@ within syllable-index=at-least-5
               within two-ahead!=nasals
                 when after=u~ before=glides -> 575Hz
                 within before=w
-                  when after=b -> a-high
-                  when after=oral-stops next-join!=none -> a-high
+                  when after=b or after=oral-stops next-join!=none -> a-high
                   when three-ahead=labials after=a -> a-high
                 end
                 when after!=u~ three-ahead=e before=liquids -> a-high
               end
               within before!=c
-                when two-ahead!=nasals -> 550Hz
-                when stress!=none -> 550Hz
+                when two-ahead!=nasals or stress!=none -> 550Hz
               end
             end
           end
@@ -6868,8 +6571,7 @@ within syllable-index=at-least-5
             within three-ahead=R,S,W,a~,c,d,f,i,m,n,o,o~,t,u~,w,y
               when two-back=b two-ahead!=N,R,c after!=o -> 550Hz
               within two-back!=b
-                when three-ahead=o after!=fricatives -> 550Hz
-                when three-ahead=a~ before=glides -> 550Hz
+                when three-ahead=o after!=fricatives or three-ahead=a~ before=glides -> 550Hz
               end
               otherwise -> a-high
             end
@@ -6880,22 +6582,19 @@ within syllable-index=at-least-5
               within three-ahead=R,a~,d,e~,f,i,o,s,t,w,z
                 when three-ahead=t before=glides -> 550Hz
                 within two-ahead=E,a,l,n,o,p,u,v,w,z
-                  when three-ahead!=o -> a-high
-                  when after!=a -> a-high
+                  when three-ahead!=o or after!=a -> a-high
                 end
               end
               when three-ahead!=R,a~,d,e~,f,i,o,s,t,w,z two-back=alveolars -> a-high
             end
             within before!=Y,c,e,i~,l
               within three-ahead=W,a~,l,n,o,o~,s,u~
-                when previous-stress!=none -> a-high
-                when two-ahead=S,r,u~,w after!=liquids -> a-high
+                when previous-stress!=none or two-ahead=S,r,u~,w after!=liquids -> a-high
               end
               within three-ahead!=W,a~,l,n,o,o~,s,u~
                 when after=E,c,v before!=w -> a-high
                 within after!=E,c,v
-                  when two-back=p two-ahead=p,v -> a-high
-                  when two-ahead=t two-back=voiced -> a-high
+                  when two-back=p two-ahead=p,v or two-ahead=t two-back=voiced -> a-high
                 end
               end
             end
@@ -6921,8 +6620,7 @@ within syllable-index=at-least-5
               within after!=S,a,b,e~,f,i,k,l,n,p,s,v,z
                 when before=u~ after=liquids -> a-high
                 within before!=i~
-                  when before!=liquids -> 550Hz
-                  when after=vowels -> 550Hz
+                  when before!=liquids or after=vowels -> 550Hz
                 end
               end
             end
@@ -6934,8 +6632,7 @@ within syllable-index=at-least-5
               within next-stress=none
                 when two-ahead=w two-back!=R,Y,w after!=liquids -> 550Hz
                 within two-ahead!=w
-                  when after=t -> 550Hz
-                  when after=o~ before!=labials -> 550Hz
+                  when after=t or after=o~ before!=labials -> 550Hz
                   within after!=o~
                     when three-ahead=o~ after!=oral-stops -> 550Hz
                     when three-ahead=labiodentals before=labials -> 550Hz
@@ -6953,8 +6650,7 @@ within syllable-index=at-least-5
                   when three-ahead!=N,R,S,c,d,e~,i,l,n,o,s,u~,v two-back!=ly,m,y -> 550Hz
                 end
                 within two-back!=N,Y,Z,c,e,f,ly,m,n,r,s,v,y,z,M
-                  when three-ahead!=a~,o~,w,y,z -> 550Hz
-                  when two-ahead=oral-stops after=a -> 550Hz
+                  when three-ahead!=a~,o~,w,y,z or two-ahead=oral-stops after=a -> 550Hz
                 end
               end
               otherwise -> a-high
@@ -6979,8 +6675,7 @@ within syllable-index=at-least-5
                 when two-back!=labials two-ahead=p after!=E -> 550Hz
               end
               within two-back=N,R,S,Z,ly,m,n,u,u~,v,z,M two-ahead!=n
-                when after=E,S,a,c,e~,l -> a-high
-                when two-ahead!=glides -> a-high
+                when after=E,S,a,c,e~,l or two-ahead!=glides -> a-high
               end
               when two-back!=N,R,S,Z,ly,m,n,u,u~,v,w,y,z,M after=o -> a-high
             end
@@ -6998,15 +6693,13 @@ within syllable-index=at-least-5
                 within two-ahead=glides
                   when three-ahead=o before=labials -> 550Hz
                   within three-ahead=oral-stops
-                    when before!=labials -> 550Hz
-                    when stress=none after=a -> 550Hz
+                    when before!=labials or stress=none after=a -> 550Hz
                   end
                 end
                 when three-ahead!=stops,o two-ahead=y after=a -> 550Hz
                 when two-ahead!=glides two-back=z before=labials stress!=none -> 550Hz
                 within two-back!=z
-                  when two-ahead=E after!=oral-stops -> 550Hz
-                  when two-ahead=p after=c -> 550Hz
+                  when two-ahead=E after!=oral-stops or two-ahead=p after=c -> 550Hz
                   when two-ahead=i after=a -> 550Hz
                 end
                 when three-ahead!=liquids two-back!=labials syllable!=only -> a-high
@@ -7043,16 +6736,14 @@ within syllable-index=at-least-5
         end
         within three-ahead!=N,m,o,u~
           within three-ahead=liquids
-            when before=y -> a-high
-            when after=a stress!=none -> a-high
+            when before=y or after=a stress!=none -> a-high
           end
           within three-ahead!=liquids
             when before=c after!=fricatives -> a-high
             within before!=c
               when syllable=only stress!=none -> a-high
               within syllable!=only
-                when two-back=S before!=labials -> a-high
-                when two-back=t three-ahead=i -> a-high
+                when two-back=S before!=labials or two-back=t three-ahead=i -> a-high
               end
             end
           end
@@ -7077,8 +6768,7 @@ within syllable-index=at-least-5
             end
             otherwise -> 550Hz
           end
-          when before!=c,u -> 550Hz
-          when before=u word-size=under-12 -> 550Hz
+          when before!=c,u or before=u word-size=under-12 -> 550Hz
         end
       end
       otherwise -> a-high
@@ -7126,14 +6816,12 @@ within syllable-index=under-3
             when two-ahead=E after=z -> 550Hz
             within two-ahead!=E
               within two-back=postalveolars
-                when after=E -> 550Hz
-                when after=i stress!=none -> 550Hz
+                when after=E or after=i stress!=none -> 550Hz
               end
               within two-back!=postalveolars
                 when three-ahead=ly after=fricatives -> 550Hz
                 within two-ahead=t after=alveolars
-                  when three-ahead=vowels -> 550Hz
-                  when after=fricatives before!=alveolars -> 550Hz
+                  when three-ahead=vowels or after=fricatives before!=alveolars -> 550Hz
                 end
               end
             end
@@ -7173,8 +6861,7 @@ within syllable-index=under-3
           within duration=under-58ms
             within three-ahead=W
               within two-ahead=N,R,S,Z,b,f,k,ly,t,v,z
-                when two-back=labials -> 550Hz
-                when two-back=i after!=fricatives -> 550Hz
+                when two-back=labials or two-back=i after!=fricatives -> 550Hz
               end
               when two-ahead!=N,R,S,Z,b,f,k,ly,t,v,z after!=a -> 550Hz
             end
@@ -7185,8 +6872,7 @@ within syllable-index=under-3
                   when two-back!=nasals after=S syllable-size=at-least-7 -> 550Hz
                 end
                 within two-back=R,W,b,g,i~,k,l,ly,n,o,p,s,t,w,y,z
-                  when before=R,W,Y,Z,a,c,f,l,o,p,u,w,y -> a-high
-                  when after=fricatives -> a-high
+                  when before=R,W,Y,Z,a,c,f,l,o,p,u,w,y or after=fricatives -> a-high
                 end
                 otherwise -> 550Hz
               end
@@ -7199,8 +6885,7 @@ within syllable-index=under-3
                 when two-ahead!=Z,k three-ahead!=Z two-back=m before=w stress!=none after=a -> 550Hz
               end
               within syllable!=first two-ahead=liquids
-                when before=l,w after=fricatives -> 550Hz
-                when before=E after=postalveolars -> 550Hz
+                when before=l,w after=fricatives or before=E after=postalveolars -> 550Hz
                 when after=l before=a -> 550Hz
               end
               within before!=Z syllable!=first
@@ -7210,8 +6895,7 @@ within syllable-index=under-3
               when two-ahead=e~ after=postalveolars before=glides -> a-high
               when before!=Z,b,l,p syllable!=first two-ahead=e~ -> 550Hz
               within syllable!=first two-ahead=glides
-                when before=S,s,v after=R,ly,r -> 550Hz
-                when after=Z before=e~ -> 550Hz
+                when before=S,s,v after=R,ly,r or after=Z before=e~ -> 550Hz
                 when before=a after=velars -> 550Hz
               end
               within before!=Z syllable!=first
@@ -7286,16 +6970,14 @@ within syllable-index=under-3
         within after=a
           within before=E,W,l,w
             within two-ahead=m
-              when three-ahead!=E,e,g,i~,n,v -> 550Hz
-              when before=W stress!=none -> 550Hz
+              when three-ahead!=E,e,g,i~,n,v or before=W stress!=none -> 550Hz
             end
             within two-ahead!=m
               when three-ahead=Y two-back!=Y,Z,g,l,v -> 550Hz
               within three-ahead!=Y
                 within two-back=liquids
                   when two-ahead=unlisted,pause,Z,a,c,g,i~,l,ly,o,u,M,edge -> 550Hz
-                  when two-ahead=o~ before=W -> 550Hz
-                  when two-ahead=e three-ahead!=e~,k -> 550Hz
+                  when two-ahead=o~ before=W or two-ahead=e three-ahead!=e~,k -> 550Hz
                 end
                 when two-ahead=ly two-back=Z -> 550Hz
                 when two-back!=liquids two-ahead=f three-ahead=i -> 550Hz
@@ -7312,15 +6994,13 @@ within syllable-index=under-3
               otherwise -> 575Hz
             end
             within before!=w
-              when three-ahead=m before!=fricatives -> 550Hz
-              when three-ahead=a~ before=voiced -> 550Hz
+              when three-ahead=m before!=fricatives or three-ahead=a~ before=voiced -> 550Hz
             end
           end
           within after!=u
             within two-ahead=velars
               within after!=unlisted,pause,N,W,Y,i,k,ly,v,y,M,edge
-                when after=i~ before=oral-stops -> 550Hz
-                when two-back=o after=oral-stops -> 550Hz
+                when after=i~ before=oral-stops or two-back=o after=oral-stops -> 550Hz
                 when three-ahead!=unlisted,pause,E,N,Y,y,z,M,edge two-back!=o after=u~ before=glides -> 575Hz
                 when three-ahead=unlisted,pause,E,N,Y,y,z,M,edge after!=S,Z,o -> 550Hz
               end
@@ -7329,33 +7009,28 @@ within syllable-index=under-3
             within two-ahead!=velars
               within before=b
                 within after!=unlisted,pause,N,S,W,Y,a~,b,ly,n,p,r,v,M,edge
-                  when two-back=S -> 550Hz
-                  when three-ahead=a~ after!=oral-stops -> 550Hz
+                  when two-back=S or three-ahead=a~ after!=oral-stops -> 550Hz
                 end
                 when after=unlisted,pause,N,S,W,Y,a~,b,ly,n,p,r,v,M,edge next-join!=none -> 550Hz
               end
               within before!=b
                 within after=i
-                  when two-ahead=n before!=glides -> 550Hz
-                  when two-back=w before=t -> 550Hz
+                  when two-ahead=n before!=glides or two-back=w before=t -> 550Hz
                   when two-back!=w two-ahead=t before=fricatives -> 550Hz
                   when two-ahead=unlisted,pause,d,g,k,l,p,M,edge two-back!=s,v -> 550Hz
                 end
                 within after!=i two-ahead=w
                   when two-back=unlisted,pause,a~,e,f,l,o~,u~,edge -> 550Hz
-                  when two-back=t before=oral-stops -> 550Hz
-                  when two-back!=nasals,t three-ahead=Y -> 550Hz
+                  when two-back=t before=oral-stops or two-back!=nasals,t three-ahead=Y -> 550Hz
                 end
                 within two-ahead!=w three-ahead=u
-                  when before=S after=fricatives -> 550Hz
-                  when after=s stress=secondary -> 550Hz
+                  when before=S after=fricatives or after=s stress=secondary -> 550Hz
                   when two-ahead!=R,W,Z,a,b,f,i,l,ly,o~,p,r,s,t,u~,y after!=vowels -> 550Hz
                 end
                 within after!=i two-ahead!=w
                   when three-ahead=u two-ahead!=R,W,Z,a,b,f,i,l,ly,o~,p,r,s,t,u~,y after!=o -> 575Hz
                   within three-ahead!=u two-back=i~
-                    when after=vowels -> 550Hz
-                    when before=t after!=labials -> 550Hz
+                    when after=vowels or before=t after!=labials -> 550Hz
                   end
                 end
                 when two-back!=i~ after=b two-ahead=d before=vowels -> 550Hz
@@ -7365,8 +7040,7 @@ within syllable-index=under-3
                 within two-ahead!=w
                   within three-ahead!=u two-back=velars
                     within before=oral-stops
-                      when after=E -> 550Hz
-                      when after=o~ before!=alveolars -> 550Hz
+                      when after=E or after=o~ before!=alveolars -> 550Hz
                     end
                     when before=w after=o~ -> 550Hz
                   end
@@ -7384,8 +7058,7 @@ within syllable-index=under-3
                   within two-back!=S,Z,g,k three-ahead!=N after=u~
                     when before=w stress=none -> 575Hz
                     within before=labiodentals next-join=none
-                      when before=voiced stress!=none -> 550Hz
-                      when before!=voiced stress=none -> 550Hz
+                      when before=voiced stress!=none or before!=voiced stress=none -> 550Hz
                     end
                     when before=S next-join=none -> 550Hz
                   end
@@ -7435,8 +7108,7 @@ within syllable-index=under-3
           within three-ahead!=unlisted,pause,W,a,a~,b,c,e,ly,m,n,o,o~,p,y,edge before!=u
             within two-ahead!=E
               within after=S,W
-                when two-ahead=d -> 550Hz
-                when before=oral-stops syllable-size=5..6 -> 550Hz
+                when two-ahead=d or before=oral-stops syllable-size=5..6 -> 550Hz
               end
               otherwise -> a-high
             end
@@ -7480,32 +7152,27 @@ within syllable-index=under-3
                   end
                   when three-ahead=u after=Z,m,s,w -> a-high
                   within three-ahead!=R
-                    when after=i before!=labials -> 550Hz
-                    when after!=coronals,i two-back=N -> 550Hz
+                    when after=i before!=labials or after!=coronals,i two-back=N -> 550Hz
                   end
                 end
                 when two-back!=R before!=i~ three-ahead!=R two-ahead=r after=w -> 575Hz
                 when two-ahead!=unlisted,pause,r,t,u,u~,v,w,y,z,M,edge three-ahead!=R after=E before=oral-stops -> 550Hz
                 within three-ahead!=R two-ahead!=r
-                  when after=a before=fricatives -> 550Hz
-                  when after=a,a~,c,i,i~,o,o~,u,u~ before=z -> 550Hz
+                  when after=a before=fricatives or after=a,a~,c,i,i~,o,o~,u,u~ before=z -> 550Hz
                 end
                 within two-ahead!=unlisted,pause,t,u,u~,v,w,y,z,M,edge
                   when two-back!=N two-ahead!=r after!=E,a three-ahead=r before=a -> 550Hz
                   when two-ahead!=r before!=z three-ahead=t two-back=y after=nasals -> 550Hz
                   within two-back!=R three-ahead!=u before!=i~
-                    when three-ahead!=R -> a-high
-                    when after!=fricatives -> a-high
+                    when three-ahead!=R or after!=fricatives -> a-high
                   end
                 end
                 within two-back!=N,Y,a,b,d,e,g,k,ly,o~,t,u~,M before=a
-                  when after!=S,W,Z,g,r,s,y -> 550Hz
-                  when after=liquids stress=none -> 550Hz
+                  when after!=S,W,Z,g,r,s,y or after=liquids stress=none -> 550Hz
                 end
                 within two-ahead=unlisted,pause,t,u,u~,v,w,y,z,M,edge
                   within two-back!=N,Y,a,b,d,e,g,k,ly,o~,t,u~,M
-                    when after!=k before!=fricatives -> a-high
-                    when after=glides -> a-high
+                    when after!=k before!=fricatives or after=glides -> a-high
                   end
                   when two-back=N,Y,a,b,d,e,g,k,ly,o~,t,u~,M after=liquids -> a-high
                 end
@@ -7522,8 +7189,7 @@ within syllable-index=under-3
           end
         end
         within three-ahead=unlisted,pause,Y,a~,e,i,o~,M,edge
-          when before=Z,i,i~,p,r,z -> a-high
-          when after=W,k,v before!=u~ -> a-high
+          when before=Z,i,i~,p,r,z or after=W,k,v before!=u~ -> a-high
           when after=u before!=fricatives -> 575Hz
         end
       end
@@ -7531,8 +7197,7 @@ within syllable-index=under-3
         when three-ahead=N after=S,Z,n,s -> a-high
         within three-ahead!=N
           within two-ahead=E,N,R,S
-            when after=E two-back!=W -> 550Hz
-            when after=a before=t -> 550Hz
+            when after=E two-back!=W or after=a before=t -> 550Hz
             otherwise -> a-high
           end
           within previous-duration=under-191ms
@@ -7544,8 +7209,7 @@ within syllable-index=under-3
               within after=unlisted,pause,N,e~,ly,y,z,M,edge
                 when before=Y after!=fricatives -> 550Hz
                 within before=Y,Z,a,b,d,f,g,k,m,o,v,w,y,z
-                  when before=w after=fricatives -> 550Hz
-                  when after!=fricatives,glides before=b,m -> 550Hz
+                  when before=w after=fricatives or after!=fricatives,glides before=b,m -> 550Hz
                 end
                 within before!=Y,Z,a,b,d,f,g,k,m,o,v,w,y,z
                   when before=oral-stops stress=none -> 550Hz
@@ -7589,13 +7253,11 @@ within syllable-index=under-3
               when two-ahead=z after!=R,S,c,l,n,p,v stress!=primary -> 550Hz
               within two-ahead!=e,z
                 within two-back=o
-                  when after=labiodentals -> 550Hz
-                  when syllable-size=6 -> 550Hz
+                  when after=labiodentals or syllable-size=6 -> 550Hz
                 end
                 within two-back!=o
                   within three-ahead=w
-                    when before!=E,R,W,d,g,k,p,r,t,w,y -> 550Hz
-                    when after=postalveolars before=glides -> 550Hz
+                    when before!=E,R,W,d,g,k,p,r,t,w,y or after=postalveolars before=glides -> 550Hz
                   end
                   when three-ahead=E after=alveolars -> 550Hz
                   when three-ahead!=E before=s two-ahead!=Y,d,r,s -> 550Hz
@@ -7651,22 +7313,18 @@ within syllable-index=under-3
               within after=S,W,Z,d,g,k,n
                 when two-ahead!=v two-back=E after!=nasals -> 550Hz
                 within two-back=E,R,W,Y,Z,a,b,d,e,g,i,i~,ly,n,v,w,y,z,M three-ahead!=palatals,r two-ahead!=z after!=d
-                  when two-ahead!=v -> a-high
-                  when three-ahead!=oral-stops -> a-high
+                  when two-ahead!=v or three-ahead!=oral-stops -> a-high
                 end
                 when two-back=unlisted,pause,N,S,c,e~,f,k,m,o,o~,p,r,s,t,u,u~,edge two-ahead=R,S,w -> a-high
               end
               within three-ahead!=e two-back=voiced
-                when after=S,W,Z,d,g,k,n -> 550Hz
-                when three-ahead=unlisted,pause,E,b,w,z,M,edge -> 550Hz
+                when after=S,W,Z,d,g,k,n or three-ahead=unlisted,pause,E,b,w,z,M,edge -> 550Hz
               end
-              when two-back=i after=voiced -> 550Hz
-              when two-back=y after=glides -> 550Hz
+              when two-back=i after=voiced or two-back=y after=glides -> 550Hz
               within three-ahead!=e two-back=voiced
                 when two-ahead=r after=glides -> 550Hz
                 within two-back!=i,y
-                  when two-ahead=p two-back!=liquids -> 550Hz
-                  when two-ahead=z after=fricatives -> 550Hz
+                  when two-ahead=p two-back!=liquids or two-ahead=z after=fricatives -> 550Hz
                 end
               end
             end
@@ -7695,19 +7353,16 @@ within syllable-index=under-3
             within two-ahead!=N
               when three-ahead=p two-back=S,b,t,w,M after!=fricatives -> a-high
               within three-ahead!=p
-                when two-ahead=k after=S,n,r,w,y -> a-high
-                when two-back=m two-ahead=s,t,w,y -> a-high
+                when two-ahead=k after=S,n,r,w,y or two-back=m two-ahead=s,t,w,y -> a-high
               end
               when two-ahead!=k two-back!=m after=t three-ahead=E,S,Z,b,d,i,i~,ly,n,w -> a-high
               when three-ahead!=p two-ahead!=k after!=S,Z,t two-back=ly -> a-high
               when two-ahead!=k two-back!=ly,m three-ahead=u~ after=fricatives -> a-high
               when three-ahead!=p,u~ after!=t two-back=S two-ahead=R,S,W,b,d,g,r,s,t,v,w,y -> a-high
-              when three-ahead=E after=labials -> 550Hz
-              when three-ahead=b after=nasals -> 550Hz
+              when three-ahead=E after=labials or three-ahead=b after=nasals -> 550Hz
               when three-ahead!=p,u~ two-ahead!=k two-back!=S,m after!=fricatives,t -> a-high
               when three-ahead=postalveolars two-back!=N,W,d,g,p,t two-ahead!=s -> 550Hz
-              when three-ahead=i after=alveolars -> 550Hz
-              when three-ahead=k after=voiced -> 550Hz
+              when three-ahead=i after=alveolars or three-ahead=k after=voiced -> 550Hz
               when three-ahead!=o~,p,u~ two-ahead!=k,p two-back!=S,ly,m after!=t -> a-high
             end
           end
@@ -7765,8 +7420,7 @@ within syllable-index=under-3
             end
             within two-back!=e~
               within after!=k
-                when after=e~ three-ahead=c -> 550Hz
-                when after=labiodentals before=glides -> 550Hz
+                when after=e~ three-ahead=c or after=labiodentals before=glides -> 550Hz
                 when after!=e~,f,v before=labiodentals three-ahead!=Z,c,e,e~,i,i~ -> 550Hz
                 when before!=labiodentals after=u three-ahead=c -> 550Hz
                 when after=u before=postalveolars three-ahead=E -> 550Hz
@@ -7784,8 +7438,7 @@ within syllable-index=under-3
           end
           within segment-index=at-least-2 before=W,b,c,d,e~,g,l,m,o,o~,r,u,u~,v,w,z two-back!=s
             when before=l after=fricatives next-join!=none -> 550Hz
-            when after!=liquids -> a-high
-            when before!=oral-stops -> a-high
+            when after!=liquids or before!=oral-stops -> a-high
           end
         end
       end
@@ -7802,8 +7455,7 @@ within syllable-index=under-3
               within after!=unlisted,pause,N,S,W,Z,b,d,f,l,ly,m,s,u~,v,y,z,M,edge three-ahead!=a~ before=velars
                 when next-join!=none -> 550Hz
               end
-              when after=p before=fricatives -> 550Hz
-              when after=Z before=labials -> 550Hz
+              when after=p before=fricatives or after=Z before=labials -> 550Hz
               within before!=velars
                 when after=c,f before!=fricatives -> 550Hz
                 when after=o~ stress=secondary before!=fricatives -> 550Hz
@@ -7822,8 +7474,7 @@ within syllable-index=under-3
               when after!=E,R,S,W,Y,Z,a,o three-ahead=i stress=none -> 550Hz
             end
             within three-ahead!=i
-              when two-ahead=p after=o~ -> 550Hz
-              when two-ahead=e after=u -> 550Hz
+              when two-ahead=p after=o~ or two-ahead=e after=u -> 550Hz
             end
             within two-back!=g
               when after=a~,c,e,e~,i,i~,o,o~,u,u~ two-ahead!=e,p three-ahead=W -> 550Hz
@@ -7841,8 +7492,7 @@ end
 within duration=at-least-57ms
   within stress!=secondary
     within syllable-from-end=under-2
-      when three-ahead=z -> 550Hz
-      when word-accent!=weak after=vowels -> 550Hz
+      when three-ahead=z or word-accent!=weak after=vowels -> 550Hz
     end
     within syllable-from-end=at-least-2
       within before!=unlisted,pause,N,R,i~,ly,u~,M,edge
@@ -7903,8 +7553,7 @@ within duration=at-least-57ms
               when two-back=m after=Y -> 550Hz
               when two-back!=R,g,i~,k,ly,m,n,r,s,y,z three-ahead!=vowels -> 550Hz
             end
-            when two-ahead=l two-back=labials -> 550Hz
-            when two-back=N two-ahead=velars -> 550Hz
+            when two-ahead=l two-back=labials or two-back=N two-ahead=velars -> 550Hz
             when two-back!=N three-ahead=e~ two-ahead=labials -> 550Hz
             when three-ahead!=e~ two-back=d two-ahead=Y -> 550Hz
             when two-back!=N,d two-ahead=b three-ahead=oral-stops -> 550Hz
@@ -7930,13 +7579,11 @@ within duration=at-least-57ms
             when three-ahead=E after!=E -> a-high
             within three-ahead!=E after!=d
               within three-ahead=oral-stops
-                when after=e~,o,u,w before=z -> 550Hz
-                when before!=stops,z after!=e~,o,u,w -> 550Hz
+                when after=e~,o,u,w before=z or before!=stops,z after!=e~,o,u,w -> 550Hz
               end
               within three-ahead!=a~
                 within three-ahead!=oral-stops
-                  when two-back=i~ -> 550Hz
-                  when after=u before=fricatives -> 550Hz
+                  when two-back=i~ or after=u before=fricatives -> 550Hz
                 end
                 otherwise -> a-high
               end
@@ -8030,8 +7677,7 @@ within duration=at-least-57ms
     within three-ahead=unlisted,pause,a~,ly,n,t,v,z,edge
       when two-ahead=S,Y,g,n,o,t,w two-back=E,R,Z,a,d,ly,r,t -> a-high
       within two-ahead!=S,Y,g,n,o,t,w
-        when after=z -> a-high
-        when two-back=Z after=glides -> a-high
+        when after=z or two-back=Z after=glides -> a-high
         within two-back!=Z
           when after=Z two-back=oral-stops -> a-high
           within after!=Z
@@ -8085,8 +7731,7 @@ within duration=at-least-57ms
                   when two-ahead!=f,g,k,v two-back!=S,W,Y,f,k,p,s,t,w,y before!=postalveolars after=w -> 550Hz
                 end
                 within two-ahead!=N,S,f,k,p,s,t two-back!=unlisted,pause,E,N,R,S,f,i,k,p,s,t,v,z,M,edge three-ahead!=d before!=W
-                  when before!=postalveolars -> a-high
-                  when after!=i -> a-high
+                  when before!=postalveolars or after!=i -> a-high
                 end
                 within three-ahead!=E,N,R two-ahead=voiced two-back!=unlisted,pause,E,N,R,z,M,edge
                   when three-ahead!=p two-back=voiced-fricatives,sonorants,d,g before!=k two-ahead!=labiodentals -> 550Hz
@@ -8121,8 +7766,7 @@ within duration=at-least-57ms
                 within two-ahead!=voiced two-back!=unlisted,pause,E,N,R,a~,e,i~,ly,o,u~,w,edge
                   within after=S,W,Z,d,g,k,n,t,u
                     when three-ahead=o~ two-ahead!=fricatives -> 550Hz
-                    when three-ahead=s after!=nasals -> 550Hz
-                    when three-ahead=a~ after=fricatives -> 550Hz
+                    when three-ahead=s after!=nasals or three-ahead=a~ after=fricatives -> 550Hz
                   end
                   when three-ahead!=unlisted,pause,E,N,R,Z,a~,b,c,i,n,o~,s,y,z,M,edge two-back=liquids after=nasals -> 550Hz
                   when after=postalveolars two-back!=liquids three-ahead=ly -> 550Hz
@@ -8158,8 +7802,7 @@ within duration=at-least-57ms
               within after=E,c,e,e~,i,i~,o,o~,u~ two-ahead!=m
                 when before=b after=c,i~ -> a-high
                 within before!=b
-                  when two-back=S after!=o~ -> a-high
-                  when two-back!=S two-ahead!=t -> a-high
+                  when two-back=S after!=o~ or two-back!=S two-ahead!=t -> a-high
                 end
               end
               when after!=E,c,e,e~,i,i~,o,o~,u~ before=S,b,k -> a-high
@@ -8171,8 +7814,7 @@ within duration=at-least-57ms
       end
     end
     within before=unlisted,pause,N,c,d,e,i~,l,ly,n,o~,r,s,t,u~,z,M,edge after=S,g
-      when before=u~ -> a-high
-      when after!=fricatives before=c -> a-high
+      when before=u~ or after!=fricatives before=c -> a-high
     end
   end
   otherwise -> 550Hz
@@ -8182,8 +7824,7 @@ within before=a
   within next-transition=under-8ms three-ahead!=unlisted,pause,N,R,a,a~,e~,f,i,i~,ly,o,s,u,u~,M,edge
     within previous-stress=primary two-back!=unlisted,pause,N,W,a~,c,e~,f,g,l,o~,r,u,v,z,M,edge after=R,S,W,Y,Z,g,k,l,m,n,p,r,s,t,v,w,y,z two-ahead=N,R,W,Y,Z,a,b,d,k,l,ly,n,p,r,s,t,w,y,z
       within two-back!=liquids
-        when after=S two-ahead!=W,r,s,w,y -> 550Hz
-        when after=r stress!=none -> 550Hz
+        when after=S two-ahead!=W,r,s,w,y or after=r stress!=none -> 550Hz
         otherwise -> a-high
       end
       within after=fricatives
@@ -8193,8 +7834,7 @@ within before=a
     end
     within previous-stress!=primary after!=a~ two-ahead!=vowels three-ahead!=labiodentals
       within two-back!=Y
-        when after=s two-back=palatals -> 550Hz
-        when two-back=n after=glides -> 550Hz
+        when after=s two-back=palatals or two-back=n after=glides -> 550Hz
         when after=d,l,n,r,t,z two-back!=n two-ahead=Z -> 550Hz
         when two-ahead!=Z three-ahead=c after=glides -> 550Hz
         otherwise -> a-high
@@ -8203,8 +7843,7 @@ within before=a
     end
   end
   within next-transition=at-least-8ms
-    when after=e -> a-high
-    when two-back=u after=nasals -> a-high
+    when after=e or two-back=u after=nasals -> a-high
     within two-back!=u
       when two-ahead=s three-ahead=n,y -> a-high
       when two-ahead!=s two-back=w after=s -> a-high
@@ -8238,8 +7877,7 @@ within next-class!=vowel,glide,liquid
               otherwise -> a-high
             end
             within two-back=f,k,p
-              when three-ahead=W,Y,a -> a-high
-              when before!=postalveolars interior=under-16ms -> a-high
+              when three-ahead=W,Y,a or before!=postalveolars interior=under-16ms -> a-high
             end
           end
         end
@@ -8291,8 +7929,7 @@ within next-class!=vowel,glide,liquid
                     within three-ahead!=unlisted,pause,N,a,d,e~,i~,k,l,o~,s,t,v,y,M,edge
                       when three-ahead!=o before=postalveolars after=vowels -> 550Hz
                       within after=E,R,S,W,Y,Z,a~,b,d,f,l,p,r,s,t,w,z two-back!=E,N,S,Y,a,b,c,d,e,e~,i,i~,o,o~,r,t,u,u~,v
-                        when before!=S,b,k,n,v -> 550Hz
-                        when after!=Z,f,l,r before=fricatives -> 550Hz
+                        when before!=S,b,k,n,v or after!=Z,f,l,r before=fricatives -> 550Hz
                       end
                       when after!=E,R,S,W,Y,Z,a~,b,d,f,l,p,r,s,t,w,z before!=m,z -> 550Hz
                     end
@@ -8303,8 +7940,7 @@ within next-class!=vowel,glide,liquid
                   when three-ahead=W before=f,n,s,t,z -> a-high
                 end
                 within two-back=o after=velars
-                  when before!=g,k,z -> 550Hz
-                  when after!=voiced before!=fricatives -> 550Hz
+                  when before!=g,k,z or after!=voiced before!=fricatives -> 550Hz
                 end
                 within three-ahead!=W
                   when two-back=o before=d,g,k,m,n,s,t,z -> a-high
@@ -8317,8 +7953,7 @@ within next-class!=vowel,glide,liquid
                   when after=b three-ahead=E,a~,d,i,m,o~,v -> a-high
                 end
                 within syllable-size=under-7 before=voiced
-                  when after=E before!=fricatives -> 550Hz
-                  when after=l two-back=c -> 550Hz
+                  when after=E before!=fricatives or after=l two-back=c -> 550Hz
                   when three-ahead=ly after=glides -> 550Hz
                 end
                 when before=voiced-fricatives three-ahead!=ly after=p -> 550Hz
@@ -8361,8 +7996,7 @@ within next-class!=vowel,glide,liquid
                   when two-ahead!=i~ three-ahead!=l next-stress=none after=Z before=s -> 550Hz
                   within after!=E,f,i,i~,k
                     within after!=r two-back!=e
-                      when after!=w -> a-high
-                      when before!=nasals -> a-high
+                      when after!=w or before!=nasals -> a-high
                     end
                     when two-ahead!=i~ three-ahead!=S,l next-stress=none -> 550Hz
                   end
@@ -8374,8 +8008,7 @@ within next-class!=vowel,glide,liquid
                 when two-back=e~ after!=glides -> 550Hz
                 when two-back!=e~ two-ahead=a~ before!=b,f,g,s,v -> 550Hz
                 within two-ahead!=a~
-                  when after=m before=labiodentals -> 550Hz
-                  when three-ahead=u after=postalveolars -> 550Hz
+                  when after=m before=labiodentals or three-ahead=u after=postalveolars -> 550Hz
                 end
               end
             end
@@ -8398,8 +8031,7 @@ within next-class!=vowel,glide,liquid
       end
       within two-back!=E,N,e~,i~,n,o,o~,s,u,u~,M
         within three-ahead=N,R,Y,ly,o~,u,v,w after!=e,o,u,v
-          when before=oral-stops -> 550Hz
-          when after!=c next-join=none -> 550Hz
+          when before=oral-stops or after!=c next-join=none -> 550Hz
         end
         within three-ahead!=N,R,Y,ly,o~,u,v,w
           when two-ahead=R,Y,i before=k -> 550Hz
@@ -8417,8 +8049,7 @@ within next-class!=vowel,glide,liquid
   within stress!=none
     within before=nasals
       within stress=primary
-        when after!=W,l -> 450Hz
-        when after!=glides before!=alveolars -> 450Hz
+        when after!=W,l or after!=glides before!=alveolars -> 450Hz
       end
       within stress!=primary
         within two-ahead!=unlisted,pause,R,a~,b,d,e~,i~,l,o,s,y,M,edge
@@ -8427,8 +8058,7 @@ within next-class!=vowel,glide,liquid
             when after!=S,b,d,f,g,k,l,m,o,p,t two-ahead!=i,t -> 550Hz
           end
           within two-back!=E,S,W,Y,Z,a,a~,c
-            when three-ahead=o -> 550Hz
-            when after=z two-back=nasals -> 550Hz
+            when three-ahead=o or after=z two-back=nasals -> 550Hz
           end
         end
         when two-ahead=unlisted,pause,R,a~,b,d,e~,i~,l,o,s,y,M,edge after!=alveolars -> 550Hz
@@ -8439,13 +8069,11 @@ within next-class!=vowel,glide,liquid
         when two-back=u before=S,b,d,s,v,z -> a-high
         within two-back!=u
           within after=p two-ahead=E,S,Z,a,e,f,i,i~,p,u,u~,w,z
-            when before=stops,S,f,v three-ahead!=i -> a-high
-            when before!=stops,S,f,v two-ahead=e -> a-high
+            when before=stops,S,f,v three-ahead!=i or before!=stops,S,f,v two-ahead=e -> a-high
           end
           within after!=p two-back!=velars
             within two-ahead=p
-              when three-ahead=c,d,t before=alveolars -> a-high
-              when three-ahead!=c,d,t before=S -> a-high
+              when three-ahead=c,d,t before=alveolars or three-ahead!=c,d,t before=S -> a-high
             end
             within two-ahead=glides
               when two-back!=unlisted,pause,d,g,i,k,l,m,n,r,s,t,v,y,edge after=i~ three-ahead=i~ -> a-high
@@ -8466,8 +8094,7 @@ within next-class!=vowel,glide,liquid
             within two-back!=e~
               when three-ahead=s after!=voiced -> 550Hz
               within three-ahead!=s after=n
-                when three-ahead!=Y,a,d,e~,i~,ly,o~,r,y,M -> 550Hz
-                when before=z next-join=none -> 550Hz
+                when three-ahead!=Y,a,d,e~,i~,ly,o~,r,y,M or before=z next-join=none -> 550Hz
               end
               when after!=glides,n three-ahead=r -> 550Hz
               when three-ahead!=s after=c before=alveolars -> 550Hz
@@ -8476,8 +8103,7 @@ within next-class!=vowel,glide,liquid
               when after=postalveolars before=fricatives next-join!=none -> a-high
             end
             within two-back!=e~ three-ahead!=s after=postalveolars before=S,Z,b,d,f,g
-              when three-ahead!=E,b,c,d,m,p,w,M -> 550Hz
-              when two-ahead=e -> 550Hz
+              when three-ahead!=E,b,c,d,m,p,w,M or two-ahead=e -> 550Hz
             end
             when after=t two-back=i -> 550Hz
             within two-back!=e~
@@ -8491,8 +8117,7 @@ within next-class!=vowel,glide,liquid
               when after=unlisted,pause,N,a,ly,n,u~,w,y,M,edge before!=s three-ahead=Z -> 550Hz
             end
             within two-ahead!=glides,E,p three-ahead!=e two-back!=t
-              when two-back!=e~ -> a-high
-              when before!=d after!=glides -> a-high
+              when two-back!=e~ or before!=d after!=glides -> a-high
             end
           end
         end
@@ -8511,8 +8136,7 @@ within previous-duration=under-61ms
         within before!=y
           when two-back=Y three-ahead!=a -> 550Hz
           within two-back!=Y
-            when before=R stress=none -> 550Hz
-            when before!=labials,R two-back=liquids -> 550Hz
+            when before=R stress=none or before!=labials,R two-back=liquids -> 550Hz
           end
           otherwise -> a-high
         end
@@ -8550,15 +8174,13 @@ within previous-duration=under-61ms
           within previous-stress!=primary
             within two-ahead!=unlisted,pause,R,a,a~,d,i~,k,o~,s,u~,v,w,y,z,M,edge
               within syllable-size=under-5
-                when three-ahead=i -> 550Hz
-                when before=a~ after=fricatives -> 550Hz
+                when three-ahead=i or before=a~ after=fricatives -> 550Hz
               end
               when before!=a~ two-back=labiodentals after!=fricatives -> 550Hz
               when syllable-size=at-least-5 after!=fricatives -> 550Hz
             end
             within two-ahead=unlisted,pause,R,a,a~,d,i~,k,o~,s,u~,v,w,y,z,M,edge
-              when after!=b,c,m,y -> 550Hz
-              when stress=none before!=W,r -> 550Hz
+              when after!=b,c,m,y or stress=none before!=W,r -> 550Hz
             end
           end
         end
@@ -8580,8 +8202,7 @@ within previous-duration=under-61ms
           when three-ahead!=S,a,e,e~,g,i,i~,l,n,o~,p,r,u,M before!=palatals -> 550Hz
         end
         within two-back!=E,R,Y,a,c,e,e~,i,i~,l,o,o~,u,z
-          when three-ahead=a,o,o~,z two-back!=N,W,g,s -> 550Hz
-          when three-ahead!=a,o,o~,z before!=E -> 550Hz
+          when three-ahead=a,o,o~,z two-back!=N,W,g,s or three-ahead!=a,o,o~,z before!=E -> 550Hz
         end
       end
     end
@@ -8591,8 +8212,7 @@ within previous-duration=under-61ms
           within after=R,S,Y,a~,b,c,d,e,g,i,i~,m,n,o,r,t,u,u~,w
             when before=l after=b -> 550Hz
             within before!=l
-              when after=o before!=W -> 550Hz
-              when after=t before=y -> 550Hz
+              when after=o before!=W or after=t before=y -> 550Hz
             end
           end
           when after!=R,S,Y,a~,b,c,d,e,g,i,i~,m,n,o,r,t,u,u~,w next-transition=under-50ms -> 550Hz
@@ -8631,8 +8251,7 @@ within previous-duration=under-61ms
                 when two-ahead=unlisted,pause,Y,Z,a,b,i,i~,o~,u,v,M,edge two-back!=ly,z -> 550Hz
               end
               within before!=liquids previous-stress!=none
-                when two-back=R -> 550Hz
-                when three-ahead=k after!=o -> 550Hz
+                when two-back=R or three-ahead=k after!=o -> 550Hz
               end
               when previous-stress!=none before=o~ after=labials -> 550Hz
               when two-ahead=c after!=oral-stops before=labials -> a-high
@@ -8673,8 +8292,7 @@ within syllables-left=under-5
           when two-back!=t two-ahead=labiodentals before!=labials -> 550Hz
           when two-ahead!=labiodentals two-back=b before=w -> 550Hz
           within before!=liquids
-            when two-back!=t -> a-high
-            when stress!=none -> a-high
+            when two-back!=t or stress!=none -> a-high
           end
           when after!=fricatives before=labials -> a-high
         end
@@ -8702,8 +8320,7 @@ within syllables-left=under-5
               within two-ahead!=g
                 when after=m before=glides -> 550Hz
                 within after!=m
-                  when three-ahead=e~ before=labials -> 550Hz
-                  when three-ahead=y before!=glides -> 550Hz
+                  when three-ahead=e~ before=labials or three-ahead=y before!=glides -> 550Hz
                 end
                 when three-ahead!=y two-back=m before=w stress!=none -> 550Hz
                 when after!=m three-ahead=a two-back=postalveolars -> 550Hz
@@ -8714,8 +8331,7 @@ within syllables-left=under-5
         end
         within after!=voiced
           within three-ahead!=unlisted,pause,R,W,a~,b,f,g,i,i~,l,ly,m,o,o~,p,y,edge
-            when before=Y after=fricatives -> 550Hz
-            when before=i~ after=velars -> 550Hz
+            when before=Y after=fricatives or before=i~ after=velars -> 550Hz
           end
           within three-ahead=unlisted,pause,R,W,a~,b,f,g,i,i~,l,ly,m,o,o~,p,y,edge two-ahead!=W,l
             when before=E after=labiodentals -> a-high
@@ -8766,20 +8382,17 @@ within after=a
         end
         within two-back!=d
           within two-back=k
-            when three-ahead!=Y,c,l,o~,t,v,w -> 550Hz
-            when two-ahead=labiodentals stress=none -> 550Hz
+            when three-ahead!=Y,c,l,o~,t,v,w or two-ahead=labiodentals stress=none -> 550Hz
           end
           within two-back!=k
             when two-ahead=e stress!=none -> 550Hz
             within two-ahead!=e
               when three-ahead=n two-back!=Y,g,m,n,s,y -> 550Hz
               within three-ahead!=n
-                when two-ahead=a before!=Y -> 550Hz
-                when three-ahead=k before=W -> 550Hz
+                when two-ahead=a before!=Y or three-ahead=k before=W -> 550Hz
                 when two-ahead!=a three-ahead=e two-back=glides -> 550Hz
                 within three-ahead!=e,k
-                  when two-ahead=N before=y -> 550Hz
-                  when two-ahead=g before=Y -> 550Hz
+                  when two-ahead=N before=y or two-ahead=g before=Y -> 550Hz
                 end
               end
             end
@@ -8867,20 +8480,16 @@ within three-ahead!=i
                   when two-back!=Z,a~,ly,w after=t three-ahead!=labiodentals two-ahead!=s before=l -> 550Hz
                 end
                 within three-ahead=pause,u,u~,v,w,y,z,M,edge,unlisted
-                  when after=d before=W -> 550Hz
-                  when before=e after=glides -> 550Hz
+                  when after=d before=W or before=e after=glides -> 550Hz
                   when after=u~ before=labials stress=none -> 550Hz
-                  when after=nasals before=palatals -> 550Hz
-                  when after!=nasals,d,u~ before=i~ -> 550Hz
+                  when after=nasals before=palatals or after!=nasals,d,u~ before=i~ -> 550Hz
                   within before=w
-                    when after=fricatives -> 550Hz
-                    when after=e~ stress=none -> 550Hz
+                    when after=fricatives or after=e~ stress=none -> 550Hz
                   end
                 end
                 otherwise -> a-high
               end
-              when after=Z,a~,b,c,d,f,g,n,o,o~,t -> a-high
-              when before=labials after=labiodentals -> a-high
+              when after=Z,a~,b,c,d,f,g,n,o,o~,t or before=labials after=labiodentals -> a-high
             end
           end
         end

@@ -25,8 +25,7 @@ boundary
   end
   within nuclear-tone!=0,statement
     within phrase-type=yes-no,wh-question
-      when before=i~,n,p -> 50ms
-      when after=m,n,M before!=pause,E,a,a~,c,e,e~,i,o,o~,u,u~ -> 50ms
+      when before=i~,n,p or after=m,n,M before!=pause,E,a,a~,c,e,e~,i,o,o~,u,u~ -> 50ms
     end
     when phrase-type=semicolon -> 250ms
     when phrase-type!=comma,yes-no,wh-question before=e,g -> 50ms
@@ -54,13 +53,11 @@ group vowel-group E a a~ c e e~ i i~ o o~ u u~ M
 transition-parts
   within syllable=only
     when two-back=w after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> single
-    when after!=pause,Z,f,l,m,n,r,v,z two-back!=y -> divided
-    when after=vowel-group -> divided
+    when after!=pause,Z,f,l,m,n,r,v,z two-back!=y or after=vowel-group -> divided
   end
   within sound=vowel-group
     when syllable!=only join=word after!=f,l,m,n,r,z -> divided
-    when syllable!=only join=syllable -> divided
-    when after=i -> divided
+    when syllable!=only join=syllable or after=i -> divided
   end
   otherwise -> single
 
@@ -72,8 +69,7 @@ group oral-stops b d g k p t
 
 release
   when sound!=oral-stops -> none
-  when sound=b -> 5ms
-  when sound=t before=S,i -> 5ms
+  when sound=b or sound=t before=S,i -> 5ms
   when sound=d before=r -> 13ms
   when sound=d,p,t -> 10ms
   within sound=k

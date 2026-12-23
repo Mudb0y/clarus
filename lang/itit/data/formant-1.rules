@@ -12,8 +12,7 @@ within tail=at-least-3ms sound=g,k,p,t
 end
 when sound!=fricatives tail=at-least-3ms -> end
 within sound=pause,b,d,o,r next-class=liquid,nasal,fricative,stop,edge
-  when after=vowels sound=liquids -> point
-  when after!=obstruents,liquids-and-nasals,i sound=liquids -> point
+  when after=vowels sound=liquids or after!=obstruents,liquids-and-nasals,i sound=liquids -> point
 end
 
 within sound=pause,N,b,d,k,l,m,n,o,p,r,t
@@ -21,8 +20,7 @@ within sound=pause,N,b,d,k,l,m,n,o,p,r,t
 end
 
 within sound=pause,b,d,r next-class!=liquid,nasal,fricative,stop,edge previous-class=liquid,nasal,fricative,stop,edge
-  when before!=E,c,e,o,w,y -> at-release
-  when join!=pause,edge -> at-release
+  when before!=E,c,e,o,w,y or join!=pause,edge -> at-release
 end
 when sound=palatals before!=unlisted,L,i,edge after!=L -> release
 when sound=L next-transition=under-3ms before=liquids after!=L -> point
@@ -162,8 +160,7 @@ within sound!=pause,N,b,d,k,l,m,n,o,p,r,t
       when previous-duration=under-75ms before!=pause,E,L,N,Z,e,k,o,t after=a stress!=none -> 500Hz,450Hz
       when before=pause stress=none -> 450Hz
       within before!=a
-        when stress=none previous-stress!=primary -> 450Hz
-        when before=vowels previous-stress=none -> 450Hz
+        when stress=none previous-stress!=primary or before=vowels previous-stress=none -> 450Hz
       end
       within previous-duration=at-least-75ms after=a
         when before!=a -> 500Hz,450Hz
@@ -220,12 +217,10 @@ within sound!=pause,b,d,o,r
   end
   within sound!=liquids
     within before=i
-      when sound=labials -> 250Hz
-      when after=N sound!=alveolars -> 250Hz
+      when sound=labials or after=N sound!=alveolars -> 250Hz
     end
     within sound=nasals
-      when before=y sound=labials -> 250Hz
-      when before=velars sound=alveolars -> 250Hz
+      when before=y sound=labials or before=velars sound=alveolars -> 250Hz
       within before=l
         within two-back=k
           when three-ahead!=unlisted,G,i,r,z,edge next-stress=primary next-join=word -> 250Hz

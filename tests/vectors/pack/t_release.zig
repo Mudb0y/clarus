@@ -28,13 +28,15 @@ pub fn main(init: std.process.Init) !void {
         \\tail snd=19 snd_next=17 stress=1
         \\tail snd=19 snd_next=12
         \\tail snd=8
+        \\tail snd=10
         \\
     ;
     const original = try t.run(&([_][]const u8{ datac, "--eval", "timing", source } ++ inputs), .{ .stdin = queries });
-    const others = "= 100 @16\n= 130 @15\n= 250 @2\n= 0 @4\n= 0 @17\n";
+    const others = "= 100 @16\n= 130 @15\n= 250 @2\n= 0 @4\n= 0 @17\n= 50 @13\n";
     if (original.status != 0 or !std.mem.eql(u8, original.stdout, "= 50 @11\n" ++ others))
         t.report("unexpected releases {s}", .{original.stdout});
-    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, rules, "before=S,i -> 5ms", "before=S,i -> 6.5ms"));
+    // Split the shared line to edit just t, leaving b at 5ms.
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, rules, "when sound=b or sound=t before=S,i -> 5ms", "when sound=b -> 5ms\n  when sound=t before=S,i -> 6.5ms"));
     const compile = try t.run(&([_][]const u8{ datac, "-o", pack, edit } ++ inputs), .{});
     if (compile.status != 0) t.report("unable to edit release {s}", .{compile.stderr});
     const changed = try t.run(&.{ datac, "--eval", "timing", "--pack", pack }, .{ .stdin = queries });

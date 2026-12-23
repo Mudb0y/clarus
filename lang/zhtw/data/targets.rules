@@ -27,14 +27,12 @@ otherwise -> transition-end..release
 
 # Keep _W and _i. Narrow _G by 30 Hz or 20 Hz according to voice class.
 adjust B1
-when sound=_W,_i -> keep*2
-when voice!=female -> keep*2
+when sound=_W,_i or voice!=female -> keep*2
 when sound=_G -> narrow(30Hz)*2
 otherwise -> idle*2
 
 adjust B2
-when sound=_I,_i -> keep*2
-when voice!=female -> keep*2
+when sound=_I,_i or voice!=female -> keep*2
 when sound=_s -> idle*2
 when voice!=regular-female -> keep*2
 when sound=_n -> idle+400Hz*2
@@ -95,8 +93,7 @@ within voice=female
 end
 when sound=_y -> shared
 within voice=female
-    when sound!=_@,_G,_n,_u -> idle*2
-    when sound!=_n before=_g -> idle*2
+    when sound!=_@,_G,_n,_u or sound!=_n before=_g -> idle*2
     when sound!=_n after=_@,_y -> keep*2
 end
 when before!=_H after=_i voice!=female -> keep*2
@@ -119,8 +116,7 @@ otherwise -> keep*2
 
 adjust F5
 when sound=labiodentals -> keep
-when voice!=female -> keep*2
-when sound=_S before=_@ -> keep*2
+when voice!=female or sound=_S before=_@ -> keep*2
 when sound=_s formants=under-5 -> idle*2
 when sound=fixed-fifth -> keep*2
 otherwise -> idle*2
@@ -184,8 +180,7 @@ group plain-three-point except _D _T _Z _b _d _g _j _k _p _q _t _v _z
 # Stop releases take priority. On a small or whisper voice, _A after _h gains 1 dB while most vowels lose 1 dB.
 adjust AV
 within class=affricate,stop
-    when sound=four-point-stops -> keep*4
-    when before=fricatives two-ahead!=_c -> keep*4
+    when sound=four-point-stops or before=fricatives two-ahead!=_c -> keep*4
     otherwise -> keep*6
 end
 when sound=_m before=labials after=_@ -> keep*2
@@ -199,8 +194,7 @@ within voice!=small-or-whisper
 end
 within voice=small-or-whisper
     when sound=_H,_y after=_T,_l,_q,_y -> shared
-    when sound=_y before=_H,_w -> keep*2
-    when sound=glides before=pause -> keep*2
+    when sound=_y before=_H,_w or sound=glides before=pause -> keep*2
 end
 when sound=_m,_y before=pause voice!=small-or-whisper previous-class=vowel,diphthong -> keep
 when sound=_m before!=pause after=_@ voice=small-or-whisper -> shared
@@ -312,19 +306,16 @@ within sound=_o,_v,edge,unlisted
     when voice=small-or-whisper -> idle-3dB*2
     when after=_b,_f,_m,_p -> idle+8dB*2
     when voice!=regular-female -> idle+5dB*2
-    when next-transition=at-least-56ms -> idle-3dB*2
-    when duration=under-27ms transition=under-16ms -> idle-3dB*2
+    when next-transition=at-least-56ms or duration=under-27ms transition=under-16ms -> idle-3dB*2
     when before=_d,_y duration=under-27ms transition=under-35ms -> idle*2
     within transition=at-least-35ms
         when before=_l previous-duration=at-least-90ms -> idle-3dB*2
-        when interior=under-30ms -> idle*2
-        when next-transition=at-least-55ms -> idle*2
+        when interior=under-30ms or next-transition=at-least-55ms -> idle*2
         when previous-duration=under-90ms -> idle-3dB*2
         otherwise -> idle*2
     end
     when before=diphthongs duration=at-least-27ms -> idle*2
-    when three-ahead!=_m duration=at-least-27ms -> idle-3dB*2
-    when before!=stops three-ahead=_m -> idle-3dB*2
+    when three-ahead!=_m duration=at-least-27ms or before!=stops three-ahead=_m -> idle-3dB*2
     when duration=at-least-27ms -> idle*2
     when three-ahead!=pause,_A,_G,_I,_U,_V,_W,_a,_d,_f,_g,_h,_i,_l,_n,_s,_x,_y -> idle-3dB*2
     otherwise -> idle*2
@@ -358,8 +349,7 @@ within voice=female
 end
 when sound=initial-tilt before!=pause -> keep*2
 when sound=tilt-coronals syllable=last -> keep*2,idle*2,keep*2
-when after=_@ join=none -> keep*2
-when sound=initial-tilt -> keep*2
+when after=_@ join=none or sound=initial-tilt -> keep*2
 when after=_@ -> idle*2
 otherwise -> idle+5dB*2
 

@@ -79,6 +79,25 @@ Duration and acoustic programs share [phonetic groups](GROUPS.md)
 derived from each language's sound inventory. Use `rule_view.py` to
 locate their uses and preview a change to a class.
 
+### Sharing an answer
+
+In timing, pitch, accent and acoustic programs, use `or` between
+alternatives on a `when` line. For example, the German release rule
+
+```text
+when sound=k before=velar-stops or sound=t before=alveolar-stops -> release
+```
+
+matches a **k** before a velar stop or a **t** before an alveolar stop.
+Both conditions on one side of `or` must hold together. Any enclosing
+`within` (or `if` in accent programs) applies to both sides.
+The compiler tries each alternative in order, just as if it were on a
+separate line. The first match wins. Each alternative has its own rule
+number in `--explain` and points to the shared line. Split the line if
+you want to change just one answer.
+
+### What the rules cover
+
 Editable rules supply the answers for all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
 and 648 acoustic outputs. The compiler takes declarations, shapes and

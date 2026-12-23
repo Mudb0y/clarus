@@ -15,8 +15,7 @@ within sound=b
     within after!=N,a,b,f,g,i,l,n,o,p,r,v,z,edge
       when next-join=word -> release
       within next-join!=none after!=G,L,c,e,u,y
-        when after=vowels -> release
-        when stress!=none after=nasals -> release
+        when after=vowels or stress!=none after=nasals -> release
       end
     end
   end
@@ -39,8 +38,7 @@ within sound=p
       within next-join!=none
         when after=c -> release
         within after!=G,L,e,u,y
-          when after=vowels -> release
-          when stress=none after=t -> release
+          when after=vowels or stress=none after=t -> release
         end
       end
     end
@@ -66,8 +64,7 @@ within sound=b
   within before=b
     within after!=unlisted,pause,N,a,l,n,o,p,r,z,A,edge next-join!=word
       within next-join=none after=G,L,R,S,d,g,t,w
-        when after=L -> end
-        when after=retroflexs stress=none -> end
+        when after=L or after=retroflexs stress=none -> end
       end
       when next-join!=none after=L,R,S,Z,b,d,i,k,s,t,u,v,w stress!=none previous-class!=glide,fricative,stop -> end
     end
@@ -79,14 +76,12 @@ within sound=b
       when next-join=word -> release
       within next-join=none after=E,G,L,R,S,d,e,f,g,i,t,u,w
         within after!=labiodentals
-          when after=vowels -> end
-          when after!=L,w -> end
+          when after=vowels or after!=L,w -> end
         end
         otherwise -> release
       end
       within next-join!=none after=E,G,L,R,S,Z,b,d,i,k,m,s,t,u,v,w
-        when after=E -> release
-        when stress=none after=R -> release
+        when after=E or stress=none after=R -> release
       end
     end
   end
@@ -106,8 +101,7 @@ within sound=p
     within after!=unlisted,pause,N,a,l,n,o,p,r,z,A,edge
       when next-join=word -> release
       within next-join=none after=E,G,L,R,S,d,e,f,g,i,t,u,w
-        when after=labiodentals -> release
-        when after=g -> release
+        when after=labiodentals or after=g -> release
       end
       when next-join!=none after=E,c -> release
     end
@@ -135,8 +129,7 @@ within sound=b
   within before=b
     within after!=unlisted,pause,N,a,l,n,o,p,r,z,A,edge next-join!=word
       within next-join=none after=G,L,R,S,d,g,t,w
-        when after=L -> end
-        when after=retroflexs stress=none -> end
+        when after=L or after=retroflexs stress=none -> end
       end
       when next-join!=none after=L,R,S,Z,b,d,i,k,s,t,u,v,w stress!=none previous-class!=glide,fricative,stop -> end
     end
@@ -148,14 +141,12 @@ within sound=b
       when next-join=word -> release
       within next-join=none after=E,G,L,R,S,d,e,f,g,i,t,u,w
         within after!=labiodentals
-          when after=vowels -> end
-          when after!=L,w -> end
+          when after=vowels or after!=L,w -> end
         end
         otherwise -> release
       end
       within next-join!=none after=E,G,L,R,S,Z,b,d,i,k,m,s,t,u,v,w
-        when after=E -> release
-        when stress=none after=R -> release
+        when after=E or stress=none after=R -> release
       end
     end
   end
@@ -174,8 +165,7 @@ within sound=p
     within after!=unlisted,pause,N,a,l,n,o,p,r,z,A,edge
       when next-join=word -> release
       within next-join=none after=E,G,L,R,S,d,e,f,g,i,t,u,w
-        when after=labiodentals -> release
-        when after=g -> release
+        when after=labiodentals or after=g -> release
       end
       when next-join!=none after=E,c -> release
     end
@@ -219,8 +209,7 @@ within sound=b
           otherwise -> release
         end
         within next-join!=none after=E,L,R,S,Z,b,d,i,k,m,s,t,u,w,y
-          when after=E -> release
-          when after=m stress!=none -> release
+          when after=E or after=m stress!=none -> release
         end
       end
     end
@@ -271,8 +260,7 @@ end
 within sound=N
   when after=N -> 120Hz
   within before=G
-    when two-back=L -> 78Hz
-    when three-ahead=L after!=liquids -> 78Hz
+    when two-back=L or three-ahead=L after!=liquids -> 78Hz
     when three-ahead!=L after=o next-join!=none stress!=none -> 78Hz
   end
   otherwise -> 72Hz
@@ -407,8 +395,7 @@ when sound=G -> 120Hz
 within sound=N
   when after=N -> 150Hz
   within before=G
-    when two-back=L -> 99Hz
-    when three-ahead=L after!=liquids -> 99Hz
+    when two-back=L or three-ahead=L after!=liquids -> 99Hz
     when three-ahead!=L after=o next-join!=none stress!=none -> 99Hz
   end
   otherwise -> 195Hz
@@ -449,14 +436,12 @@ span FNZ
 when sound=fricatives,vowels-or-pause,l,r,w,y -> release
 when tail=at-least-3ms -> end
 when sound=b,d,k,p,t -> release
-when sound=N after=N -> mid-interior
-when sound!=G,N,g before=G -> mid-interior
+when sound=N after=N or sound!=G,N,g before=G -> mid-interior
 when duration=under-4ms -> start+1ms
 otherwise -> mid-interior
 
 level FNZ
-when sound=fricatives,vowels-or-pause,l,r,w,y -> 200Hz
-when tail=at-least-3ms -> 200Hz
+when sound=fricatives,vowels-or-pause,l,r,w,y or tail=at-least-3ms -> 200Hz
 when sound=N after!=N -> 450Hz
 when sound=N,b,d,k,p,t -> 200Hz
 when sound=G,g -> 400Hz

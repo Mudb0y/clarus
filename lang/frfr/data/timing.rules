@@ -19,8 +19,7 @@ pauses
 boundary
   when break!=phrase -> 400ms
   within phrase-type=statement
-    when before=S,b,m,t -> 35ms
-    when phrase-words=under-3 after=l -> 35ms
+    when before=S,b,m,t or phrase-words=under-3 after=l -> 35ms
     otherwise -> 50ms
   end
   when phrase-type!=comma before=edge -> 250ms
@@ -72,17 +71,14 @@ closing
   end
   within head-size=under-65
     when two-back=H,S,a,b,d,e,i,k,n,nj,o~,r,t,v,w,y,z carry=on,after-two -> short
-    when two-back!=S,Z,b,f,l,m,p,r,s,v,w,z after=i -> long
-    when two-back=d,n,s,t,z after=u -> long
+    when two-back!=S,Z,b,f,l,m,p,r,s,v,w,z after=i or two-back=d,n,s,t,z after=u -> long
     when after=y two-back=S,Z,f,v -> long
     within before!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,y
-      when two-back=unlisted,R,Z,f,g,l,ng,s,x,?,edge -> punctuation
-      when two-back=m after=i -> punctuation
+      when two-back=unlisted,R,Z,f,g,l,ng,s,x,?,edge or two-back=m after=i -> punctuation
     end
   end
   within head-size=at-least-65
-    when after!=u two-back=H,j,w -> punctuation
-    when after=i two-back=l,n,s,v -> punctuation
+    when after!=u two-back=H,j,w or after=i two-back=l,n,s,v -> punctuation
     when after=y two-back=d,r -> punctuation
   end
   otherwise -> long
@@ -126,8 +122,7 @@ transition-parts
   when sound=oe~ after=vowels -> divided
   when sound=oe~ -> single
   within before=N
-    when after!=vowels -> single
-    when three-ahead=d,k word-type!=unaccented -> single
+    when after!=vowels or three-ahead=d,k word-type!=unaccented -> single
     when join=syllable three-ahead=a~,b,eu,l,o,oe,s,u,y word-accent=minor -> single
     when three-ahead!=a~,b,d,eu,k,l,o,oe,s,u,y join=syllable two-back=S -> single
     within three-ahead!=d,k join!=syllable
@@ -137,8 +132,7 @@ transition-parts
     otherwise -> divided
   end
   within after=vowels sound=y before!=S,Z,f,s,v,z
-    when three-ahead!=d -> divided
-    when word-type=unaccented -> divided
+    when three-ahead!=d or word-type=unaccented -> divided
   end
   when sound=y -> single
   within onset!=none
@@ -150,18 +144,15 @@ transition-parts
     otherwise -> divided
   end
   within after=E,a,c,e,eu,i,o,oe,u,x,y sound=E,E~,a,a~,c
-    when stress!=primary -> divided
-    when word-accent!=minor -> divided
+    when stress!=primary or word-accent!=minor -> divided
     when next-stress=primary three-ahead!=E,a,j,oe,o~ -> divided
   end
   within sound=E,E~,H,S,Z,a,a~,b,c
     when two-ahead=l before=b,m,p,w word-type!=unaccented -> single
     within two-ahead!=l
-      when sound=H,S,Z,b -> single
-      when sound=E~,a,a~,c three-ahead=notyet -> single
+      when sound=H,S,Z,b or sound=E~,a,a~,c three-ahead=notyet -> single
       within three-ahead!=notyet two-back=r
-        when sound=E,E~,a~,c before=p,r -> single
-        when before=p -> single
+        when sound=E,E~,a~,c before=p,r or before=p -> single
       end
     end
     when after=unlisted,E~,R,a~,oe~,o~,?,edge two-back!=Z,p -> divided
@@ -174,8 +165,7 @@ transition-parts
   when sound!=E,E~,H,S,Z,a,a~,b,c,i syllable-size=under-2 after!=pause -> divided
   within syllable-size=at-least-2
     within after=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
-      when sound=o before!=z -> divided
-      when sound=e,eu,oe,o~,u,x two-ahead=pause -> divided
+      when sound=o before!=z or sound=e,eu,oe,o~,u,x two-ahead=pause -> divided
       when sound=e,eu,o,oe,o~,u,x,N two-ahead=v before=l -> divided
     end
     when two-ahead=v before=r sound=e -> divided
@@ -191,8 +181,7 @@ transition-target
   within head-size=under-65
     within next-pause=voice after=H
       when two-ahead=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N three-ahead!=voiceless-or-pause -> on
-      when three-ahead=c -> on
-      when two-ahead=l three-ahead!=a -> on
+      when three-ahead=c or two-ahead=l three-ahead!=a -> on
     end
     otherwise -> off
   end
@@ -204,15 +193,13 @@ transition-target
       otherwise -> on
     end
     within before=N
-      when after=l,r two-back!=a,c,d,f,g,p,t,u -> on
-      when after=d sound=E~ -> on
+      when after=l,r two-back!=a,c,d,f,g,p,t,u or after=d sound=E~ -> on
       when after!=pause,Z,b,d,f,j,m,n,nj,p,r,t,v,w sound!=o~ -> on
     end
     within before!=N
       when after=b sound=E two-back!=S,Z,f,s,v,z -> on
       when after=b sound=c three-ahead=unlisted,pause,R,S,f,k,p,s,t,?,edge -> on
-      when after=g sound=E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N -> on
-      when after=S before=l,r -> on
+      when after=g sound=E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N or after=S before=l,r -> on
     end
   end
   when after=w before=pause two-ahead!=unlisted,pause,R,S,f,k,p,s,t,?,edge two-back!=m -> on
@@ -291,8 +278,7 @@ release
   when before=j,n,oe,o~ sound=m,p,w -> 10ms
   within sound!=g,k,ng
     when before=oe,o~ stress=none -> 20ms
-    when before=oe,o~ -> 25ms
-    when before=n next-join=word -> 25ms
+    when before=oe,o~ or before=n next-join=word -> 25ms
   end
   within sound=g,k,ng
     when before=unlisted,R,ng,nj,r,N,?,edge -> 10ms
@@ -333,8 +319,7 @@ release
       end
       when before=E,E~,a,a~,c,oe~ -> 35ms
       when before=g,k -> 3ms
-      when before=z after=E -> 15ms
-      when before=S,Z,f,l,m,s,v next-join=word -> 15ms
+      when before=z after=E or before=S,Z,f,l,m,s,v next-join=word -> 15ms
     end
     when before=l next-join=none -> 50ms
     when before=l -> 20ms

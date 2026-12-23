@@ -147,6 +147,45 @@ int clarus_datac_words(char *text, char **word, int max)
     }
 }
 
+int dc_rule_words(clarus_datac *dc, dc_alternatives *arms, char *line, char **w, int max)
+{
+    if (!arms->next) {
+        int n = clarus_datac_words(line, w, max);
+        if (n <= 0 || strcmp(w[0], "when"))
+            return n;
+        int arrow = 1;
+        bool split = false;
+        while (arrow < n && strcmp(w[arrow], "->")) {
+            if (!strcmp(w[arrow], "or"))
+                split = true;
+            arrow++;
+        }
+        if (!split)
+            return n;
+        if (arrow + 1 >= n)
+            return -1;
+        arms->words = clarus_datac_alloc(dc, (size_t)n * sizeof *w);
+        memcpy(arms->words, w, (size_t)n * sizeof *w);
+        arms->next = 1;
+        arms->arrow = arrow;
+        arms->count = n;
+    }
+
+    char **src = arms->words;
+    int i = arms->next, n = 1;
+    w[0] = src[0];
+    while (i < arms->arrow && strcmp(src[i], "or"))
+        w[n++] = src[i++];
+    if (n == 1 || i + 1 == arms->arrow)
+        return -1;
+    arms->next = i == arms->arrow ? 0 : i + 1;
+    w[n++] = src[arms->arrow];
+    /* Several action parsers split comma lists and ranges in place. */
+    for (i = arms->arrow + 1; i < arms->count; i++)
+        w[n++] = arms->next ? clarus_datac_strdup(dc, src[i]) : src[i];
+    return n;
+}
+
 bool clarus_datac_int(const char *s, long long lo, long long hi, long long *out)
 {
     const char *p = s;

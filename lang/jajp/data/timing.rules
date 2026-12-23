@@ -26,8 +26,7 @@ boundary
 punctuation
   when phrase-syllables=under-4 before!=m,t -> 30ms
   within phrase-syllables=at-least-4
-    when before=m -> 30ms
-    when before!=s,t,y phrase-syllables=under-6 -> 30ms
+    when before=m or before!=s,t,y phrase-syllables=under-6 -> 30ms
   end
   otherwise -> 5ms
 
@@ -38,28 +37,24 @@ closing
   when before=edge -> 60ms
   when two-back!=s -> long
   when carry=before three-ahead=s two-ahead=a -> punctuation
-  when carry=before -> long
-  when after!=u -> long
+  when carry=before or after!=u -> long
   within three-ahead=pause,y
     when two-ahead!=a before=a,i,m -> short
     within two-ahead!=a,i
-      when before=n,p -> short
-      when before=t carry!=after-one -> short
+      when before=n,p or before=t carry!=after-one -> short
       when before=a,i,m,t,y -> punctuation
     end
     when before=b,f,w carry=after-one -> punctuation
     otherwise -> long
   end
   when before=g,z two-ahead=u three-ahead=d,n,r,s,t,z -> long
-  when before=g,z -> short
-  when two-ahead=c -> short
+  when before=g,z or two-ahead=c -> short
   within two-ahead=o
     when three-ahead=N,d,s,u before!=N,m,n -> short
     when three-ahead=r before=voiceless -> punctuation
     when three-ahead=n,r before!=voiceless carry!=after-one -> short
     when three-ahead=n before=y -> punctuation
-    when three-ahead=n before=N,m,n -> short
-    when three-ahead=r before!=N,S,m,n,y -> short
+    when three-ahead=n before=N,m,n or three-ahead=r before!=N,S,m,n,y -> short
   end
   when two-ahead=w,y before=i,n -> short
   within carry=after-one
@@ -88,13 +83,11 @@ transition-parts
   within stress=none
     within onset=none
       within previous-stress=none after=a,e,i,o,u,c
-        when syllable=only -> divided
-        when before=N join!=none -> divided
+        when syllable=only or before=N join!=none -> divided
       end
       within syllable!=only join=phrase
         within before!=N
-          when sound=o -> divided
-          when sound=N,a,b,d,e,g,m,n,r,w,y,z,c before=b,f,m,p,w -> divided
+          when sound=o or sound=N,a,b,d,e,g,m,n,r,w,y,z,c before=b,f,m,p,w -> divided
           when sound=e,a -> divided
         end
       end
@@ -119,8 +112,7 @@ transition-parts
       within stress=none
         when before!=N two-ahead=p two-back=k sound=a -> divided
         within before=S,Z,f,s,z two-ahead=S
-          when after=o -> divided
-          when join=syllable after=pause,a,e,i,u,c -> divided
+          when after=o or join=syllable after=pause,a,e,i,u,c -> divided
         end
       end
       within two-ahead!=S,p,t

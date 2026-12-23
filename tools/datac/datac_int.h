@@ -181,6 +181,14 @@ const char *dc_origin_name(int origin);
 const char *dc_domain_name(int domain);             /* clarus_feat_domain; NULL if none */
 int dc_domain_find(const char *name);
 
+/* Each arm of a "when ... or ... -> ..." line is an ordinary rule at
+   the original source location. Advance to the next line when next is 0. */
+typedef struct {
+    char **words;
+    int next, arrow, count;
+} dc_alternatives;
+int dc_rule_words(clarus_datac *dc, dc_alternatives *arms, char *line, char **w, int max);
+
 /* Names of the enumerations of pack/schema.h, as the data files write them; each list ends in
    NULL, and dc_name_find answers the place of a name in one, or -1. */
 bool dc_sound_filter(const char *token, uint32_t *mask, uint32_t *value);

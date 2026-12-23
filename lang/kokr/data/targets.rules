@@ -32,13 +32,10 @@ group nonvowels except _A _E _U _a _e _i _o _u
 adjust B1
 when voice!=female -> keep*2
 when sound=ng -> narrow(30Hz)*2
-when sound=pause,k,l,m,n -> idle*2
-when before!=nasals voice=regular-female -> idle*2
+when sound=pause,k,l,m,n or before!=nasals voice=regular-female -> idle*2
 when sound!=back-vowels,_a,_i before=nasals -> idle+150Hz*2
-when voice=regular-female next-join=phrase -> idle*2
-when sound=nonvowels -> idle*2
-when next-join=phrase -> idle+100Hz*2
-when before!=nasals -> idle+100Hz*2
+when voice=regular-female next-join=phrase or sound=nonvowels -> idle*2
+when next-join=phrase or before!=nasals -> idle+100Hz*2
 when sound=_o,_u -> idle+250Hz*2
 otherwise -> idle+200Hz*2
 
@@ -47,8 +44,7 @@ when voice!=regular-female -> keep*2
 when sound=n -> idle+200Hz*2
 when sound=_W,w -> idle-40Hz*2
 when sound=m,ng,edge,unlisted -> idle+100Hz*2
-when sound=l before=y -> keep*2
-when sound=back-vowels,_a,r,y -> keep*2
+when sound=l before=y or sound=back-vowels,_a,r,y -> keep*2
 otherwise -> idle*2
 
 adjust B3
@@ -56,8 +52,7 @@ when sound=n voice=small-or-whisper -> idle-140Hz*2
 when sound=m voice=small-or-whisper -> idle-105Hz*2
 when sound=ng,edge,unlisted voice=regular-female -> idle+90Hz*2
 when sound=_W,w voice=regular-female -> idle+950Hz*2
-when voice!=small-or-whisper -> keep*2
-when sound=vowels-and-glides,l,ng,r -> keep*2
+when voice!=small-or-whisper or sound=vowels-and-glides,l,ng,r -> keep*2
 otherwise -> idle*2
 
 group after-kk S SS Z y
@@ -78,8 +73,7 @@ within formants=under-5
     when after=kk -> keep
     otherwise -> keep*2
 end
-when sound=pause,_A,_U,_a,_e,_i,_o -> idle*2
-when sound=_W after!=t -> idle*2
+when sound=pause,_A,_U,_a,_e,_i,_o or sound=_W after!=t -> idle*2
 when sound=g,k,kh,ng after!=back-vowels,t -> idle*2
 when sound!=regular-fourth before=_W,k two-back=t -> idle,keep
 when sound=velars after=back-vowels -> keep*2
@@ -103,8 +97,7 @@ adjust F5
 when voice!=female -> keep*2
 when sound=d formants=under-5 before!=fricatives -> idle*2
 when sound=alveolars phoneme=edge formants=under-5 -> idle*2
-when sound=alveolars -> keep*2
-when sound=S,SS,Z,b,d,l,m,n,ng,p,ph,pp,r,w -> keep*2
+when sound=alveolars or sound=S,SS,Z,b,d,l,m,n,ng,p,ph,pp,r,w -> keep*2
 otherwise -> idle*2
 
 group short-right _A _i _o _u b d g k kh m n ng ph ss tt w y
@@ -116,21 +109,18 @@ when onset!=glottal -> idle*2
 when after!=stops two-back=_a interior=under-51ms -> keep*2
 when after=stops -> keep*2,idle*2
 within interior=under-51ms
-    when stress!=none -> keep*2
-    when before=s after!=pause -> keep*2
+    when stress!=none or before=s after!=pause -> keep*2
     when before!=short-right two-ahead!=S,_A,_U,k,p,t,y -> keep,idle
     otherwise -> keep*2
 end
 when sound=_u before=liquids -> keep*3
 within two-ahead!=long-lookahead
     when sound=_u -> keep,idle*2
-    when before=pp -> keep*3
-    when three-ahead=b,p -> keep*3
+    when before=pp or three-ahead=b,p -> keep*3
     when before!=l,s -> keep,idle*2
 end
 when sound=_a two-ahead=long-lookahead -> keep,idle*2
-when two-ahead=long-lookahead -> keep*3
-when before=s after=pause -> keep*3
+when two-ahead=long-lookahead or before=s after=pause -> keep*3
 when before=s -> keep,idle*2
 when three-ahead=Z,_a,_o -> keep*3
 otherwise -> keep,idle*2
@@ -153,11 +143,9 @@ end
 within voice=female
     when after=stops -> third*2,idle
     when interior=at-least-51ms -> third,idle*2
-    when sound=_o next-transition=under-13ms -> third,idle
-    when two-ahead=open-lookahead -> third,idle
+    when sound=_o next-transition=under-13ms or two-ahead=open-lookahead -> third,idle
     when next-transition=under-13ms -> idle*2
-    when voice=small-or-whisper -> third,idle
-    when before!=stops -> third,idle
+    when voice=small-or-whisper or before!=stops -> third,idle
     when formants=under-5 -> third(85),idle
     otherwise -> third(100),idle
 end
@@ -176,8 +164,7 @@ end
 when sound=_u before=r -> idle+12,tilt(51)
 when sound=_A two-back=short-left stress!=none -> idle-34,idle+12
 within before=short-followers
-    when sound=_o -> idle+12*2
-    when stress=none -> idle+12*2
+    when sound=_o or stress=none -> idle+12*2
     when sound!=_u -> idle-34,idle+12
     otherwise -> idle+12*2
 end
@@ -198,14 +185,11 @@ group ordinary-stop-right except b g kh l m ng ph r th tt
 adjust A4F
 when sound=SS voice=female -> +4dB*2
 when sound!=stops voice!=female -> keep*2
-when sound=velar-stops before=l,r,th,tt -> keep*4
-when sound=alveolar-stops before=k -> keep*4
+when sound=velar-stops before=l,r,th,tt or sound=alveolar-stops before=k -> keep*4
 when sound!=Z before=k -> keep*2
 when sound=d,g,k,kh,kk,t,th,tt stress!=none -> keep*4
-when sound=velar-stops before!=ordinary-velar-right -> keep*2
-when sound=labial-stops before=b,m,p,ph -> keep*2
-when sound=labial-stops -> keep*4
-when sound=stops before=ordinary-stop-right -> keep*4
+when sound=velar-stops before!=ordinary-velar-right or sound=labial-stops before=b,m,p,ph -> keep*2
+when sound=labial-stops or sound=stops before=ordinary-stop-right -> keep*4
 when sound!=Z -> keep*2
 when after=open-lookahead -> +4dB*2
 otherwise -> keep*2
@@ -214,13 +198,11 @@ otherwise -> keep*2
 
 # Keep the changes to three-point frication separate from stop releases.
 adjust AF
-when sound=alveolar-stops before=kk -> keep*4
-when sound=velar-stops before=l,r,th,tt -> keep*4
+when sound=alveolar-stops before=kk or sound=velar-stops before=l,r,th,tt -> keep*4
 when sound=S before=_i,y join!=none -> keep*2
 when sound=ss before!=_i,y voice=female -> -2dB*3
 when sound=ss before!=_i,y -> keep*3
-when sound=S after!=pause,_U,d,m,n,ng,t,edge -> keep*2
-when sound=b,g,k,p,ph,pp before=k -> keep*2
+when sound=S after!=pause,_U,d,m,n,ng,t,edge or sound=b,g,k,p,ph,pp before=k -> keep*2
 when sound=labial-stops before=b,m,p,ph -> keep*2
 when sound=labial-stops -> keep*4
 when sound=S,SS,s before!=_i,y after=d,t voice!=female -> keep*3
@@ -301,8 +283,7 @@ within before!=pause,SS,d,n,pp,s,ss,t,th,tt
     when sound=p voice=female -> -10dB*2,keep*4
     when sound=p -> keep*6
 end
-when sound=k,kh,p,ph,th -> keep*4
-when before=ordinary-right-of-p -> keep*4
+when sound=k,kh,p,ph,th or before=ordinary-right-of-p -> keep*4
 otherwise -> keep*2
 
 # Spectral tilt
@@ -323,15 +304,12 @@ end
 adjust TL
 when sound=y voice=female -> idle*2
 when sound=y after=kk -> tilt(38)*2
-when sound=_E,_U,_W,_a,r,w,y -> idle*2
-when sound=Z voice!=female -> idle*2
+when sound=_E,_U,_W,_a,r,w,y or sound=Z voice!=female -> idle*2
 when sound=m voice=small-or-whisper -> idle-5dB*2
 when sound=coronal-stops before=kk -> keep*4
 when sound=n,ng before!=pause voice=female -> idle*2
-when sound=Z rate!=8k -> idle*2
-when sound=l voice=female -> idle*2
-when sound=l after=_E,_U,_a,_e,_i -> keep*2
-when sound=m voice!=regular-female -> keep*2
+when sound=Z rate!=8k or sound=l voice=female -> idle*2
+when sound=l after=_E,_U,_a,_e,_i or sound=m voice!=regular-female -> keep*2
 when sound=_o,_u voice=female -> idle-1dB*2
 when sound=velar-stops before=l,r,th,tt -> keep*4
 within sound=n,ng
@@ -340,8 +318,7 @@ within sound=n,ng
         when two-back=m -> idle*4,keep*2
         otherwise -> idle*2
     end
-    when before!=pause -> keep*2
-    when after!=_a -> keep*2
+    when before!=pause or after!=_a -> keep*2
     when two-back=m -> keep*2,idle*2,keep*2
     otherwise -> keep*2
 end
@@ -362,8 +339,7 @@ within sound!=ordinary-tilt rate=8k
 end
 when sound!=ordinary-tilt -> idle*2
 when sound!=m before=k -> keep*2
-when sound!=labials stress!=none -> keep*4
-when sound!=labials before=p -> keep*4
+when sound!=labials stress!=none or sound!=labials before=p -> keep*4
 when sound!=m before=b,m,p,ph -> keep*2
 when sound=labial-stops -> keep*4
 within sound!=m
@@ -455,8 +431,7 @@ within class=nasal,fricative,stop,pause
         end
         when sound!=S next-onset=h -> keep*2
         within pause-length=under-110ms
-            when sound!=S,_W,g,k,kh,kk,ng -> keep*2
-            when sound!=S before!=pause -> keep*2
+            when sound!=S,_W,g,k,kh,kk,ng or sound!=S before!=pause -> keep*2
             when sound!=S voice!=female -> keep*2,tilt(-19)-1dB*2
             when sound!=S voice=regular-female -> keep*2,full-tilt(-20)*2
             when sound!=S -> keep*2,idle+1dB*2
@@ -750,8 +725,7 @@ within voice!=female
         within transition=at-least-30ms -> idle*2,...
             when before=_a -> tilt(-51)*2
             when before=_o formants=under-5 -> tilt(-45)*2
-            when before=_E,_o after!=_E -> tilt(-51)*2
-            when before=_E formants=under-5 -> tilt(-51)*2
+            when before=_E,_o after!=_E or before=_E formants=under-5 -> tilt(-51)*2
             when before=_E,_o -> tilt(-45)*2
         end
         when sound=r before=_E,_a,_o -> idle*2,idle+6dB*2
@@ -790,8 +764,7 @@ within class=nasal,fricative,stop,pause
             when next-transition=at-least-40ms -> idle+2dB*2
         end
         within next-transition=at-least-40ms -> keep*4,...
-            when after=pause two-back=nasals -> idle+3dB*2
-            when two-ahead=pause,k,l,r,t -> idle+3dB*2
+            when after=pause two-back=nasals or two-ahead=pause,k,l,r,t -> idle+3dB*2
             when two-back=nasals -> idle+2dB*2
             otherwise -> idle+5dB*2
         end
@@ -808,8 +781,7 @@ within two-ahead!=edge
         within sound!=r -> idle*2,...
             when before=glides voice=regular-female -> tilt(-22)*2
             when voice!=regular-female -> tilt(-20@18)*2
-            when duration=at-least-102ms -> tilt(-22)*2
-            when interior=at-least-90ms -> tilt(-22)*2
+            when duration=at-least-102ms or interior=at-least-90ms -> tilt(-22)*2
             when previous-duration=at-least-75ms previous-duration=under-98ms -> idle+6dB*2
             otherwise -> tilt(-22)*2
         end

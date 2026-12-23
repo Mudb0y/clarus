@@ -32,8 +32,7 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
           end
           when syllable=mid two-ahead=R,S,Z,d,j,k,l,m,n,o,p,r,s,t,v,w,y next-onset=none before=liquids -> alt(3900Hz)
           within onset=none syllable=mid two-ahead!=R,S,Z,d,j,k,l,m,n,o,p,r,s,t,v,w,y
-            when two-back=R,S,m -> alt(3900Hz)
-            when three-ahead=a,g two-ahead=fricatives -> alt(3900Hz)
+            when two-back=R,S,m or three-ahead=a,g two-ahead=fricatives -> alt(3900Hz)
           end
           when syllable!=mid before=liquids two-ahead=R,d,j,k,o,p,t,v,w,y -> alt(3900Hz)
           when onset=none syllable!=mid before!=liquids two-back=G after=liquids -> alt(3900Hz)
@@ -47,8 +46,7 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
           otherwise -> alt(4200Hz)
         end
         within before!=liquids
-          when syllable=mid two-back!=vowels -> alt(3900Hz)
-          when onset!=none two-back!=vowels -> alt(3900Hz)
+          when syllable=mid two-back!=vowels or onset!=none two-back!=vowels -> alt(3900Hz)
           otherwise -> alt(4200Hz)
         end
         when after=u stress=primary -> alt(3300Hz)
@@ -63,12 +61,10 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
           when after=U before!=o -> alt(3300Hz)
           within after!=U
             within before=u
-              when after=u -> alt(3300Hz)
-              when two-back=u after=liquids -> alt(3300Hz)
+              when after=u or two-back=u after=liquids -> alt(3300Hz)
             end
             within before=w
-              when after=u -> alt(3300Hz)
-              when after=l stress=none -> alt(3300Hz)
+              when after=u or after=l stress=none -> alt(3300Hz)
             end
           end
         end
@@ -94,8 +90,7 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
           end
           when three-ahead!=p two-ahead!=O,d,y two-back=l after=liquids -> alt(3900Hz)
           within two-ahead!=S,i,o,u,z syllable!=mid next-join!=word
-            when two-back!=G -> alt(4200Hz)
-            when after!=liquids -> alt(4200Hz)
+            when two-back!=G or after!=liquids -> alt(4200Hz)
           end
         end
       end
@@ -106,8 +101,7 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
         when after=U before=u -> 3300Hz
         within after!=U
           within before=ao
-            when after=vowels -> 4200Hz
-            when three-ahead=palatals after!=glides -> 4200Hz
+            when after=vowels or three-ahead=palatals after!=glides -> 4200Hz
             when after=l next-join!=none -> 4200Hz
           end
           within before!=ao
@@ -345,8 +339,7 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
       within two-ahead=S
         alternate 3900Hz when formants=reduced
       end
-      when formants=at-least-5 -> 4500Hz
-      when rate=8k formants=at-least-4 -> 4500Hz
+      when formants=at-least-5 or rate=8k formants=at-least-4 -> 4500Hz
     end
   end
   within before!=t
@@ -472,24 +465,20 @@ end
 otherwise -> alt(4500Hz)
 
 span F5
-when sound=b before!=b -> end
-when sound=p before!=oral-stops -> end
+when sound=b before!=b or sound=p before!=oral-stops -> end
 within sound=g
-  when before=g -> release
-  when formants=at-least-4 before=I,U,Y -> release
+  when before=g or formants=at-least-4 before=I,U,Y -> release
   otherwise -> end
 end
 
 within sound=unlisted,k,edge
-  when before=unlisted,k,p,t,edge -> release
-  when formants=under-4 before=I,U,Y -> release
+  when before=unlisted,k,p,t,edge or formants=under-4 before=I,U,Y -> release
   otherwise -> end
 end
 when sound!=alveolar-stops -> release
 within phoneme!=C
   within after!=unlisted,U,ao,o,u,w
-    when before=t sound=t -> release
-    when before=d sound=d -> release
+    when before=t sound=t or before=d sound=d -> release
   end
   when before!=unlisted,I,U,Y,ao,o,r,u,w,edge after=unlisted,U,ao,o,u,w tail=under-3ms -> release
 end

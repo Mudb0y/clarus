@@ -23,6 +23,19 @@ pub fn main(init: std.process.Init) !void {
     if (trace.status != 0 or std.mem.find(u8, trace.stdout, "record 2 100 0  (entry 1 of 3)") == null or
         std.mem.find(u8, trace.stdout, "targets.rules:") == null or std.mem.find(u8, trace.stdout, "rule 1") == null)
         t.report("missing source line or diagnostic {s} {s}", .{ trace.stdout, trace.stderr });
+    // Each alternative gets its own conjunction and the same two track
+    // actions. All three still precede the general nasal rule below.
+    const alternatives = "when sound=m voice=female or sound=n voice=female or sound=G voice=female";
+    const original = "when sound=nasals voice=female";
+    const start = std.mem.find(u8, source, original) orelse return error.MissingPattern;
+    const line = t.fmt("{s}:{d})", .{ file, 1 + std.mem.countScalar(u8, source[0..start], '\n') });
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, original, alternatives));
+    const expanded = try t.run(&.{ datac, "--check", file, layout, sheet, phones, features, groups, mouth }, .{});
+    if (expanded.status != 0) t.report("expanded actions {s} {s}", .{ expanded.stdout, expanded.stderr });
+    const third = try t.run(&.{ datac, "--explain", "targets/FNZ.voice", phones, features, groups, layout, sheet, mouth, file, "snd=G", "v_class=1" }, .{});
+    if (third.status != 0 or std.mem.find(u8, third.stdout, "record 2 100 0  (entry 1 of 3)") == null or
+        std.mem.find(u8, third.stdout, line) == null or std.mem.find(u8, third.stdout, "rule 3") == null)
+        t.report("third alternative {s} {s}", .{ third.stdout, third.stderr });
     const inputs = "FNP.voice snd=m v_class=1\nFNZ.voice snd=m v_class=1\nFNZ.voice snd=n v_class=0\nFNZ.voice snd=p v_class=3\n";
     const before = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, layout, sheet }, .{ .stdin = inputs });
     const after = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, layout, sheet, rules }, .{ .stdin = inputs });
@@ -198,7 +211,7 @@ pub fn main(init: std.process.Init) !void {
     if (scan.status != 0 or !std.mem.eql(u8, scan.stdout, expected))
         t.report("Portuguese patterns {s} {s}", .{ scan.stdout, scan.stderr });
     const explain = try t.run(&.{ datac, "--explain", "targets/OQ.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", file, "snd_prev=s", "snd_next2=s", "w_to_end=10" }, .{});
-    const pos = std.mem.find(u8, edited, "when sound=s three-ahead=s -> keep*2 tilt(48)*2") orelse return error.MissingPattern;
+    const pos = std.mem.find(u8, edited, "or sound=s three-ahead=s -> keep*2 tilt(48)*2") orelse return error.MissingPattern;
     const location = t.fmt("{s}:{d})", .{ file, 1 + std.mem.countScalar(u8, edited[0..pos], '\n') });
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, location) == null or std.mem.find(u8, explain.stdout, "snd_next2 =") == null)
         t.report("shifted pattern location {s} {s}", .{ explain.stdout, explain.stderr });
@@ -400,6 +413,12 @@ pub fn main(init: std.process.Init) !void {
         t.report("unsettled context {s} {s}", .{ future.stdout, future.stderr });
 
     const invalid_sequences = [_][]const u8{
+        "when or sound=s -> idle",
+        "when sound=s or -> idle",
+        "when sound=s or or sound=t -> idle",
+        "when sound=s or sound=t",
+        "when sound=s or sound=t ->",
+        "when sound=s or misspelled=t -> idle",
         "when sound=s -> breath(-5dB+tenth(idle)",
         "when sound=s -> breath(-5dB+tenth(idle+3))",
         "when sound=s -> breath(-5dB+tenth(idle+32768dB))",

@@ -24,14 +24,12 @@ boundary
   within boundary-tone=low
     when before=edge -> 250ms
     when phrase-tone=low -> 150ms
-    when before=S,b,m,t -> 35ms
-    when phrase-words=under-3 after=l,r -> 35ms
+    when before=S,b,m,t or phrase-words=under-3 after=l,r -> 35ms
     otherwise -> 50ms
   end
   within before=d
     within phrase-words=under-9 after=a
-      when phrase-tone=low -> 50ms
-      when phrase-words=at-least-5 -> 50ms
+      when phrase-tone=low or phrase-words=at-least-5 -> 50ms
     end
     when after=A phrase-words=at-least-16 -> 50ms
     within phrase-syllables=under-3
@@ -42,8 +40,7 @@ boundary
       within phrase-syllables=under-8
         when after!=A,a phrase-words=under-3 -> 50ms
         within phrase-words=at-least-5
-          when after=d,e,f,i,r phrase-syllables=under-7 -> 50ms
-          when after=d,e,f,i,r phrase-tone=low -> 50ms
+          when after=d,e,f,i,r phrase-syllables=under-7 or after=d,e,f,i,r phrase-tone=low -> 50ms
           when after=e phrase-words=at-least-6 -> 50ms
         end
       end
@@ -51,8 +48,7 @@ boundary
   end
   within after=S,Z,f,s,v,z
     within before=p
-      when head-size=at-least-65 -> 50ms
-      when phrase-words=at-least-7 phrase-syllables=under-10 -> 50ms
+      when head-size=at-least-65 or phrase-words=at-least-7 phrase-syllables=under-10 -> 50ms
       when after=S,Z phrase-words=at-least-10 -> 50ms
     end
     within before=s
@@ -92,12 +88,10 @@ closing
   end
   within before=edge
     within head-size=at-least-65
-      when after=i two-back=H,l,n,s,v -> punctuation
-      when after=y two-back=r,z -> punctuation
+      when after=i two-back=H,l,n,s,v or after=y two-back=r,z -> punctuation
       when after=i,u,y -> 150ms
     end
-    when after=u,y two-back=g -> punctuation
-    when two-back=m,N after=i -> punctuation
+    when after=u,y two-back=g or two-back=m,N after=i -> punctuation
     within after=i,u,y
       when two-back!=H,S,Z,a,b,d,e,f,i,k,l,n,nj,o~,r,s,t,u,v,w,y,z -> 150ms
       when two-back=S,Z,f carry=on after=y -> 150ms
@@ -142,8 +136,7 @@ transition-parts
     otherwise -> divided
   end
   within sound=oe~
-    when after!=vowels -> single
-    when stress=primary two-back=Z,l -> single
+    when after!=vowels or stress=primary two-back=Z,l -> single
     otherwise -> divided
   end
   when sound=Y after!=vowels -> single
@@ -154,19 +147,16 @@ transition-parts
     when three-ahead=d,g,k word-accent!=unaccented -> single
     within stress=primary
       within three-ahead=E,U,Y,a~,eu,i,l,s,z
-        when after!=o~ join=syllable -> single
-        when after!=e,o~ -> single
+        when after!=o~ join=syllable or after!=e,o~ -> single
       end
       within three-ahead!=E,U,Y,a~,d,eu,g,i,k,l,s,z
-        when two-back=o -> single
-        when two-ahead=S,Z after!=o -> single
+        when two-back=o or two-ahead=S,Z after!=o -> single
       end
       when three-ahead!=d,g,k after=a~ two-ahead=t -> single
     end
   end
   within three-ahead!=U,m,n,o~,r,s,v,z,@E,notyet onset!=none before!=i,s
-    when stress!=primary -> divided
-    when after!=E sound!=a -> divided
+    when stress!=primary or after!=E sound!=a -> divided
     when after=a -> divided
   end
   within before!=N
@@ -176,8 +166,7 @@ transition-parts
       within after!=unlisted,R,a~,oe~,o~,?,edge
         when sound=H,S,Z -> single
         within stress=primary
-          when word-accent=minor -> single
-          when after!=E~ word-type=rise -> single
+          when word-accent=minor or after!=E~ word-type=rise -> single
         end
       end
       when after=unlisted,R,a~,oe~,o~,?,edge stress=primary next-stress=none three-ahead!=S,Z,f,s,v,z two-ahead!=m,n,ng,nj,N -> single
@@ -262,8 +251,7 @@ release
       end
     end
     within two-ahead!=p,s,t
-      when after=E,U join=word -> 40ms
-      when after=E sound!=l,n,s,t,z -> 40ms
+      when after=E,U join=word or after=E sound!=l,n,s,t,z -> 40ms
       within after!=E,U,s
         when stress=primary sound=l,n,s,t,z -> 50ms
         when stress=primary -> 55ms
@@ -322,8 +310,7 @@ release
         when sound=g,t after=Y before=S,Z,f,s,v,z -> 10ms
         within sound=t
           when after=E before=k next-join=none -> 10ms
-          when after!=I -> 25ms
-          when next-join!=none -> 25ms
+          when after!=I or next-join!=none -> 25ms
           when before!=pause,S,f,k,p,s,t -> 30ms
         end
       end
@@ -362,8 +349,7 @@ release
     when sound=t before=oe stress=primary -> 25ms
     when sound=t before=oe -> 15ms
     within sound=g
-      when before=e,eu,oe~ -> 10ms
-      when next-join!=none before=Y,u,w -> 10ms
+      when before=e,eu,oe~ or next-join!=none before=Y,u,w -> 10ms
     end
     within next-join!=none
       within stress=primary
@@ -378,8 +364,7 @@ release
   within sound=labials
     when before=l -> 15ms
     within before=pause,U,o,oe~
-      when after=a stress!=none -> 17ms
-      when stress=primary -> 17ms
+      when after=a stress!=none or stress=primary -> 17ms
     end
     when before!=A,E,E~,I,S,Y,Z,a,a~,b,c,e,eu,f,g,i,k,m,n,oe,p,u,v -> 25ms
     within stress=primary
@@ -419,8 +404,7 @@ release
     when after!=t two-back=a~ three-ahead=a~ -> 30ms
     when two-back=f,v after=e word-type=unaccented -> 30ms
     within syllables-left=under-27 emphasis=none next-join=none
-      when two-ahead=S,k,p,s,t after!=t -> 11ms
-      when two-ahead=k,p,t -> 11ms
+      when two-ahead=S,k,p,s,t after!=t or two-ahead=k,p,t -> 11ms
     end
   end
   when before=A,E,E~,H,I,U,Y,a,a~,c,e,eu,oe,oe~,u,w -> 30ms

@@ -1624,10 +1624,11 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     bool timed = db || section == DC_GLOTTAL;
     dc_timed_level *levels = NULL;
     int count = 0;
-    for (int i = first; i < f->nline; i++) {
+    dc_alternatives arms = { 0 };
+    for (int i = first; i < f->nline; i += !arms.next) {
         int line = f->line[i].no;
         char *w[128];
-        int n = clarus_datac_words(f->line[i].text, w, CLARUS_COUNT(w));
+        int n = dc_rule_words(dc, &arms, f->line[i].text, w, CLARUS_COUNT(w));
         if (!n || (n > 0 && *w[0] == '#'))
             continue;
         if (n < 0)
