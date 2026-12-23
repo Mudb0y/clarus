@@ -1056,36 +1056,18 @@ struct cost_item {
     uint16_t slot, value;
 };
 
-static void cost_stream(fbuf *out, const int16_t *cost, const uint8_t *keys,
-                        const uint8_t *counts, uint32_t rows, uint32_t n, bool paired)
+static uint16_t *cost_modes(const struct cost_item *items, uint32_t n, unsigned slots,
+                            unsigned minimum)
 {
-    unsigned slots = paired ? COST_PAIRS : SEMIPIPE_CLASSES;
     uint32_t *freq = dc_grow(NULL, 65536u * sizeof *freq);
     uint32_t *next = dc_grow(NULL, (slots + 1u) * sizeof *next);
     uint16_t *base = dc_grow(NULL, slots * sizeof *base);
     uint16_t *sorted = dc_grow(NULL, (size_t)n * sizeof *sorted);
-    struct cost_item *items = dc_grow(NULL, (size_t)n * sizeof *items);
 
     memset(next, 0, (slots + 1u) * sizeof *next);
-    uint32_t i = 0;
-    unsigned first_class = 0, last_class = 0;
-    uint16_t first = 0, last = 0;
-    for (uint32_t row = 0; row < rows; row++)
-        for (unsigned j = 0; j < counts[row]; j++, i++) {
-            unsigned key = clarus_field_class(keys, i);
-            unsigned prior = j ? last_class : first_class;
-            unsigned slot = paired ? clarus_cost_pair(prior, key, !j) : key;
-            items[i].slot = (uint16_t)slot;
-            items[i].value = (uint16_t)(paired ? cost[i] - (j ? last : first) : cost[i]);
-            next[slot + 1]++;
-            last = (uint16_t)cost[i];
-            last_class = key + 1;
-            if (!j) {
-                first_class = last_class;
-                first = last;
-            }
-        }
-
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        next[items[i].slot + 1]++;
     /* Stable counting sort. Break ties by the first occurrence. */
     for (unsigned j = 0; j < slots; j++)
         next[j + 1] += next[j];
@@ -1097,7 +1079,7 @@ static void cost_stream(fbuf *out, const int16_t *cost, const uint8_t *keys,
         uint32_t stop = next[j], best = 0;
         base[j] = 0;
         /* Avoid spending two bytes on rarely repeated pairs. */
-        if (!paired || stop - i >= 16) {
+        if (stop - i >= minimum) {
             for (uint32_t k = i; k < stop; k++)
                 freq[sorted[k]]++;
             for (uint32_t k = i; k < stop; k++) {
@@ -1109,12 +1091,42 @@ static void cost_stream(fbuf *out, const int16_t *cost, const uint8_t *keys,
                 freq[v] = 0;
             }
         }
-        fb_put16(out, base[j]);
         i = stop;
     }
     free(freq);
     free(sorted);
     free(next);
+
+    return base;
+}
+
+static void cost_stream(fbuf *out, const int16_t *cost, const uint8_t *keys,
+                        const uint8_t *counts, uint32_t rows, uint32_t n, bool paired)
+{
+    unsigned slots = paired ? COST_PAIRS : SEMIPIPE_CLASSES;
+    struct cost_item *items = dc_grow(NULL, (size_t)n * sizeof *items);
+
+    uint32_t i = 0;
+    unsigned first_class = 0, last_class = 0;
+    uint16_t first = 0, last = 0;
+    for (uint32_t row = 0; row < rows; row++)
+        for (unsigned j = 0; j < counts[row]; j++, i++) {
+            unsigned key = clarus_field_class(keys, i);
+            unsigned prior = j ? last_class : first_class;
+            unsigned slot = paired ? clarus_cost_pair(prior, key, !j) : key;
+            items[i].slot = (uint16_t)slot;
+            items[i].value = (uint16_t)(paired ? cost[i] - (j ? last : first) : cost[i]);
+            last = (uint16_t)cost[i];
+            last_class = key + 1;
+            if (!j) {
+                first_class = last_class;
+                first = last;
+            }
+        }
+
+    uint16_t *base = cost_modes(items, n, slots, paired ? 16 : 1);
+    for (unsigned j = 0; j < slots; j++)
+        fb_put16(out, base[j]);
 
     first = last = 0;
     i = 0;
@@ -1340,6 +1352,7 @@ done:
 
 typedef struct dictionary_fields {
     size_t mode, length; /* reading mode byte and payload length */
+    size_t cost;         /* preceding cost payload length */
     size_t values;       /* filtered offset after the spelling column */
     uint32_t entries;    /* number of compact analyses */
 } dictionary_fields;
@@ -1595,6 +1608,8 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     }
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
+        if (f == 2 && reading && reading->mode && fmode[f] == FMODE_COST_PAIRS)
+            reading->cost = out->len;
         if (f == 3 && reading && reading->mode)
             reading->length = out->len;
         if ((!f && order) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
@@ -2333,6 +2348,8 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, dicti
             dictionary_fields *field = c == 1 && ncol == 2 ? reading : NULL;
             if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf, field)) {
                 if (field && field->length) {
+                    if (field->cost)
+                        field->cost += hdr_sz + ncol + pay.len;
                     field->mode += hdr_sz + ncol + pay.len;
                     field->length += hdr_sz + ncol + pay.len;
                 }
@@ -3713,28 +3730,97 @@ done:
     free(parts.data);
 }
 
-/* The last column ends with split accent IDs. Try a finer stable
-   partition based on reading length, retaining the original ID pool. */
-static void choose_accents(const uint8_t *source, size_t source_size, const uint8_t *small,
-                           size_t size, fbuf *filtered, const dictionary_fields *field)
+struct analysis_entry {
+    uint16_t group, id;
+    uint16_t pair, change;
+};
+
+/* Prefer exact predictions, then short corrections. This is only
+   a heuristic for choosing each pair. Measure the complete streams. */
+static int correction_price(uint32_t code)
+{
+    int price = code ? 11 : 0;
+    for (; code; code >>= 1)
+        price++;
+    return price;
+}
+
+static void choose_script_costs(const uint8_t *small, size_t size, fbuf *filtered,
+                                const dictionary_fields *field, const struct analysis_entry *list,
+                                const struct cost_item *items)
+{
+    const uint8_t *pairs = filtered->data + field->cost + 4;
+    uint32_t old = dcf_rd32(pairs - 4);
+    uint32_t n = field->entries;
+    uint16_t *base = cost_modes(items, n, COST_BY_SCRIPT, 16);
+    int32_t *saving = dc_grow(NULL, COST_PAIRS * sizeof *saving);
+    fbuf costs = { 0 }, trial = { 0 };
+    memset(saving, 0, COST_PAIRS * sizeof *saving);
+
+    /* A common noun may have the same cost over many unrelated
+       spellings. Inflections often share a change from the last form. */
+    for (uint32_t i = 0; i < n; i++) {
+        unsigned pair = list[i].pair;
+        int step = list[i].change - (int)dcf_rd16(pairs + 2 * pair);
+        int direct = items[i].value - base[items[i].slot];
+        saving[pair] += correction_price(clm_zz_encode(clarus_wrap16(step))) -
+                        correction_price(clm_zz_encode(clarus_wrap16(direct)));
+    }
+    for (unsigned j = 0; j < COST_PAIRS; j++)
+        fb_put16(&costs, saving[j] > 0 ? COST_ABSOLUTE : (uint16_t)dcf_rd16(pairs + 2 * j));
+    for (unsigned j = 0; j < COST_BY_SCRIPT; j++)
+        fb_put16(&costs, base[j]);
+    for (uint32_t i = 0; i < n; i++) {
+        unsigned step = dcf_rd16(costs.data + 2u * list[i].pair);
+        int delta = step == COST_ABSOLUTE ? items[i].value - base[items[i].slot] :
+                                           list[i].change - (int)step;
+        fb_put_uleb(&costs, clm_zz_encode(clarus_wrap16(delta)));
+    }
+    if (costs.len <= UINT32_MAX && stored_size(costs.data, costs.len) < stored_size(pairs, old)) {
+        fb_put_bytes(&trial, filtered->data, field->cost);
+        trial.data[field->mode - 1] = FMODE_COST_SCRIPT;
+        fb_put32(&trial, (uint32_t)costs.len);
+        fb_put_bytes(&trial, costs.data, costs.len);
+        fb_put_bytes(&trial, filtered->data + field->length, filtered->len - field->length);
+        if (verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, (uint32_t)size,
+                                 trial.data, trial.len, NULL, 0, NULL, 0)) {
+            free(filtered->data);
+            *filtered = trial;
+        } else {
+            free(trial.data);
+        }
+    }
+    free(costs.data);
+    free(saving);
+    free(base);
+}
+
+/* Try two independent uses of the spelling, reading and word class.
+   Change the last column first to keep the preceding offsets valid. */
+static void choose_analysis_fields(const uint8_t *source, size_t source_size, const uint8_t *small,
+                                    size_t size, fbuf *filtered, const dictionary_fields *field)
 {
     const clarus_pk_table *table = (const clarus_pk_table *)small;
-    struct accent_entry { uint16_t group, id; };
     size_t entries = field->entries;
-    if (!entries || entries > filtered->len / 2 || entries > SIZE_MAX / sizeof(struct accent_entry) ||
+    if (!entries || entries > filtered->len / 2 || entries > SIZE_MAX / sizeof(struct analysis_entry) ||
         (filtered->data[field->mode] != FMODE_KANA_ENDING && filtered->data[field->mode] != FMODE_KANA_PARTS))
         return;
     size_t start = filtered->len - 2 * entries;
-    struct accent_entry *list = dc_grow(NULL, entries * sizeof *list);
+    struct analysis_entry *list = dc_grow(NULL, entries * sizeof *list);
+    struct cost_item *items = dc_grow(NULL, entries * sizeof *items);
     uint32_t *next = calloc(ACCENT_GROUPS, sizeof *next);
     fbuf trial = { 0 };
     size_t i = 0;
+    unsigned first_class = 0, last_class = 0;
+    uint16_t first_cost = 0, last_cost = 0;
     if (!next)
         goto done;
     for (uint32_t r = 0; r < table->nrow; r++) {
         kana_input in;
         if (!kana_begin(&in, (const clarus_pk_table *)source, source_size, table, size, r))
             goto done;
+        unsigned script = clarus_cost_script(in.word[0]);
+        bool first = true;
         while (in.left) {
             const uint8_t *row = in.next;
             unsigned n;
@@ -3743,8 +3829,20 @@ static void choose_accents(const uint8_t *source, size_t source_size, const uint
                 goto done;
             unsigned key = dcf_rd16(row) & (SEMIPIPE_CLASSES - 1);
             unsigned group = clarus_accent_group(key, in.word, in.count, reading, n);
+            unsigned pair = clarus_cost_pair(first ? first_class : last_class, key, first);
+            uint16_t cost = (uint16_t)dcf_rd16(row + 2);
+            uint16_t change = (uint16_t)(cost - (first ? first_cost : last_cost));
             next[group]++;
-            list[i++] = (struct accent_entry){ (uint16_t)group, (uint16_t)dcf_rd16(row + 4) };
+            items[i] = (struct cost_item){ (uint16_t)(script + key), cost };
+            list[i++] = (struct analysis_entry){ (uint16_t)group, (uint16_t)dcf_rd16(row + 4),
+                                                (uint16_t)pair, change };
+            last_cost = cost;
+            last_class = key + 1;
+            if (first) {
+                first_cost = cost;
+                first_class = last_class;
+                first = false;
+            }
         }
     }
     if (i != entries)
@@ -3764,7 +3862,10 @@ static void choose_accents(const uint8_t *source, size_t source_size, const uint
         *filtered = trial;
         trial.data = NULL;
     }
+    if (field->cost)
+        choose_script_costs(small, size, filtered, field, list, items);
 done:
+    free(items);
     free(list);
     free(next);
     free(trial.data);
@@ -3974,7 +4075,7 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
         goto fail;
     if (readings) {
         choose_kana(data, *bytes, small, size, &filtered, &field);
-        choose_accents(data, *bytes, small, size, &filtered, &field);
+        choose_analysis_fields(data, *bytes, small, size, &filtered, &field);
     } else {
         uint8_t *paired = pair_dictionaries(small, &size, &filtered, field.values);
         if (paired) {

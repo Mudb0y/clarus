@@ -282,7 +282,8 @@ enum {
     FMODE_KANA_ENDING = 8,
     FMODE_COST_PAIRS = 9,
     FMODE_KANA_PARTS = 10,
-    FMODE_MORA_TAIL = 11
+    FMODE_MORA_TAIL = 11,
+    FMODE_COST_SCRIPT = 12
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -382,6 +383,18 @@ static inline unsigned clarus_accent_group(unsigned key, const uint16_t *word, u
    zero before the first spelling. Colliding pairs share a baseline. */
 enum { COST_PAIR_BITS = 14, COST_PAIRS = 1u << COST_PAIR_BITS };
 
+/* Some word classes have a stable cost within a writing system.
+   A pair marked COST_ABSOLUTE uses that cost instead of a step. */
+enum { COST_ABSOLUTE = 0x8000, COST_BY_SCRIPT = 4 * SEMIPIPE_CLASSES };
+
+static inline unsigned clarus_cost_script(unsigned first)
+{
+    if (first >= 0x3041 && first <= 0x3096) return SEMIPIPE_CLASSES;     /* hiragana */
+    if (first >= 0x30a0 && first <= 0x30ff) return 2 * SEMIPIPE_CLASSES; /* katakana */
+    if (first >= 0x3400 && first <= 0x9fff) return 3 * SEMIPIPE_CLASSES; /* kanji */
+    return 0;
+}
+
 static inline unsigned clarus_cost_pair(unsigned prior, unsigned key, bool first)
 {
     uint32_t pair = (prior * SEMIPIPE_CLASSES + key) * 2u + first;
@@ -390,7 +403,7 @@ static inline unsigned clarus_cost_pair(unsigned prior, unsigned key, bool first
 
 static inline bool clarus_cost_mode(unsigned mode)
 {
-    return mode == FMODE_COST_DELTA || mode == FMODE_COST_PAIRS;
+    return mode == FMODE_COST_DELTA || mode == FMODE_COST_PAIRS || mode == FMODE_COST_SCRIPT;
 }
 
 static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)

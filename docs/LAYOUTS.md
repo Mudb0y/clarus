@@ -2251,6 +2251,34 @@ library measured 9,594,968 bytes. The decoder and alignment cost
 538 bytes, leaving a net saving of 90,624. This benefits both the
 reference and editable builds.
 
+#### Choosing between a class cost and a cost change
+
+The most frequent cost in Japanese class 979 is 3,064 among
+katakana-initial spellings, 12,462 for kanji and 13,707 for hiragana.
+The [script filter](FORMATS.md#31-embedded-language-families) compares
+such a direct prediction with the usual change in cost for each class
+pair. For the trial it prefers short corrections and adds a penalty
+of 11 bits per nonzero correction. The compiler compares compressed
+streams and verifies the decoded table before selecting the result.
+
+| Cost column in isolation | Compressed bytes |
+|---|---:|
+| Class pair changes | 425,310 |
+| Also allow direct costs by class | 406,741 |
+| Also distinguish the initial script | 380,319 |
+
+Of 425,189 analyses, 200,837 used a direct cost, including 82,810
+that needed no correction. The total number of exact predictions
+rose from 113,522 to 139,009. Using the last character or reading
+length instead of the initial script saved less. Falling back to a
+class-wide default for infrequent groups saved only 150 more bytes.
+
+Against `ba515dc`, the Japanese family fell from 2,000,145 to 1,955,105
+bytes and the native library from 8,247,368 to 8,202,600. In 19 paired
+rounds on one core, first use took 363.2 and 364.9 ms and warm speech
+5.39 and 5.31 ms. Memory after opening stayed at 8,732 KiB. Every
+analysis and connection cost matched the standalone tables.
+
 #### Grouping accent IDs by reading length
 
 The same word class often has different accent patterns at different

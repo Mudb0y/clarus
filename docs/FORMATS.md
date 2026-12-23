@@ -468,6 +468,18 @@ Sharing a slot affects only the size of the encoded differences.
 The compiler checks both filtered and compressed lengths before
 selecting this mode.
 
+`FMODE_COST_SCRIPT` (12) can replace pair mode in a compact dictionary
+with kana endings or fragments. The 16,384 pair baselines are followed
+by four groups of 2,048 little-endian 16-bit class costs. Select the
+group by the initial spelling character. Group 1 covers U+3041…3096,
+group 2 covers U+30A0…30FF, group 3 covers U+3400…9FFF and group 0
+covers the rest. The value in each slot is the most frequent cost,
+or zero for fewer than 16 observations. A pair baseline of `0x8000`
+selects the class cost in this group as the absolute prediction.
+Other baselines are added to the previous cost as in mode 9. In both
+cases add the signed correction modulo 65,536. The resulting cost
+becomes the reference for later analyses.
+
 The ending field has a 32-bit payload length followed by a 16-bit count
 of distinct endings, that count plus one 16-bit byte offsets, the
 concatenated strings and a 16-bit index per entry. The offsets start

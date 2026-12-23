@@ -1565,6 +1565,35 @@ static void test_kana_endings(void)
     cf[ACCENTS + 17] = 1;
     cf[FIELDS + 8] = FMODE_UTF8_PAGE;
     CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+
+    /* The first cost comes from the kanji class, the rest from the
+       previous row plus one. Cross both signed limits in corrections. */
+    enum { BY_CLASS = COST + 4 + 2 * COST_PAIRS, CODES = BY_CLASS + 2 * COST_BY_SCRIPT,
+           SIZE = CODES + 4 + sizeof cf - PAGE };
+    uint8_t *script = calloc(1, SIZE);
+    CHECK(script != NULL);
+    memcpy(script, cf, COST);
+    put32(script + 13, SIZE - 17);
+    script[FIELDS + 7] = FMODE_COST_SCRIPT;
+    script[FIELDS + 8] = FMODE_KANA_PARTS;
+    put32(script + COST, CODES - COST);
+    put16(script + COST + 4 + 2 * clarus_cost_pair(0, 0, true), COST_ABSOLUTE);
+    put16(script + COST + 4 + 2 * clarus_cost_pair(1, 0, true), 1);
+    put16(script + BY_CLASS + 2 * 3 * SEMIPIPE_CLASSES, 32767);
+    script[CODES + 2] = 3; /* -2 */
+    script[CODES + 3] = 2; /* +1 */
+    memcpy(script + CODES + 4, cf + PAGE, sizeof cf - PAGE);
+    put16(raw + 68 + 3, 32767);
+    put16(raw + 68 + 9 + 3, 32768);
+    put16(raw + THIRD + 3, 32767);
+    put16(raw + THIRD + 10 + 3, 32769);
+    fuzz_cf01(script, SIZE, raw, sizeof raw, 500);
+    put32(script + COST, CODES - COST - 5);
+    CHECK_EQ(clarus_pk_unfilter(script, SIZE, out, sizeof out), CLARUS_E_DATA);
+    free(script);
+    CHECK_EQ(clarus_cost_script(0x3042), SEMIPIPE_CLASSES);
+    CHECK_EQ(clarus_cost_script(0x30a2), 2 * SEMIPIPE_CLASSES);
+    CHECK_EQ(clarus_cost_script('a'), 0);
 }
 
 static void test_grouped_tail(void)

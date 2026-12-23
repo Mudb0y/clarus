@@ -1319,7 +1319,7 @@ struct semipipe_tmp {
     uint32_t       page[16];
     const uint8_t *cost_base[16];
     uint16_t       first[16], last[16];
-    bool           paired[16];
+    uint8_t        cost_mode[16];
 };
 
 /* Keep the last nonempty field. A missing reading leaves it intact. */
@@ -1363,11 +1363,18 @@ static bool read_cost_delta(struct semipipe_tmp *t, unsigned f, unsigned key,
     if (!fl_rd_uleb(t->fp[f], (size_t)(t->fend[f] - t->fp[f]), &used, &delta) || delta > UINT16_MAX)
         return false;
     t->fp[f] += used;
-    uint16_t value = (uint16_t)((entry ? t->last[f] : t->first[f]) + clm_zz_decode(delta));
-    unsigned index = t->paired[f] ? pair : key;
-    *cost = (uint16_t)(fl_rd16(t->cost_base[f] + 2u * index) + value);
+    uint16_t prior = entry ? t->last[f] : t->first[f];
+    bool paired = t->cost_mode[f] != FMODE_COST_DELTA;
+    unsigned index = paired ? pair : key;
+    uint16_t base = fl_rd16(t->cost_base[f] + 2u * index);
+    if (t->cost_mode[f] == FMODE_COST_SCRIPT && base == COST_ABSOLUTE) {
+        base = fl_rd16(t->cost_base[f] + 2u * (COST_PAIRS + key));
+        prior = 0;
+    }
+    uint16_t value = (uint16_t)(prior + clm_zz_decode(delta));
+    *cost = (uint16_t)(base + value);
     /* Class mode tracks residuals. Pair mode tracks the cost itself. */
-    if (t->paired[f])
+    if (paired)
         value = *cost;
     if (!entry)
         t->first[f] = value;
@@ -1779,8 +1786,14 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             fend[f] = fp[f] + flen;
             *pos += flen;
             if (clarus_cost_mode(fmode[f])) {
-                t->paired[f] = fmode[f] == FMODE_COST_PAIRS;
-                unsigned bytes = 2u * (t->paired[f] ? COST_PAIRS : SEMIPIPE_CLASSES);
+                t->cost_mode[f] = fmode[f];
+                unsigned bytes = 2u * (fmode[f] == FMODE_COST_DELTA ? SEMIPIPE_CLASSES : COST_PAIRS);
+                if (fmode[f] == FMODE_COST_SCRIPT) {
+                    if (!compact || K != 5 || f != 2 ||
+                        (fmode[3] != FMODE_KANA_ENDING && fmode[3] != FMODE_KANA_PARTS))
+                        return CLARUS_E_DATA;
+                    bytes += 2u * COST_BY_SCRIPT;
+                }
                 if (!packed || flen < bytes)
                     return CLARUS_E_DATA;
                 t->cost_base[f] = fp[f];
@@ -1885,6 +1898,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                 rc = CLARUS_E_DATA;
                 goto done;
             }
+            unsigned script = kana && fmode[2] == FMODE_COST_SCRIPT ? clarus_cost_script(kana->word[0]) : 0;
             if ((r & (bsize - 1u)) == 0)
                 fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
             unsigned count = packed ? 1u : row_cnt[r];
@@ -1908,7 +1922,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                     size_t n = 0;
                     uint16_t cost;
                     unsigned accent = mora ? 0 : fp[4][grouped] | ((unsigned)fp[4][(size_t)nent + grouped] << 8);
-                    if (accent >= distinct || !read_cost_delta(t, 2, key, pair, e, &cost)) {
+                    if (accent >= distinct || !read_cost_delta(t, 2, script + key, pair, e, &cost)) {
                         rc = CLARUS_E_DATA;
                         goto done;
                     }
