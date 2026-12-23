@@ -1529,13 +1529,17 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
             ordinal = i * CLM_ROW_STRIDE;
         }
         do {
-            tag = code[pos];
+            tag = code[pos++];
             unsigned width = widths[tag];
             depth += 2u * (tag >> 7) - 1u;
-            pos += width & 7u;
-            if (width & code[pos - 1u] & 128u)
-                while (code[pos++] & 128u)
-                    ;
+            /* Most instructions end at the tag. Advance to the next
+               one without waiting for another read of the code. */
+            if (width != 1) {
+                pos += (width & 7u) - 1u;
+                if (width & code[pos - 1u] & 128u)
+                    while (code[pos++] & 128u)
+                        ;
+            }
             ordinal++;
         } while (depth > matched);
     }

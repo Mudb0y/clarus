@@ -115,6 +115,13 @@ per sentence. The sum of median warm CPU times fell from 79.75 to
 76.35 ms. The library grew by 960 bytes. All 576 voice comparisons
 gave identical audio and events.
 
+With local feature slots and answer lists, the common case for a
+skipped instruction is just the tag. Bypassing the operand check
+when its width is one reduced the median of four paired replays
+from 360 to 288 ns per call. Six interleaved rounds with 15 warm
+repeats gave 74.91 to 73.53 ms of summed warm CPU, with no change
+in the 9,108,104-byte library size.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership
