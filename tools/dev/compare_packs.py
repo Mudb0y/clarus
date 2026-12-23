@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import struct
 
-from bench_branches import expand_answers, expand_guards, expand_masks, expand_pages
+from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages
 from compare_speech import SAMPLES
 from compare_stages import language_code
 
@@ -72,7 +72,7 @@ def ordered_rows(model):
     from bench_branches import Reader, answer_groups, guard_table
 
     version, = struct.unpack_from("<I", model, 4)
-    if model[:4] != b"CLMB" or version not in (5, 6, 7, 8, 9):
+    if model[:4] != b"CLMB" or version not in (5, 6, 7, 8, 9, 10):
         raise ValueError("expected an ordered section")
     tables = [struct.unpack_from("<II", model, 16 + 8*i) for i in range(15)]
     (outputs, count), (code, size), (sets, masks) = tables[1:4]
@@ -167,6 +167,8 @@ def main():
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
                        help="expand direct masks to format 6 before byte comparison")
+    group.add_argument("--expand-dense", dest="expand", action="store_const", const=expand_dense,
+                       help="reconstruct format 9 from the larger comparison dictionary")
     group.add_argument("--expand-answers", dest="expand", action="store_const", const=expand_answers,
                        help="expand local answers to format 8 before byte comparison")
     group.add_argument("--expand-pages", dest="expand", action="store_const", const=expand_pages,

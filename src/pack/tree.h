@@ -19,8 +19,9 @@ typedef struct clarus_tree_streams {
     const uint8_t *mask_src;
     uint8_t *mask_dst;
     bool target_pairs;
-    bool compact;           /* formats 6 and 7 omit the operands of frequent guards */
+    bool compact;           /* formats 6 and later omit the operands of frequent guards */
     bool indexed;           /* format 4 permits feature-specific continuation bytes */
+    bool dense;             /* format 10 uses eight ordinary tags per operator */
 } clarus_tree_streams;
 
 enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };

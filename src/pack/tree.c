@@ -457,13 +457,15 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             if (depth == DEPTH || !opcode(c, p, s, parent, &op))
                 return false;
             p->parent[depth++] = op;
-            unsigned type = (op >> 5) & 3u;
+            unsigned shift_op = s->dense ? 3u : 5u;
+            unsigned type = (op - 128u) >> shift_op;
 
             /* A common guard has no feature extension or argument. */
-            if (type == 3u)
+            if (type >= 3u)
                 continue;
-            feat = op & 31u;
-            if (feat == 31 && !field(c, p->byte[EXT + type], NULL, s, TREE_OP, &feat))
+            unsigned mask = (1u << shift_op) - 1u;
+            feat = (uint8_t)(op & mask);
+            if (feat == mask && !field(c, p->byte[EXT + type], NULL, s, TREE_OP, &feat))
                 return false;
             unsigned context = ARG + type * 128u + (feat & 127u);
             unsigned tail = MORE + type;

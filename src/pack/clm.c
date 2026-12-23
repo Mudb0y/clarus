@@ -272,7 +272,7 @@ static bool check_answers(const clm_hdr *h, uint32_t instructions)
 
 static bool check_sets(const clm_hdr *h)
 {
-    if (h->format == CLARUS_CLM_FORMAT_ANSWERS)
+    if (clm_answer_format(h->format))
         return true;  /* BITS belongs to the instruction stream. */
     if (clm_mask_format(h->format))
         return COUNT(h, CLM_T_BITS) == 0;
@@ -939,7 +939,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             uint8_t op;
             uint16_t feat;
             int32_t arg;
-            if (!clm_row_token(format == CLARUS_CLM_FORMAT_ANSWERS, code, len, &pos, &op, &feat, &arg))
+            if (!clm_row_token(format, code, len, &pos, &op, &feat, &arg))
                 return false;
             if (op != CLM_N_LEAF) {
                 b.open |= UINT32_C(1) << (31u - j);
@@ -1040,10 +1040,11 @@ static bool check_outputs(const checker *k)
 
     if (clm_short_format(h->format)) {
         uint32_t n = COUNT(h, CLM_T_INT);
-        if (n < CLM_SHORT_COUNT)
+        unsigned count = 256u - clm_short_base(h->format);
+        if (n < clm_dictionary_words(h->format))
             return false;
-        const clm_guard *table = TAB(h, CLM_T_INT, clm_guard) + (n - CLM_SHORT_COUNT);
-        for (unsigned i = 0; i < CLM_SHORT_COUNT; i++) {
+        const clm_guard *table = TAB(h, CLM_T_INT, clm_guard) + (n - count);
+        for (unsigned i = 0; i < count; i++) {
             const clm_guard *g = table + i;
             if (g->op == CLM_N_IN) {
                 if (g->arg >= CLM_HOT_SETS || g->arg >= COUNT(h, CLM_T_SET))
@@ -1142,7 +1143,7 @@ static bool check_outputs(const checker *k)
         return code_end == COUNT(h, CLM_T_NODE);
     if (clm_row_format(h->format))
         return ordinal && code_end == COUNT(h, CLM_T_NODE) &&
-               (h->format != CLARUS_CLM_FORMAT_ANSWERS || check_answers(h, ordinal)) &&
+               (!clm_answer_format(h->format) || check_answers(h, ordinal)) &&
                row_index(h->format, TAB(h, CLM_T_NODE, uint8_t), code_end,
                          TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
@@ -1393,7 +1394,7 @@ static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
 
 /* Width of an answer or short guard. For ordinary guards include the
    first operand byte and set bit 7 to check it for a continuation.
-   The last feature in each group of 32 has an extension byte. */
+   The last feature in each group of 32 or 8 has an extension byte. */
 #define EIGHT(x) x, x, x, x, x, x, x, x
 #define GUARDS EIGHT(130), EIGHT(130), EIGHT(130), 130, 130, 130, 130, 130, 130, 130, 131
 static const uint8_t row_width[] = {
@@ -1410,6 +1411,17 @@ static const uint8_t pooled_width[] = {
     GUARDS, GUARDS, GUARDS,
     EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1)
 };
+#define FEATURES 130, 130, 130, 130, 130, 130, 130, 131
+static const uint8_t dense_width[] = {
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),
+    1, 1, 1, 1, 2, 2, 2, 2,
+    FEATURES, FEATURES, FEATURES,
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1)
+};
+#undef FEATURES
+_Static_assert(sizeof dense_width == 256 && CLM_DENSE_BASE == 152, "dense comparison widths");
 _Static_assert(sizeof pooled_width == 256 && CLM_DIRECT_ANSWERS == 124, "pooled answer widths");
 #undef GUARDS
 #undef EIGHT
@@ -1425,8 +1437,11 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     const clm_row_block *blocks = TAB(h, CLM_T_YES, clm_row_block);
     const clm_page_block *small = TAB(h, CLM_T_YES, clm_page_block);
     bool paged = clm_paged_format(h->format);
-    bool pooled = h->format == CLARUS_CLM_FORMAT_ANSWERS;
-    const uint8_t *widths = pooled ? pooled_width : row_width;
+    bool pooled = clm_answer_format(h->format);
+    bool dense = h->format == CLARUS_CLM_FORMAT_DENSE;
+    const uint8_t *widths = dense ? dense_width : pooled ? pooled_width : row_width;
+    const clm_guard *end = TAB(h, CLM_T_INT, clm_guard) + COUNT(h, CLM_T_INT);
+    unsigned base = clm_short_base(h->format);
     uint32_t pos = o->a, ordinal = o->b, depth = 0;
     for (;;) {
         /* check_rows has already checked each feature, dictionary
@@ -1448,17 +1463,23 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
         ordinal++;
         unsigned op, f;
         int32_t arg;
-        if (tag >= CLM_SHORT_BASE) {
-            const clm_guard *table = TAB(h, CLM_T_INT, clm_guard) + (COUNT(h, CLM_T_INT) - CLM_SHORT_COUNT);
-            const clm_guard *g = table + (tag - CLM_SHORT_BASE);
+        if (tag >= base) {
+            const clm_guard *g = end - (256u - tag);
             op = g->op;
             f = g->feat;
             arg = (int16_t)g->arg;  /* Short set IDs also fit a signed operand. */
         } else {
-            op = 1u + ((tag >> 5) & 3u);
-            f = tag & 31u;
-            if (f == 31)
-                f = code[pos++];
+            if (dense) {
+                unsigned slot = tag - 128u;
+                const uint8_t *map = (const uint8_t *)(end - CLM_DENSE_COUNT) - CLM_MAP_BYTES;
+                op = 1u + slot / CLM_FEATURE_TAGS;
+                f = slot % CLM_FEATURE_TAGS == CLM_FEATURE_TAGS - 1 ? code[pos++] : map[slot];
+            } else {
+                op = 1u + ((tag >> 5) & 3u);
+                f = tag & 31u;
+                if (f == 31)
+                    f = code[pos++];
+            }
             uint32_t u = code[pos++];
             if (u >= 128) {
                 u &= 127;

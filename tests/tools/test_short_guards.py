@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import ordered_rows
-from bench_branches import expand_answers, expand_guards, expand_masks, expand_pages
+from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages
 
 
 def section(short):
@@ -59,6 +59,32 @@ class ShortGuards(unittest.TestCase):
         self.assertNotEqual(direct, rows(1 << 63, bytes([224]), bytes([1, 0]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([0, 1]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([1, 0]), (80, 45)))
+
+    def test_feature_slots(self):
+        def model(dense):
+            pairs = []
+            dictionary = bytearray()
+            if dense:
+                # The final ordinary comparisons use a feature slot and an escape.
+                dictionary.extend(bytes([0] * 16 + [41] + [0] * 7))
+                dictionary.extend(struct.pack('<BBh', 1, 3, 0) * 72)
+            for i in range(32):
+                dictionary.extend(struct.pack('<BBh', 1, 3, i))
+                pairs.append(bytes([224 + i, 0]))
+            # Two longer ordinary comparisons displace the last two above.
+            if dense:
+                pairs.extend((bytes([144, 2, 0]), bytes([151, 42, 4, 0])))
+            else:
+                pairs[30:] = [bytes([193, 60, 0]), bytes([193, 62, 0]), bytes([254, 0]), bytes([255, 0])]
+                dictionary[-8:] = struct.pack('<BBhBBh', 41, 3, 1, 42, 3, 2)
+            code = b''.join(pairs) + bytes([1])
+            rows = struct.pack('<IB3xIII', 0, 16, 0, 0, 35)
+            index = struct.pack('<7I', 0, 3 << 22, 0, (2 << 22) | 32, 0, (1 << 22) | (64 if dense else 66), 0)
+            return assemble({1: (rows, 1), 2: (code, len(code)),
+                             4: (struct.pack('<IIhh', 4, 6, 9, -1), 3),
+                             11: (dictionary, len(dictionary) // 4), 14: (index, 7)}, 10 if dense else 9)
+
+        self.assertEqual(expand_dense(model(True)), model(False))
 
     def test_local_answers(self):
         def model(pooled):

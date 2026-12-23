@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_ANSWERS + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_DENSE + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1999,6 +1999,65 @@ static void test_answers(void)
     CHECK(!clarus_clm_intern(&a, 6, 7, token, 1));
 }
 
+/* Each pair tests the next input. Exercise mapped features, all
+   three escapes, a multi-byte bound and both dictionary endpoints. */
+static void test_dense(void)
+{
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
+    clm_out out = { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = 9 };
+    uint8_t map[24] = { [0] = 1, [14] = 1, [16] = 1 };
+    const uint8_t code[] = {
+        128, 0, 0,       /* feature 1 in {0} */
+        135, 1, 1, 1,    /* feature 1 in {1} */
+        142, 6, 2,       /* feature 1 below 3 */
+        143, 0, 128, 1, 3,  /* feature 0 below 64 */
+        144, 8, 4,       /* feature 1 equals 4 */
+        151, 1, 10, 5,   /* feature 1 equals 5 */
+        152, 6, 255, 7, 8
+    };
+    uint32_t masks[] = { 1, 0, 2, 0 };
+    uint32_t dir[] = { 4, 13 };
+    int16_t values[] = { -11, -12, -13, -14, -15, -16, -17, -18, -19, 0 };
+    clm_guard dict[104];
+    for (unsigned i = 0; i < 104; i++)
+        dict[i] = (clm_guard){ 1, CLM_N_EQ, i ? 7 : 6 };
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &out, sizeof out);
+    v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], masks, sizeof masks);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], map, sizeof map);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], dir, sizeof dir);
+    v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], values, sizeof values);
+    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+    n[CLM_T_YES] = 12;
+    tab[CLM_T_YES] = calloc(3, 4);
+    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_DENSE, code, sizeof code, tab[CLM_T_YES], 3));
+    size_t size;
+    clarus_clm m;
+    uint8_t *b = v2_finish(tab, n, CLARUS_CLM_FORMAT_DENSE, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    for (int i = 0; i < 9; i++) {
+        int32_t feat[CLARUS_CLM_POS_MAX] = { i + 60, i }, result = 0;
+        uint32_t entry = 20;
+        CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, values[i]);
+        CHECK_EQ(entry, (uint32_t)i);
+    }
+    uint8_t *ints = TB_TAB(b, CLM_T_INT, uint8_t);
+    ints[0] = 2;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    ints[0] = 1;
+    ints[25] = CLM_N_SHORT;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    ints[25] = CLM_N_EQ;
+    TB_HDR(b)->tab[CLM_T_INT].n--;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    free(b);
+}
+
 static void test_ranks(void)
 {
     static rtree tr[R_TREES];
@@ -2302,6 +2361,7 @@ int main(void)
     test_v2(CLARUS_CLM_FORMAT);
     test_pages();
     test_answers();
+    test_dense();
     test_ranks();
     return clarus_test_end();
 }

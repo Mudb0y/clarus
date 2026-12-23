@@ -119,6 +119,8 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
                          const uint8_t *values, uint32_t nvalues, uint8_t *code, uint32_t len,
                          uint8_t *index, uint32_t words, clm_answers *answers)
 {
+    unsigned shift = clm_feature_shift(format);
+    unsigned mask = (1u << shift) - 1u;
     bool compact = clm_short_format(format);
     uint32_t pos = 0, op = 0, v = 0, next_set = CLM_HOT_SETS;
     size_t at[3] = { 0 };
@@ -151,17 +153,17 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
             guards--;
             uint8_t tag = ops[op++];
             code[pos++] = tag;
-            if (tag >= CLM_SHORT_BASE) {
+            if (tag >= clm_short_base(format)) {
                 if (!compact)
                     return CLARUS_E_DATA;
                 continue;
             }
-            if ((tag & 31u) == 31u) {
+            if ((tag & mask) == mask) {
                 if (pos == len || op == nops)
                     return CLARUS_E_DATA;
                 code[pos++] = ops[op++];
             }
-            unsigned k = (tag >> 5) & 3u;
+            unsigned k = (tag - 128u) >> shift;
             uint32_t arg;
             if (!fl_rd_uleb(args[k], sizes[k], &at[k], &arg))
                 return CLARUS_E_DATA;
@@ -995,7 +997,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
        include jumps while ordered rows store just the operands. */
     bool rows = clm_row_format(format);
     bool compact = clm_short_format(format);
-    bool pooled = format == CLARUS_CLM_FORMAT_ANSWERS;
+    bool pooled = clm_answer_format(format);
     uint64_t payload = (uint64_t)len_op + len_in + len_lt + len_eq + len_lf;
 #ifndef CLARUS_LEGACY_TREES
     if (!rows && tn[CLM_T_NODE])
@@ -1102,6 +1104,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .nodes = n_nodes,
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
+            .dense = format == CLARUS_CLM_FORMAT_DENSE,
             .compact = compact,
             .mask_dst = dst + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,

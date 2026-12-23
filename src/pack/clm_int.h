@@ -24,6 +24,7 @@
  *   7  same as 6, with two direct bit words per SET and an empty BITS table.
  *   8  same as 7, with two words per block and a byte offset per page in YES.
  *   9  same as 8, with local return IDs in NODE and shared answers in BITS.
+ *  10  same as 9, with seven local features per comparison and 104 short guards.
  *
  * Layer 1.
  */
@@ -39,7 +40,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_OUT,              /* clm_out        the outputs, in the order the text defines them     */
     CLM_T_NODE,             /* ordered guards and answers since format 5, earlier trees in pre-order */
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
-    CLM_T_BITS,             /* uint32_t       general set payloads or format 9 answer lists       */
+    CLM_T_BITS,             /* uint32_t       general set payloads or local answer lists       */
     CLM_T_RECOFF,           /* uint32_t       where each record starts in CLM_T_RECVAL, and the
                                               end of the last: records + 1 numbers, or none       */
     CLM_T_RECVAL,           /* int16_t        the values of the pooled records                    */
@@ -82,7 +83,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 9) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 10) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -110,9 +111,37 @@ static inline bool clm_rows(unsigned type)
    no following jump. See docs/FORMATS.md. */
 enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127, CLM_SHORT_BASE = 224, CLM_SHORT_COUNT = 256 - CLM_SHORT_BASE };
 
+/* Format 10 reserves eight tags per operator. The first seven name
+   frequent features and the eighth takes a literal feature byte.
+   INT ends with these three eight-byte maps and the short guards. */
+enum {
+    CLM_FEATURE_TAGS = 8, CLM_MAP_BYTES = 3 * CLM_FEATURE_TAGS,
+    CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
+};
+
+static inline unsigned clm_feature_shift(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_DENSE ? 3u : 5u;
+}
+
+static inline unsigned clm_short_base(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_DENSE ? CLM_DENSE_BASE : CLM_SHORT_BASE;
+}
+
+static inline unsigned clm_dictionary_words(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_DENSE ? CLM_MAP_BYTES / 4u + CLM_DENSE_COUNT : CLM_SHORT_COUNT;
+}
+
+static inline bool clm_answer_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_ANSWERS || format == CLARUS_CLM_FORMAT_DENSE;
+}
+
 static inline bool clm_paged_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_PAGES || format == CLARUS_CLM_FORMAT_ANSWERS;
+    return format == CLARUS_CLM_FORMAT_PAGES || clm_answer_format(format);
 }
 
 static inline bool clm_mask_format(uint32_t format)
@@ -762,14 +791,14 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
 
 /* Read one ordered condition or answer. Literals share the format 2
    decoder. A condition ends immediately after its argument. */
-static inline bool clm_row_token(bool pooled, const uint8_t *code, uint32_t end, uint32_t *pos,
+static inline bool clm_row_token(uint32_t format, const uint8_t *code, uint32_t end, uint32_t *pos,
                                 uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     if (*pos >= end)
         return false;
     uint8_t tag = code[*pos];
     if (tag < 128) {
-        if (pooled) {
+        if (clm_answer_format(format)) {
             unsigned width = 1u + (tag >= CLM_DIRECT_ANSWERS);
             if (width > end - *pos)
                 return false;
@@ -785,15 +814,17 @@ static inline bool clm_row_token(bool pooled, const uint8_t *code, uint32_t end,
         return clm_literal(code, end, pos, tag, arg);
     }
     (*pos)++;
-    if (tag >= CLM_SHORT_BASE) {
+    if (tag >= clm_short_base(format)) {
         *op = CLM_N_SHORT;
-        *feat = tag - CLM_SHORT_BASE;
+        *feat = tag - clm_short_base(format);
         *arg = 0;
         return true;
     }
-    *op = (uint8_t)(1u + ((tag >> 5) & 3u));
-    *feat = tag & 31;
-    if (*feat == 31) {
+    unsigned shift = clm_feature_shift(format);
+    unsigned mask = (1u << shift) - 1u;
+    *op = (uint8_t)(1u + ((tag - 128u) >> shift));
+    *feat = (uint16_t)(tag & mask);
+    if (*feat == mask) {
         if (*pos >= end)
             return false;
         *feat = code[(*pos)++];
@@ -811,22 +842,28 @@ static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t *po
                                 uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     const uint8_t *base = (const uint8_t *)h;
-    bool pooled = h->format == CLARUS_CLM_FORMAT_ANSWERS;
-    if (!clm_row_token(pooled, base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
+    uint32_t start = *pos;
+    if (!clm_row_token(h->format, base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
         return false;
-    if (pooled && *op == CLM_N_LEAF)
+    if (clm_answer_format(h->format) && *op == CLM_N_LEAF)
         return clarus_clm_answer(base + h->tab[CLM_T_BITS].off, h->tab[CLM_T_BITS].n, ordinal, arg);
+    const clm_span *ints = &h->tab[CLM_T_INT];
     if (*op == CLM_N_SHORT) {
-        const clm_span *ints = &h->tab[CLM_T_INT];
-        if (!clm_short_format(h->format) || ints->n < CLM_SHORT_COUNT)
+        if (!clm_short_format(h->format) || ints->n < clm_dictionary_words(h->format))
             return false;
         const clm_guard *table = (const clm_guard *)(const void *)(base + ints->off);
-        const clm_guard *g = table + (ints->n - CLM_SHORT_COUNT) + *feat;
+        const clm_guard *g = table + (ints->n - (256u - clm_short_base(h->format))) + *feat;
         if (g->op < CLM_N_IN || g->op > CLM_N_EQ)
             return false;
         *feat = g->feat;
         *op = g->op;
         *arg = g->op == CLM_N_IN ? g->arg : (int16_t)g->arg;
+    } else if (h->format == CLARUS_CLM_FORMAT_DENSE && *op != CLM_N_LEAF) {
+        unsigned slot = base[h->tab[CLM_T_NODE].off + start] - 128u;
+        if (ints->n < clm_dictionary_words(h->format))
+            return false;
+        if (slot % CLM_FEATURE_TAGS != CLM_FEATURE_TAGS - 1)
+            *feat = base[ints->off + 4u * (ints->n - clm_dictionary_words(h->format)) + slot];
     }
     return true;
 }

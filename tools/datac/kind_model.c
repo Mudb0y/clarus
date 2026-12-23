@@ -2253,7 +2253,7 @@ static uint32_t *program_sets(const model *m, uint32_t *first)
     return uses;
 }
 
-/* The 32 unused opcode bytes can each stand for a whole comparison.
+/* An unused opcode byte can stand for a whole comparison.
    Score candidates by bytes removed. Only short arguments participate:
    the bundle codec reserves set 127 for the next new mask, so a hidden
    reference must never change the order in which those masks appear. */
@@ -2267,90 +2267,164 @@ static unsigned short_key(unsigned op, unsigned feat, int32_t arg)
     return ((op - CLM_N_IN) * 256u + feat) * 128u + v;
 }
 
-static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table)
+/* Keep the highest scores, breaking ties by key. Assign the selected
+   tags in key order so related tests have nearby codes. */
+static unsigned most_frequent(const uint32_t *score, unsigned n, int32_t *winners, unsigned limit)
 {
-    uint8_t *code = b->tab[CLM_T_NODE];
-    uint32_t size = b->n[CLM_T_NODE];
-    if (size <= CLM_SHORT_COUNT * sizeof *table)
-        return false;
-
-    uint32_t *score = clarus_datac_alloc(m->dc, SHORT_KEYS * sizeof *score);
-    uint8_t op;
-    uint16_t feat;
-    int32_t arg;
-    for (uint32_t pos = 0; pos < size;) {
-        uint32_t start = pos;
-        if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg))
-            return false;
-        if (op != CLM_N_LEAF) {
-            unsigned key = short_key(op, feat, arg);
-            if (key < SHORT_KEYS)
-                score[key] += pos - start - 1;
-        }
-    }
-
-    /* Break ties by opcode, feature and encoded argument. Number the
-       winners in that order so related tests have nearby codes. */
-    int32_t winners[CLM_SHORT_COUNT];
-    unsigned count = 0, saved = 0;
-    for (unsigned key = 0; key < SHORT_KEYS; key++) {
+    unsigned count = 0;
+    for (unsigned key = 0; key < n; key++) {
         if (!score[key])
             continue;
         unsigned j = count;
-        if (j == CLM_SHORT_COUNT) {
+        if (j == limit) {
             if (score[key] <= score[winners[j - 1]])
                 continue;
-            saved -= score[winners[--j]];
+            j--;
         } else {
             count++;
         }
-        saved += score[key];
         while (j && score[key] > score[winners[j - 1]]) {
             winners[j] = winners[j - 1];
             j--;
         }
         winners[j] = (int32_t)key;
     }
-    if (count < CLM_SHORT_COUNT || saved <= CLM_SHORT_COUNT * sizeof *table)
-        return false;
     qsort(winners, count, sizeof *winners, by_value);
-    memset(score, 0, SHORT_KEYS * sizeof *score);
-    for (unsigned i = 0; i < CLM_SHORT_COUNT; i++) {
-        unsigned key = winners[i], v = key % 128u;
-        score[key] = CLM_SHORT_BASE + i;
-        table[i].feat = (uint8_t)(key / 128u);
-        table[i].op = (uint8_t)(CLM_N_IN + key / (256u * 128u));
-        table[i].arg = table[i].op == CLM_N_IN ? (uint16_t)v : (uint16_t)clm_zz_decode(v);
+    return count;
+}
+
+/* The second pass reads format 9, including its initial dictionary. */
+static bool read_comparison(const uint8_t *code, uint32_t size, uint32_t *pos, const clm_guard *prior,
+                            uint8_t *op, uint16_t *feat, int32_t *arg)
+{
+    if (!clm_row_token(prior ? CLARUS_CLM_FORMAT_ANSWERS : CLARUS_CLM_FORMAT_ROWS,
+                       code, size, pos, op, feat, arg))
+        return false;
+    if (*op == CLM_N_SHORT) {
+        if (!prior)
+            return false;
+        const clm_guard *g = prior + *feat;
+        *feat = g->feat;
+        *op = g->op;
+        *arg = (int16_t)g->arg;
+    }
+    return true;
+}
+
+/* Pick whole comparisons first. Then give each operator's most
+   frequent remaining features their own tags. Re-score comparisons
+   once using the cost of a literal feature in the new assignment. */
+static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table, uint8_t *map)
+{
+    uint8_t *code = b->tab[CLM_T_NODE];
+    uint32_t size = b->n[CLM_T_NODE];
+    unsigned count = map ? CLM_DENSE_COUNT : CLM_SHORT_COUNT;
+    unsigned cost = map ? CLM_MAP_BYTES + (count - CLM_SHORT_COUNT) * sizeof *table : count * sizeof *table;
+    if (size <= cost)
+        return false;
+
+    uint32_t *freq = clarus_datac_alloc(m->dc, SHORT_KEYS * sizeof *freq);
+    uint32_t features[3 * 256] = {0};
+    const clm_guard *prior = map ? table : NULL;
+    uint8_t op;
+    uint16_t feat;
+    int32_t arg;
+    for (uint32_t pos = 0; pos < size;) {
+        if (!read_comparison(code, size, &pos, prior, &op, &feat, &arg))
+            return false;
+        if (op != CLM_N_LEAF) {
+            unsigned key = short_key(op, feat, arg);
+            if (key < SHORT_KEYS)
+                freq[key]++;
+            features[(op - CLM_N_IN) * 256u + feat]++;
+        }
     }
 
-    /* Rewrite forward in place. Instruction ordinals and diagnostic
-       entries stay fixed. Only output offsets and stored lengths move. */
+    int32_t winners[CLM_DENSE_COUNT];
+    uint8_t slots[3 * 256];
+    if (map) {
+        if (most_frequent(freq, SHORT_KEYS, winners, count) < count)
+            return false;
+        for (unsigned i = 0; i < count; i++)
+            features[winners[i] / 128] -= freq[winners[i]];
+        memset(slots, CLM_FEATURE_TAGS - 1, sizeof slots);
+        memset(map, 0, CLM_MAP_BYTES);
+        for (unsigned k = 0; k < 3; k++) {
+            int32_t ids[CLM_FEATURE_TAGS - 1];
+            unsigned used = most_frequent(features + k * 256u, 256, ids, CLM_FEATURE_TAGS - 1);
+            for (unsigned j = 0; j < used; j++) {
+                map[k * CLM_FEATURE_TAGS + j] = (uint8_t)ids[j];
+                slots[k * 256u + ids[j]] = (uint8_t)j;
+            }
+        }
+    }
+    for (unsigned key = 0; key < SHORT_KEYS; key++) {
+        unsigned id = key / 128u;
+        if (map ? slots[id] == CLM_FEATURE_TAGS - 1 : id % 256u >= 31u)
+            freq[key] *= 2u;
+    }
+    if (most_frequent(freq, SHORT_KEYS, winners, count) < count)
+        return false;
+    memset(freq, 0, SHORT_KEYS * sizeof *freq);
+    for (unsigned i = 0; i < count; i++)
+        freq[winners[i]] = 256u - count + i;
+
+    /* Some individual instructions can grow. Commit the new offsets
+       and dictionary only if the whole program gets smaller. */
+    uint8_t *out = clarus_datac_alloc(m->dc, size);
+    uint32_t *starts = clarus_datac_alloc(m->dc, (size_t)m->nout * sizeof *starts);
     uint32_t at = 0, pos = 0;
     for (int i = 0; i < m->nout; i++) {
         const outdef *o = m->out + i;
         if (!unbound(o) && !(o->select && o->select->fused))
             continue;
-        offsets[i] = at;
-        uint32_t before = pos;
+        starts[i] = at;
         for (uint32_t j = 0; j < 2u * (uint32_t)o->nleaf - 1u; j++) {
             uint32_t start = pos;
-            if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg)) {
-                ERR(m, o->line, "invalid ordered row during compaction");
+            if (!read_comparison(code, size, &pos, prior, &op, &feat, &arg))
                 return false;
-            }
             unsigned key = op == CLM_N_LEAF ? SHORT_KEYS : short_key(op, feat, arg);
-            if (key < SHORT_KEYS && score[key]) {
-                code[at++] = (uint8_t)score[key];
+            if (at == size)
+                return false;
+            if (key < SHORT_KEYS && freq[key]) {
+                out[at++] = (uint8_t)freq[key];
+            } else if (map && op != CLM_N_LEAF) {
+                unsigned k = op - CLM_N_IN;
+                unsigned slot = slots[k * 256u + feat];
+                uint32_t v = op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg);
+                if (1u + (slot == CLM_FEATURE_TAGS - 1) + uleb_len(v) > size - at)
+                    return false;
+                out[at++] = (uint8_t)(128u + k * CLM_FEATURE_TAGS + slot);
+                if (slot == CLM_FEATURE_TAGS - 1)
+                    out[at++] = (uint8_t)feat;
+                at += put_uleb(out + at, v);
             } else {
-                memmove(code + at, code + start, pos - start);
+                if (pos - start > size - at)
+                    return false;
+                memcpy(out + at, code + start, pos - start);
                 at += pos - start;
             }
         }
-        if (o->select)
-            o->select->program_bytes -= (pos - before) - (at - offsets[i]);
     }
-    if (pos != size || size - at != saved)
-        ERR(m, 0, "ordered instruction count changed during compaction");
+    if (pos != size || size - at <= cost)
+        return false;
+    uint32_t old_end = size, new_end = at;
+    for (int i = m->nout; i-- > 0;) {
+        const outdef *o = m->out + i;
+        if (!unbound(o) && !(o->select && o->select->fused))
+            continue;
+        if (o->select)
+            o->select->program_bytes = o->select->program_bytes - (old_end - offsets[i]) + (new_end - starts[i]);
+        old_end = offsets[i];
+        new_end = offsets[i] = starts[i];
+    }
+    for (unsigned i = 0; i < count; i++) {
+        unsigned key = winners[i], v = key % 128u;
+        table[i].feat = (uint8_t)(key / 128u);
+        table[i].op = (uint8_t)(CLM_N_IN + key / (256u * 128u));
+        table[i].arg = table[i].op == CLM_N_IN ? (uint16_t)v : (uint16_t)clm_zz_decode(v);
+    }
+    memcpy(code, out, at);
     b->n[CLM_T_NODE] = at;
     return true;
 }
@@ -2412,7 +2486,7 @@ static bool pack_answers(model *m, blob *b, uint32_t count, uint32_t *offsets)
             uint8_t op;
             uint16_t feat;
             int32_t arg;
-            if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg))
+            if (!clm_row_token(CLARUS_CLM_FORMAT_SHORT, code, size, &pos, &op, &feat, &arg))
                 return false;
             if (op == CLM_N_LEAF) {
                 unsigned n = clarus_clm_intern(a, ordinal, arg, compact + at, size - at);
@@ -2457,7 +2531,8 @@ static uint8_t *write_model(model *m, size_t *size)
     uint32_t bound = CLARUS_FNV_SEED;
     bool rows = false, compact = false;
     uint32_t format = CLARUS_CLM_FORMAT;
-    clm_guard dictionary[CLM_SHORT_COUNT];
+    clm_guard dictionary[CLM_DENSE_COUNT];
+    uint8_t feature_map[CLM_MAP_BYTES];
 
     for (int i = 0; i < m->nout; i++)
         if ((m->out[i].select && m->out[i].select->fused) || unbound(m->out + i))
@@ -2710,7 +2785,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 o->select->program_bytes = b.n[CLM_T_NODE] - row_off[i];
         }
         if (rows) {
-            compact = shorten_rows(m, &b, row_off, dictionary);
+            compact = shorten_rows(m, &b, row_off, dictionary, NULL);
             format = compact ? CLARUS_CLM_FORMAT_SHORT : CLARUS_CLM_FORMAT_ROWS;
             uint32_t words = clm_row_words(format, ordinal);
             uint8_t *index = blob_add(&b, CLM_T_YES, words);
@@ -2723,7 +2798,8 @@ static uint8_t *write_model(model *m, size_t *size)
                     format = CLARUS_CLM_FORMAT_PAGES;
                     b.n[CLM_T_YES] = small;
                     if (pack_answers(m, &b, ordinal, row_off)) {
-                        format = CLARUS_CLM_FORMAT_ANSWERS;
+                        format = shorten_rows(m, &b, row_off, dictionary, feature_map)
+                               ? CLARUS_CLM_FORMAT_DENSE : CLARUS_CLM_FORMAT_ANSWERS;
                         if (!clarus_clm_row_index(format, b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, small))
                             ERR(m, 0, "could not index shared answers");
                     }
@@ -2829,8 +2905,12 @@ static uint8_t *write_model(model *m, size_t *size)
         }
     }
 
-    if (compact)
-        memcpy(blob_add(&b, CLM_T_INT, CLM_SHORT_COUNT), dictionary, sizeof dictionary);
+    if (compact) {
+        unsigned count = 256u - clm_short_base(format);
+        if (format == CLARUS_CLM_FORMAT_DENSE)
+            memcpy(blob_add(&b, CLM_T_INT, CLM_MAP_BYTES / 4u), feature_map, sizeof feature_map);
+        memcpy(blob_add(&b, CLM_T_INT, count), dictionary, count * sizeof *dictionary);
+    }
 
     if (m->ncheck > 0) {
         blob_uleb(&b, CLM_T_CHECK, (uint32_t)m->ncheck);

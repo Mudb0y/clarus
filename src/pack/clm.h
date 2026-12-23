@@ -41,6 +41,7 @@
 #define CLARUS_CLM_FORMAT_MASKS 7u   /* short guards with two-word membership masks                 */
 #define CLARUS_CLM_FORMAT_PAGES 8u   /* direct masks and page-relative block offsets                 */
 #define CLARUS_CLM_FORMAT_ANSWERS 9u /* shared answers for neighboring ordered rows                 */
+#define CLARUS_CLM_FORMAT_DENSE  10u /* common features and a larger comparison dictionary         */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

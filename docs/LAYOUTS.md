@@ -37,6 +37,26 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Common comparisons and feature slots
+
+In 43 of 45 sections, [format 10](FORMATS.md#59-compiled-clm-layout)
+raises the number of one-byte comparisons from 32 to 104 per section.
+The other two use format 8. Across all sections, **961,303** guards
+now occupy one byte each. Seven local feature slots per comparison
+operator keep most other guards from needing a separate feature byte.
+
+Compared with `fd67f9e`, instruction bytes fell from 4,842,941 to
+4,269,107. With extra tables and padding, expanded sections fell from
+9,019,372 to 8,458,960 bytes. The library fell from 9,117,960 to
+9,108,040 bytes. Use `tools/dev/compare_packs.py --expand-dense`
+with both build logs to select the old 32 guards independently,
+rebuild the program offsets and compare every section byte for byte.
+
+Five interleaved rounds with 15 warm repeats on the first implementation
+gave 1,870 to 1,819 ms summed first-use CPU and 74.12 to 74.55 ms
+summed warm CPU. Warm anonymous memory across independent locale
+processes fell from 69,368 to 68,860 KiB.
+
 #### Sharing repeated answers
 
 [Format 9](FORMATS.md#59-compiled-clm-layout) gives repeated results

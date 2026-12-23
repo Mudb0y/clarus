@@ -49,16 +49,25 @@ def leaf(x):
     return b'\x7f' + struct.pack('<i', x)
 
 
+class Guards(list):
+    features = ()
+
+
 def guard_table(model):
-    """Expand the last 32 INT words into ordinary format 5 comparisons."""
-    if struct.unpack_from('<I', model, 4)[0] not in (6, 7, 8, 9):
+    """Expand the INT dictionary into ordinary format 5 comparisons."""
+    version, = struct.unpack_from('<I', model, 4)
+    if version not in (6, 7, 8, 9, 10):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
-    if count < 32:
+    size = 104 if version == 10 else 32
+    if count < (110 if version == 10 else 32):
         raise ValueError('missing guard dictionary')
     sets, = struct.unpack_from('<I', model, 20 + 3 * 8)
-    table = []
-    for i in range(count - 32, count):
+    table = Guards()
+    if version == 10:
+        start = offset + (count - 110) * 4
+        table.features = model[start:start + 24]
+    for i in range(count - size, count):
         feature, op, arg = struct.unpack_from('<BBh', model, offset + i * 4)
         value = arg if op == 1 else (arg << 1) ^ (arg >> 15)
         if op not in (1, 2, 3) or not 0 <= value < 127 or (op == 1 and arg >= sets):
@@ -69,8 +78,8 @@ def guard_table(model):
 
 
 def answer_groups(model):
-    """Read format 9 signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] != 9:
+    """Read signed answer lists, one per 1024 instructions."""
+    if struct.unpack_from('<I', model, 4)[0] not in (9, 10):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -90,8 +99,38 @@ def answer_groups(model):
     return groups
 
 
+def expand_dense(model):
+    """Restore format 9, selecting its 32 guards independently by bytes saved."""
+    if struct.unpack_from('<I', model, 4)[0] != 10:
+        return model
+    table, groups = guard_table(model), answer_groups(model)
+    start, size = struct.unpack_from('<II', model, 32)
+    reader = Reader(model[start:start + size], table, groups)
+    scores = Counter()
+    while reader.pos < size:
+        op = reader.operand()
+        if isinstance(op, int):
+            continue
+        feature = op[0] & 31
+        if len(op) == 2 + (feature == 31) and op[-1] < 127:
+            key = ((op[0] >> 5) & 3, op[1] if feature == 31 else feature, op[-1])
+            scores[key] += len(op) - 1
+    chosen = sorted(sorted(scores, key=lambda k: (-scores[k], k))[:32])
+    if len(chosen) != 32:
+        raise ValueError('incomplete short guard set')
+    tags, dictionary = {}, bytearray()
+    for i, (kind, feature, v) in enumerate(chosen):
+        tag = 128 + 32 * kind + min(31, feature)
+        guard = bytes([tag, v]) if feature < 31 else bytes([tag, feature, v])
+        tags[guard] = bytes([224 + i])
+        arg = v if not kind else (v >> 1) ^ -(v & 1)
+        dictionary.extend(struct.pack('<BBh', feature, kind + 1, arg))
+    return expand_rows(model, table, groups, tags, dictionary)
+
+
 def expand_answers(model):
     """Restore format 8 literals and page offsets from local answer IDs."""
+    model = expand_dense(model)
     groups = answer_groups(model)
     if not groups:
         return model
@@ -170,7 +209,7 @@ def expand_guards(model):
     return expand_rows(model, table, ())
 
 
-def expand_rows(model, table, groups):
+def expand_rows(model, table, groups, tags=None, dictionary=None):
     """Change one instruction encoding and rebuild every affected offset."""
     spans = [struct.unpack_from('<II', model, 16 + 8 * i) for i in range(15)]
     parts = [bytearray(model[start:spans[i+1][0] if i < 14 else len(model)])
@@ -215,7 +254,9 @@ def expand_rows(model, table, groups):
             start_pos = r.pos
             op = r.operand()
             original = r.data[start_pos:r.pos]
-            if groups:
+            if tags:
+                expanded.extend(original if isinstance(op, int) else tags.get(op, op))
+            elif groups:
                 expanded.extend(leaf(op) if isinstance(op, int) else original)
             else:
                 expanded.extend(original if isinstance(op, int) else op)
@@ -225,7 +266,10 @@ def expand_rows(model, table, groups):
         raise ValueError('inconsistent instruction or index length')
     parts[code] = expanded
     spans[code] = 0, len(expanded)
-    if groups:
+    if tags:
+        parts[ints][-440:] = dictionary
+        spans[ints] = 0, len(parts[ints]) // 4
+    elif groups:
         parts[4] = b''
         spans[4] = 0, 0
     else:
@@ -236,7 +280,7 @@ def expand_rows(model, table, groups):
         struct.pack_into('<II', result, 16 + 8 * i, len(result), spans[i][1])
         result.extend(part)
         result.extend(bytes(-len(result) % 4))
-    struct.pack_into('<II', result, 4, 8 if groups else 5, len(result))
+    struct.pack_into('<II', result, 4, 9 if tags else 8 if groups else 5, len(result))
     return bytes(result)
 
 
@@ -281,9 +325,19 @@ class Reader:
         if op < 128:
             self.pos += 4 if op == 127 else 2
             return int.from_bytes(self.data[start + 1:self.pos], 'little', signed=op != 126)
-        if op >= 224 and self.guards:
+        if op >= 256 - len(self.guards):
             self.short += 1
-            return self.guards[op - 224]
+            return self.guards[op - 256]
+        if len(self.guards) == 104:
+            slot = op - 128
+            if slot % 8 == 7:
+                feature = self.data[self.pos]
+                self.pos += 1
+            else:
+                feature = self.guards.features[slot]
+            tag = 128 + (slot // 8) * 32 + min(feature, 31)
+            prefix = bytes([tag, feature]) if feature >= 31 else bytes([tag])
+            return prefix + varint(self.uint())
         assert op < EXACT
         self.pos += (op & 31) == 31
         self.uint()

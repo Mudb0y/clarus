@@ -588,7 +588,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     }
 
     bool masks = clm_mask_format(format);
-    bool pooled = format == CLARUS_CLM_FORMAT_ANSWERS;
+    unsigned shift = clm_feature_shift(format);
+    unsigned mask = (1u << shift) - 1u;
+    bool pooled = clm_answer_format(format);
     if (masks) {
         if (pooled != (tn[CLM_T_BITS] != 0))
             goto done;
@@ -653,21 +655,21 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                     fb_put_bytes(&lf, np + (p - 1u), ll);
                 }
                 p = (p - 1u) + ll;
-            } else if (b0 >= CLM_SHORT_BASE) {
+            } else if (b0 >= clm_short_base(format)) {
                 if (!clm_short_format(format))
                     goto done;
                 n_int++;
                 bit_acc = (uint8_t)(bit_acc << 1);
                 fb_put(&op, b0);
             } else {
-                unsigned opc = (b0 >> 5) & 3u;
+                unsigned opc = (b0 - 128u) >> shift;
                 size_t a0;
                 uint32_t dummy = 0;
 
                 n_int++;
                 bit_acc = (uint8_t)(bit_acc << 1);
                 fb_put(&op, b0);
-                if ((b0 & 0x1Fu) == 31u) {
+                if ((b0 & mask) == mask) {
                     if (p >= nlen)
                         goto done;
                     fb_put(&op, np[p++]);
@@ -717,6 +719,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         clarus_tree_streams streams = {
             .nodes = n_nodes,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
+            .dense = format == CLARUS_CLM_FORMAT_DENSE,
             .compact = clm_short_format(format),
             .mask_src = sec + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
