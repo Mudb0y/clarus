@@ -104,7 +104,10 @@ by default. Use `-Dfuse-rules=false` to keep separate programs or
 `-Dfuse-rules` to try fusion in another build mode. Both forms use
 the same rule sources and entry numbers. Fused programs return the first matching
 [ordered row](FORMATS.md#59-compiled-clm-layout). Its position gives
-the diagnostic entry. Compare memory, first-use time and synthesis
+the diagnostic entry. The compiler can assign one-byte codes to
+frequent conditions in each section. Keep writing the conditions in
+full. The rule viewer shows the original comparisons and source lines.
+Compare memory, first-use time and synthesis
 time alongside file size.
 The independent `-Dprocedural` option enables the acoustic storage experiment.
 Explicit segment programs take priority when present.

@@ -299,17 +299,19 @@ The decoder then expands the original CODE64 text in place from the end.
 moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
 family suffix in section order. Models with fewer than 256 tests keep their inline streams.
 For formats 2–4 the decoder reconstructs jumps and any `YES` counts or
-checkpoints as for `CLM2`. For [format 5](#59-compiled-clm-layout) the six
+checkpoints as for `CLM2`. For [formats 5 and 6](#59-compiled-clm-layout) the six
 columns describe guards and answers. The decoder interleaves them directly
 and builds the block index. Both forms share the entropy coder. It can use
 the nested prefixes as prediction contexts during compression and expansion.
 
-Format 5 reserves the first 127 set IDs for frequently used masks. The
+Formats 5 and 6 reserve the first 127 set IDs for frequently used masks. The
 compiler orders the remaining masks by first use. In the filtered membership
 column, 0 through 126 are literal, 127 introduces the next mask (starting
 at ID 127) and higher values denote the ID plus one. Only the marker
 advances the counter. This encoding also applies to the inline columns.
-The expanded program always contains ordinary set IDs.
+The expanded program always contains ordinary set IDs. In format 6 a short
+guard occupies one byte in the opcode column, with no extension byte or
+argument. The dictionary stays in the section's `INT` table.
 
 The compiler walks nodes in pre-order, predicting shape from the last eight shape bits,
 opcodes from the parent test and arguments from the feature. A move-to-front list holds the
@@ -361,7 +363,7 @@ a longer leaf, misses are literal. A byte with bit 7 set before the rANS state g
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
 branch prediction. Bit 6 enables shared predictions and requires bit 4.
 Bit 5 enables feature-specific argument continuations and requires both
-bits 4 and 6 and a format 4 or 5 model. An ordinary rANS state always has bit 7
+bits 4 and 6 and a format 4, 5 or 6 model. An ordinary rANS state always has bit 7
 of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
@@ -376,10 +378,10 @@ low seven bits, including the escape for extended feature IDs. A root uses paren
 zero and the no side. The high bit of a test opcode is always set, so this mode
 only codes the low seven bits.
 
-Each local count pair `z,o` uses the normal six-bit count update. With `s` the
+For formats 2–5 each local count pair `z,o` uses the normal six-bit count update. With `s` the
 ordinary 12-bit prediction for zero, the adjusted split is
 `(s * (128 - z - o) + 4096 * z + 64) >> 7`. Local end counts also use the last
-four shape bits. The extra counters occupy 51 KiB of temporary decoder storage.
+four shape bits. The extra counters occupy 64 KiB of temporary decoder storage.
 They are released after a model is unpacked. This encoding affects model loading
 only. The uncompressed packs and the synthesis routines keep their existing formats.
 
@@ -412,6 +414,21 @@ down, when their sum reaches 36 before an increment. Older encodings
 retain a threshold of 63. The rule for the first exception to a run
 still applies before halving. The header records the choice for each
 model and the decoder uses the same amount of predictor storage.
+
+**Short guards (format 6).** The section version selects these changes to
+the predictions above. Codes 224–255 participate in the opcode history
+like other guards. The rank context uses two preceding shape bits and
+the full previous rank, including 16 for a miss. Literal continuation
+bytes share observations with weight 4. Count pairs halve at 30. With
+shared predictions enabled the first exception caps a run at six.
+The split formula uses `k = 2` when both counts are positive and
+`k = 2 + floor((z + o) / 4)` otherwise.
+
+The shared weights for opcode, first argument byte, rank and shape
+are 48, 2, 8 and 8. Branch history uses the same integer mixing formula
+as shared predictions, with the current split as the prior. Its weights
+are 32 for the opcode, 16 for shape and step, and 64 for rank (16
+without shared predictions). These counts are discarded after unpacking.
 
 **Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
@@ -828,9 +845,10 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
 `size`, the `bound` feature hash and one `(offset, count)` pair per
 table. The tables follow on four-byte boundaries. `clarus-datac`
-writes format 5 for sections with ordered rows and format 3 for other
-sections. Host tools can read all five formats. Synthesis omits the
-legacy branch decoder. Byte 7 of an ordered output descriptor is zero
+writes format 6 when a guard dictionary saves space, format 5 for other
+ordered sections and format 3 for the rest. Host tools can read all six
+formats. Synthesis omits the legacy branch decoder. Byte 7 of an
+ordered output descriptor is zero
 for normal rows, 2 for test answers and 3 for historical text imports.
 Only the host can use the latter two. The release audit rejects both
 and rejects all binary trees, including previously fused programs.
@@ -842,6 +860,7 @@ and rejects all binary trees, including previously fused programs.
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
 | 4 | 136 bytes | 15 (0–14) | Format 3 with bytecode checkpoints in `YES` |
 | 5 | 136 bytes | 15 (0–14) | Ordered conditions and results in `NODE`, with a block index in `YES` |
+| 6 | 136 bytes | 15 (0–14) | Format 5 with 32 one-byte guard codes and a dictionary at the end of `INT` |
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -851,7 +870,7 @@ marker is for auditing. It changes neither the instruction format
 nor the evaluator. The diagnostic map supplies the tests and ordinal
 positions. The rules supply the results.
 
-**Ordered rows (format 5).** Output types 16 and 17 return an integer and
+**Ordered rows (formats 5 and 6).** Output types 16 and 17 return an integer and
 a pooled record respectively. For either type `a` gives the byte offset,
 `b` the starting instruction number and `c` the number of rows. These
 outputs occupy `NODE` consecutively in output order. Each starts with an
@@ -877,7 +896,24 @@ Before reading a winning answer, subtract the active condition count from
 the number of instructions already consumed in this output and divide by
 two to obtain the entry number.
 
-The rule build extends formats 3 through 5 with output type 5
+**Guard dictionary (format 6).** Bytes `0xe0` through `0xff` each encode
+one complete condition. The low five bits index the last 32 words of
+`INT`. Each word holds a feature byte, an operation byte (1 for membership,
+2 for strict upper bound, 3 for equality) and a little-endian 16-bit
+operand. This is a set ID in 0–126 or a signed integer in −63–63.
+For example, the word `07 02 fd ff` tests whether feature 7 is below −3.
+It replaces the ordinary instruction `a7 05`. Dictionary entries cannot
+refer to other entries.
+
+The compiler counts bytes saved by each candidate, one for each ordinary
+two-byte instruction and two for each three-byte instruction. It selects
+the 32 largest savings, breaking ties by operation, feature and encoded
+operand. It numbers the winners in that same key order. It retains
+format 5 if there are fewer than 32 candidates or the total saving is
+at most the dictionary's 128 bytes. Only byte offsets change. The
+instruction numbers, block membership and diagnostic entries stay fixed.
+
+The rule build extends formats 3 through 6 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
 `b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
 It returns entry zero without reading a feature and occupies no space
@@ -1130,7 +1166,7 @@ end in its only zero mask.
 |---|---|---|
 | 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
 | 1 | `OUT` | Outputs (`name`, `type`, `set`, `unit`, index spans `a/b/c`) |
-| 2 | `NODE` | Ordered guards and answers in format 5, pre-order tree nodes in earlier formats |
+| 2 | `NODE` | Ordered guards and answers in formats 5 and 6, pre-order tree nodes in earlier formats |
 | 3 | `SET` | Bitset + loose-list categorical set descriptors |
 | 4 | `BITS` | `uint32_t` bitsets for values `0..4095` |
 | 5 | `RECOFF` | Record offsets into `RECVAL` |
@@ -1139,12 +1175,12 @@ end in its only zero mask.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count, height or placement programs |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results, ordered record, length, flag, pitch count, height or placement programs and the format 6 guard dictionary |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in format 5 |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in formats 5 and 6 |
 
-**`YES` (format 5).** Blocks span 32 instructions and can cross output
+**`YES` (formats 5 and 6).** Blocks span 32 instructions and can cross output
 boundaries. Each holds a 32-bit start byte, a 32-bit mask of guards that
 remain active at block end (first instruction in bit 31), an initial
 prefix length and a minimum prefix length after a drop (one byte each,
@@ -1269,6 +1305,6 @@ Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const cl
 
 Text headers use `#: clarus-data 1`. Pack headers use `CLARUS_PACK_FORMAT`
 (1) and core section structs in `src/pack/schema.h` use `CLARUS_PK_LAYOUT`
-(1). Compiled models use `CLARUS_CLM_FORMAT` (3) or `CLARUS_CLM_FORMAT_ROWS`
-(5). The loader also reads formats 1, 2 and 4. Packs are compiled from
-source text at build time.
+(1). Compiled models use `CLARUS_CLM_FORMAT` (3), `CLARUS_CLM_FORMAT_ROWS`
+(5) or `CLARUS_CLM_FORMAT_SHORT` (6). Host tools also read formats 1, 2
+and 4. Packs are compiled from source text at build time.

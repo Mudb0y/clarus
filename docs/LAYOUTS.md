@@ -38,9 +38,55 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 ### Release measurements
 
 These all-language x86-64 Linux builds used Zig 0.17.1 and
-`-Doptimize=ReleaseSmall -Dwerror`. After removing the binary tree
-decoder from synthesis, the shared library fell from 9,525,560 bytes
-at `2043e47` to **9,519,896 bytes**. The build with separate programs
+`-Doptimize=ReleaseSmall -Dwerror`. In [format 6](FORMATS.md#59-compiled-clm-layout)
+the compiler assigns one-byte codes to 32 common conditions in each
+of the 45 timing, pitch and target sections. This shortens **556,517
+of 1,629,285 guards** without changing a condition or its position.
+The dictionaries cost 5,760 bytes. After alignment, the expanded
+sections together save 748,640 bytes. The shipping library saves
+22,368 bytes because the previous instructions already compressed well.
+
+| Measurement | Format 5 (`4a6163f`) | Format 6 (`af40b04`) |
+|---|---:|---:|
+| Timing instruction bytes | 2,443,972 | 2,133,027 |
+| Pitch instruction bytes | 1,029,575 | 906,297 |
+| Acoustic target instruction bytes | 3,399,866 | 3,079,697 |
+| Total instruction bytes | 6,873,413 | 6,119,021 |
+| Expanded bytes in 45 sections | 11,951,924 | 11,203,284 |
+| Compressed instruction streams | 2,690,380 | 2,661,303 |
+| Stored bytes across 11 families | 8,481,247 | 8,456,765 |
+| Shared library bytes | 9,519,896 | 9,497,528 |
+| Shared library bytes with `-Dfuse-rules=false` | 11,794,760 | 11,796,904 |
+| Sum of first engine CPU times, ms | 2,313.27 | 2,398.92 |
+| Sum of warm utterance CPU times, ms | 76.536 | 77.589 |
+| Largest warm anonymous memory increase, KiB | 23,160 | 23,032 |
+
+The [Linux benchmark](../tools/dev/bench_speech.py) alternated the
+two builds on one CPU over six rounds, with twelve warm repeats per
+language. The table sums the per-language median times. Opening the
+first engine cost 3.7% more CPU time and speaking a warm sentence cost
+1.4% more on these samples. The expanded sizes cover all languages.
+The memory figure measures a single process with one language open.
+
+With fusion disabled the separate programs have no ordered rows to
+shorten. The library grew by 2,144 bytes with the new decoder. All 302
+sections matched the previous separate build byte for byte. All 576
+voice comparisons and the ten traces per language matched the fused build.
+
+Expanding the short guards and restoring byte offsets reproduced all
+302 previous sections exactly. All 15 manifests matched. The 39 exported
+names and types, 576 WAV and event pairs and all ten traces for one
+sentence per language also matched. The 32-bit x86 build reproduced
+the WAV and traces under QEMU. The Linux kernel self-test matched its
+five expected hashes. The release suite passed all 206 tests with
+ECI and Speech Dispatcher enabled. Windows and UEFI x86-64 builds
+were cross-compiled.
+
+### Earlier migration to ordered rows
+
+After removing the binary tree decoder from synthesis, the shared
+library fell from 9,525,560 bytes
+at `2043e47` to 9,519,896 bytes at `4a6163f`. The build with separate programs
 (`-Dfuse-rules=false`) took 11,794,760 bytes. All 302 data and program
 sections and all manifests matched `2043e47`. The library kept all 39
 exported names and types. Each of the 576 voice comparisons produced
@@ -50,9 +96,9 @@ produced a byte-identical shared library.
 
 The tables below show the earlier migration from format 4, after the
 two Italian spelling trees were replaced, to the first format 5 build
-at `2043e47`. The stream sizes and guard counts still apply.
+at `2043e47`. The guard counts still apply.
 
-| Stage | Outputs | Trees before | Trees now | Row programs now | Guards | Instruction bytes before → now | Compressed stream before → now |
+| Stage | Outputs | Trees in 4 | Trees in 5 | Row programs in 5 | Guards | Instruction bytes 4 → 5 | Compressed stream 4 → 5 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Timing | 231 | 126 | 0 | 126 | 580,854 | 3,055,216 → 2,443,972 | 1,022,146 → 957,500 |
 | Pitch | 606 | 445 | 0 | 445 | 217,626 | 1,256,539 → 1,029,575 | 424,427 → 424,881 |
@@ -134,10 +180,29 @@ python3 -B tools/dev/compare_stages.py zig-out/fused zig-out/separate
 python3 -B tools/dev/compare_speech.py zig-out/fused zig-out/separate --voice-sweep
 ```
 
+To compare the format 5 and 6 builds, keep the pack files named in
+both `check-rules` logs. The comparison is byte-for-byte by default.
+Use `--expand-guards` to expand just the short codes, strip their
+dictionaries and restore the corresponding offsets and sizes. It
+checks the output and block offsets before replacing them.
+
+```sh
+python3 -B tools/dev/compare_packs.py --expand-guards prior.log fused.log
+python3 -B tests/tools/test_short_guards.py
+```
+
+For the CPU and memory measurements on Linux, select an available
+core and give the benchmark both installation prefixes.
+
+```sh
+taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused --rounds 6 --repeats 12
+```
+
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads both formats.
-It reconstructs the diagnostic splits from the row prefixes. Its
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–6.
+It reconstructs the diagnostic splits from the row prefixes. The
+`short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides
 is the same integer or record index. Across 15 packs, 79,666 such
 splits still distinguish diagnostic entries. The
@@ -147,14 +212,14 @@ for 16,097 of these in 21,185 guards. Both the
 [duration lookup](../src/model/dur.c) can request an answer without
 an entry number.
 
-| Output | Entries | Uniform splits | Instruction bytes before compression |
-|---|---:|---:|---:|
-| [Nucleus duration](RHYTHM.md) | 326,612 | 28,658 | 1,410,870 |
-| [Transition duration](RHYTHM.md) | 140,498 | 5,613 | 584,007 |
-| [Consonant duration](RHYTHM.md) | 99,556 | 6,669 | 395,628 |
-| [F2](BANDS.md) | 190,017 | 447 | 812,353 |
-| [F3](BANDS.md) | 140,958 | 162 | 605,498 |
-| [Voicing](EXCITATION.md) | 139,574 | 853 | 554,615 |
+| Output | Entries | Uniform splits | Short guards | Instruction bytes before compression |
+|---|---:|---:|---:|---:|
+| [Nucleus duration](RHYTHM.md) | 326,612 | 28,658 | 128,330 | 1,217,347 |
+| [Transition duration](RHYTHM.md) | 140,498 | 5,613 | 43,717 | 517,606 |
+| [Consonant duration](RHYTHM.md) | 99,556 | 6,669 | 32,218 | 348,012 |
+| [F2](BANDS.md) | 190,017 | 447 | 68,984 | 731,448 |
+| [F3](BANDS.md) | 140,958 | 162 | 53,884 | 536,850 |
+| [Voicing](EXCITATION.md) | 139,574 | 853 | 42,543 | 507,466 |
 
 Only one entire program has a uniform answer across all its entries.
 It occupies eight instruction bytes. A fast path for parts of programs
@@ -262,7 +327,7 @@ changes truth value. During this check it records the answer at
 each reached entry, after resolving contours, record numbers and
 span choices. If every region reaching a given entry yields the
 same result, the compiler can store that result there. A
-[format 5 index](FORMATS.md#59-compiled-clm-layout) skips groups of
+[block index](FORMATS.md#59-compiled-clm-layout) skips groups of
 rows whose shared conditions have failed. The position of the winning
 row supplies the diagnostic number. An impossible path keeps its
 ordinal and reuses a valid neighbouring operand. No input selects it.
@@ -412,7 +477,8 @@ audio hashes on Linux 7.3.9 x86-64.
 
 [The branch benchmark](../tools/dev/bench_branches.py) tries common
 subexpression elimination on complete ordered subtrees. It reads
-trusted local compiler output. To reproduce the experiment, run
+trusted local compiler output and expands short guards first so the
+experiment can use bytes 224 and 225. To reproduce the experiment, run
 these commands from the repository root in Bash. The output should
 list 45 sections.
 
