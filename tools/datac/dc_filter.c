@@ -730,6 +730,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             .dense = clm_dense_format(format),
             .slim = clm_slim_format(format),
             .mask_bits = mask_bits,
+            .guard_index = clm_guard_index(format),
             .compact = clm_short_format(format),
             .mask_src = sec + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
@@ -2502,7 +2503,10 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         if (stats->direct)
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
-        if (r->feature_tail)
+        if (r->by_depth)
+            fprintf(fp, "  grouping predictions by condition depth saved %zu bytes\n",
+                    r->before_branch - tree_len);
+        else if (r->feature_tail)
             fprintf(fp, "  predicting argument continuations by feature saved %zu bytes\n",
                     r->before_branch - tree_len);
         else if (r->pooled)

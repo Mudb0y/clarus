@@ -494,9 +494,11 @@ zero. A five-bit code of zero means a literal, otherwise the upper four bits are
 one-based step number and the low bit selects subtraction. With no step table, or after
 a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
-branch prediction. Bit 6 enables shared predictions and requires bit 4.
-Bit 5 enables feature-specific argument continuations and requires both
-bits 4 and 6 and a format 4–15 model. An ordinary rANS state always has bit 7
+branch prediction. Bit 6 enables shared predictions. Setting bit 6
+with bit 4 clear selects depth groups in guard-indexed sections and
+is invalid elsewhere. Bit 5 enables feature-specific argument
+continuations and requires bit 6 and a format 4–15 model. An ordinary
+rANS state always has bit 7
 of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
@@ -570,6 +572,19 @@ are 48, 2, 8 and 8. Branch history uses the same integer mixing formula
 as shared predictions, with the current split as the prior. Its weights
 are 32 for the opcode, 16 for shape and step, and 64 for rank (16
 without shared predictions). These counts are discarded after unpacking.
+
+**Depth groups.** This variant retains branch and shared predictions,
+with three changes. First, for the seven opcode bits, pool the base
+counts by the number of open guards divided by eight, rounding down.
+Keep the local counts specific to the parent opcode and side. Use
+weights 24 and 16 for shared and local mixing. Second, predict shape
+using the next outer guard (including its side bit, or zero when
+fewer than two guards are open) in place of the four-bit shared
+history, with shared weight 24. Third, index the local rank counts
+by the number of immediately preceding consecutive answers modulo
+128, starting at zero and resetting on every guard. This run can
+cross output boundaries. Either choice of argument continuation
+remains available.
 
 **Direct masks.** For formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use

@@ -1126,6 +1126,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .dense = clm_dense_format(format),
             .slim = clm_slim_format(format),
             .mask_bits = mask_bits,
+            .guard_index = clm_guard_index(format),
             .compact = compact,
             .mask_dst = dst + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,

@@ -844,6 +844,29 @@ static void test_short_guards(void)
     streams.compact = false;
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
     check_mask_columns(encoded, sizeof encoded);
+
+    /* Same conditions with answers cycling through 1..7. The depth
+       predictor is reserved for guard-indexed packs. */
+    static const uint8_t grouped[] = {
+        0xC1, 0x01, 0x00, 0x16, 0x12, 0x30, 0x02, 0x69, 0x66, 0xDF, 0x5A, 0x30,
+        0xB5, 0xEB, 0x44, 0x75, 0xA7, 0x51, 0xFA, 0xAA, 0x7D, 0x21, 0x82
+    };
+    streams.compact = true;
+    CHECK_EQ(clarus_tree_decode(streams, grouped, sizeof grouped), CLARUS_E_DATA);
+    streams.guard_index = true;
+    memset(op, 0, sizeof op);
+    memset(lt, 0, sizeof lt);
+    CHECK_EQ(clarus_tree_decode(streams, grouped, sizeof grouped), CLARUS_E_OK);
+    CHECK(memcmp(bits, shape, sizeof bits) == 0);
+    for (unsigned i = 0; i < 8; i++) {
+        CHECK(memcmp(op + 3 * i, ops, sizeof ops) == 0);
+        CHECK_EQ(lt[i], 16);
+    }
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i % 7 + 1);
+    for (size_t cut = 0; cut < sizeof grouped; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, grouped, cut), CLARUS_E_DATA);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
 }
 
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.

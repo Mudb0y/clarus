@@ -420,6 +420,25 @@ to check every packed block against its instructions and reconstruct
 the previous eight-byte blocks. All 302 sections and 15 diagnostic
 dumps matched, as did 576 voice cases and 150 stage traces.
 
+#### Compressing groups of guards
+
+The family writer tries two further encodings on guard-indexed
+sections, with and without feature-specific continuations. Guards
+at similar depths often read the same features. The compressor
+shares opcode counts across groups of eight depths, uses the next
+outer guard to estimate whether a condition ends here and counts
+how many answers occurred since the last guard to predict reuse.
+These counts take 480 extra scratch bytes during loading. The
+synthesizer reads the same expanded instructions and indexes.
+
+All 45 sections chose one of the new encodings. Against `8895368`,
+instruction streams fell from 3,089,933 to 3,074,293 bytes. Family
+data fell from 7,998,278 to 7,982,756 bytes and the native Linux
+library from 8,976,328 to 8,960,984. Four interleaved rounds with
+ten warm repeats gave 2,114 to 2,108 ms summed first-use CPU and
+86.75 to 87.07 ms warm CPU under concurrent load. All 302 unpacked
+sections matched byte for byte, as did 576 voices and 150 traces.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

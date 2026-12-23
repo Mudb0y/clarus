@@ -34,7 +34,7 @@ typedef struct prediction {
     uint32_t reciprocal[128];
     /* A sparse context can borrow evidence from the same field elsewhere
        in this model. These arrays are shared across features and branches. */
-    counts op[128], argument[3][256], list[32], ending[16], literal[256];
+    counts op[128], argument[3][256], list[32], ending[256], literal[256];
     counts shape[256];              /* last eight leaf/test decisions */
     counts byte[CONTEXTS][256];     /* indexed by the prefix including a leading 1 */
     counts rank[8][RECENT + 1][32];          /* preceding shape and recent leaf rank */
@@ -56,7 +56,7 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -200,7 +200,10 @@ static uint8_t symbol(coder *c, counts *p, counts *local, counts *prior,
     /* Opcode, recent-answer rank and literal step have different
        amounts of evidence per parent. */
     unsigned local_weight = width == 7 ? 32u : prior ? 64u : 16u;
-    if (c->compact)
+    if (width == 7 && c->by_depth) {
+        weight = 24;
+        local_weight = 16;
+    } else if (c->compact)
         weight = width == 7 ? 48u : width == 5 ? 8u : prior == c->model->literal ? 4u : 2u;
     else if (c->feature_tail && width != 5)
         weight >>= 1;
@@ -226,7 +229,8 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
 /* All test opcodes have the high bit set. In branch mode only the
    remaining seven bits need coding. The unused half of the byte table
    holds the yes-side counts. Keep a second half-table for the no side. */
-static bool opcode(coder *c, prediction *p, clarus_tree_streams *s, unsigned parent, uint8_t *op)
+static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
+                   unsigned parent, unsigned depth, uint8_t *op)
 {
     unsigned id = parent & 127u;
     counts *base = p->byte[OP + id];
@@ -238,6 +242,10 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s, unsigned par
     uint8_t *v = s->data[TREE_OP]++;
     counts *side = parent & 128u ? base + 128 : p->right[id];
 
+    /* Keep side specific to this condition. Pool the base counts for
+       guards at similar depths, which often test the same features. */
+    if (c->by_depth)
+        base = p->byte[OP + (depth >> 3)];
     s->size[TREE_OP]--;
     if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
@@ -323,7 +331,7 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
 }
 
 static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last,
-                 unsigned history, unsigned parent)
+                 unsigned history, unsigned parent, unsigned run)
 {
     uint8_t *v = s->data[TREE_LEAF];
     size_t left = s->size[TREE_LEAF];
@@ -344,7 +352,7 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
     }
 #endif
     rank = symbol(c, p->rank[c->compact ? history & 3u : c->use_rules ? history & 7u : 0][*last],
-                  c->branch ? p->reuse[parent & 127u] : NULL,
+                  c->branch ? p->reuse[(c->by_depth ? run : parent) & 127u] : NULL,
                   c->pooled ? p->list : NULL, 5, rank);
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
     /* The midpoint instruction has its own rank. Keep it out of the
@@ -443,7 +451,7 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
    pop finished tests and move to the next pending child (or next root). */
 static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 {
-    unsigned depth = 0, last = 0;
+    unsigned depth = 0, last = 0, run = 0;
     uint8_t history = 0;
 
     if (s->size[TREE_SHAPE] != s->nodes / 8u + (s->nodes % 8u != 0))
@@ -456,7 +464,12 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         unsigned parent = depth ? p->parent[depth - 1] : 0;
         counts *local = c->branch ? &p->end[parent][history & 15u] : NULL;
         counts *prior = c->pooled ? &p->ending[history & 15u] : NULL;
-        unsigned end = bit(c, &p->shape[history], local, prior, c->compact ? 8u : 4u, 16u, (*byte >> shift) & 1u);
+        /* Combine the nearest guard with the surrounding condition.
+           The saved high bit distinguishes the two sides of each. */
+        if (c->by_depth)
+            prior = &p->ending[depth > 1 ? p->parent[depth - 2] : 0];
+        unsigned weight = c->by_depth ? 24u : c->compact ? 8u : 4u;
+        unsigned end = bit(c, &p->shape[history], local, prior, weight, 16u, (*byte >> shift) & 1u);
 
         if (c->failed)
             return false;
@@ -464,7 +477,9 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             *byte |= (uint8_t)(end << shift);
         history = (uint8_t)((history << 1) | end);
         if (end) {
-            if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent))
+            /* The first answer after a guard has a different reuse
+               pattern from the answers that follow it. */
+            if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++))
                 return false;
             while (depth && !(p->parent[depth - 1] & 128u))
                 depth--;
@@ -473,8 +488,9 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         } else {
             uint8_t op, feat, arg;
 
-            if (depth == DEPTH || !opcode(c, p, s, parent, &op))
+            if (depth == DEPTH || !opcode(c, p, s, parent, depth, &op))
                 return false;
+            run = 0;
             p->parent[depth++] = op;
             unsigned shift_op = s->dense ? 3u : 5u;
             unsigned type = (op - 128u) >> shift_op;
@@ -535,6 +551,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     if (rules) {
         c.use_rules = true;
         c.branch = rules->branch;
+        c.by_depth = rules->by_depth;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -581,7 +598,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         return 0;
     memmove(dst + header, dst + pos, capacity - pos);
     if (rules) {
-        dst[0] = (uint8_t)(128u | (c.branch ? BRANCH : 0u) |
+        dst[0] = (uint8_t)(128u | (c.branch && !c.by_depth ? BRANCH : 0u) |
                            (c.pooled ? POOLED : 0u) | (c.feature_tail ? FEATURE_TAIL : 0u) | c.nstep);
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[1 + i * 2] = (uint8_t)c.step[i];
@@ -623,13 +640,16 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
     unsigned learned = rules->count;
 
     rules->count = 0;
-    for (unsigned mode = 0; candidate && mode < (streams.indexed ? 4u : 3u); mode++) {
+    unsigned modes = streams.guard_index ? 6u : streams.indexed ? 4u : 3u;
+
+    for (unsigned mode = 0; candidate && mode < modes; mode++) {
         clarus_tree_rules trial = *rules;
 
         trial.count = learned;
         trial.branch = mode != 0;
         trial.pooled = mode >= 2;
-        trial.feature_tail = mode == 3;
+        trial.by_depth = mode >= 4;
+        trial.feature_tail = mode == 3 || mode == 5;
         trial.before_branch = size;
         size_t n = encode(streams, candidate, size, NULL, &trial);
 
@@ -655,6 +675,12 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.branch = (src[0] & BRANCH) != 0;
         c.pooled = (src[0] & POOLED) != 0;
         c.feature_tail = (src[0] & FEATURE_TAIL) != 0;
+        /* In guard-indexed sections the unused pooled-only tag selects
+           branch prediction with depth groups. Older tags are unchanged. */
+        if (streams.guard_index && c.pooled && !c.branch) {
+            c.by_depth = true;
+            c.branch = true;
+        }
         if ((c.pooled && !c.branch) || (c.feature_tail && (!streams.indexed || !c.pooled)))
             return CLARUS_E_DATA;
         c.nstep = src[0] & 15u;
