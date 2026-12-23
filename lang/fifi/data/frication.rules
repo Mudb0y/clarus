@@ -89,9 +89,11 @@ within previous-class!=vowel,glide
         end
         within three-ahead!=t
           when two-ahead=b before=vowels -> omit
-          when syllable-from-end=under-10 two-ahead=t join=none -> omit
-          when two-ahead!=b,t syllable-from-end=under-10 before=l duration=under-70ms -> omit
-          when syllable-from-end=under-10 two-ahead=z before=vowels -> omit
+          within syllable-from-end=under-10
+            when two-ahead=t join=none -> omit
+            when two-ahead!=b,t before=l duration=under-70ms -> omit
+            when two-ahead=z before=vowels -> omit
+          end
           when two-back=R before=vowels join=none -> omit
           within two-ahead!=b,t,z syllable-from-end=under-10 before!=l
             when two-back=k stress=secondary before!=nasals -> omit
@@ -256,9 +258,11 @@ within interior=at-least-51ms
           when two-back=a before=t -> omit
           when two-back!=a,k before=velars stress!=primary after=a -> omit
         end
-        when before!=I,R,Y,j,l,r next-duration=under-342ms three-ahead!=I -> 0dB A R
-        when next-duration=under-342ms before=velars -> 0dB A R
-        when before!=I,R,Y,j,l,r next-duration=under-342ms after!=a previous-stress=none -> 0dB A R
+        within next-duration=under-342ms
+          when before!=I,R,Y,j,l,r three-ahead!=I -> 0dB A R
+          when before=velars -> 0dB A R
+          when before!=I,R,Y,j,l,r after!=a previous-stress=none -> 0dB A R
+        end
       end
       within previous-duration=at-least-263ms
         when before=O after=o or before!=A,O,S,Z,a,f,l,s,v,y,z after=ao -> 0dB A R
@@ -1006,9 +1010,7 @@ within interior=at-least-52ms
               end
               within previous-duration=under-169ms emphasis=none transition=at-least-17ms
                 within two-back!=Z next-duration=under-156ms word-accent!=unaccented
-                  within after=o before=t join!=none
-                    when stress=primary -> omit
-                  end
+                  when after=o before=t join!=none stress=primary -> omit
                 end
               end
               within duration=at-least-75ms previous-duration=under-169ms emphasis=none
@@ -1476,9 +1478,11 @@ within next-transition=under-26ms
           when before!=glides -> 45dB M+9 A>R@4/5
           when stress=none -> 45dB S+21 M+11
         end
-        when after!=a,ao,i,j,o,w two-ahead!=Z,a,b,i,m,p,r,t,y,z -> 45dB A>R@2/5 R-3
-        when two-ahead!=Z,a,b,i,m,p,r,t,y,z after=i -> 45dB M+9 R-3
-        when after!=o two-ahead!=Z,a,b,i,m,p,r,t,y,z -> 45dB A>R@2/5 M+9
+        within two-ahead!=Z,a,b,i,m,p,r,t,y,z
+          when after!=a,ao,i,j,o,w -> 45dB A>R@2/5 R-3
+          when after=i -> 45dB M+9 R-3
+          when after!=o -> 45dB A>R@2/5 M+9
+        end
         when three-ahead!=pause,A,O,p after=u -> 45dB S+21 M+11
         within after!=o
           when three-ahead=R,S,a -> 45dB A>R@1/2+1 R-3
@@ -2851,10 +2855,12 @@ within interior=at-least-35ms
               when word-type=rise two-back=nasals -> 45dB M+11 A>NA@2/5-1
               when two-back!=glides,s word-type!=rise phrase-type=exclamation after!=i -> 45dB M+11 A>NA@2/5-1
             end
-            when two-back!=glides,s word-type!=rise phrase-type!=exclamation three-ahead=e after!=e -> 45dB M+11 A>NA@2/5-1
-            when two-back=n,t word-type!=rise phrase-type!=exclamation three-ahead!=e two-ahead=s -> 45dB M+11 A>NA@2/5-1
-            when phrase-type!=exclamation three-ahead!=e two-ahead=s previous-stress=none two-back=nasals -> 45dB M+11 A>NA@2/5-1
-            when three-ahead!=stops,e,o word-type!=rise phrase-type!=exclamation two-ahead!=s two-back=e -> 45dB M+11 A>NA@2/5-1
+            within phrase-type!=exclamation
+              when two-back!=glides,s word-type!=rise three-ahead=e after!=e -> 45dB M+11 A>NA@2/5-1
+              when two-back=n,t word-type!=rise three-ahead!=e two-ahead=s -> 45dB M+11 A>NA@2/5-1
+              when three-ahead!=e two-ahead=s previous-stress=none two-back=nasals -> 45dB M+11 A>NA@2/5-1
+              when three-ahead!=stops,e,o word-type!=rise two-ahead!=s two-back=e -> 45dB M+11 A>NA@2/5-1
+            end
           end
         end
         within words-left=at-least-4
@@ -3791,9 +3797,11 @@ within previous-class!=vowel,glide
                 when interior=under-31ms -> tap S+21 A+16
                 otherwise -> tap A+16 M+15
               end
-              when two-ahead!=b,t before=l duration=under-70ms interior=at-least-50ms -> tap R-24 A>R@2/3
-              when two-ahead!=b before=l duration=under-70ms join=none -> tap S+21 M+11
-              when two-ahead!=b,t before=l duration=under-70ms -> omit
+              within before=l duration=under-70ms
+                when two-ahead!=b,t interior=at-least-50ms -> tap R-24 A>R@2/3
+                when two-ahead!=b join=none -> tap S+21 M+11
+                when two-ahead!=b,t -> omit
+              end
               within next-transition=under-90ms two-ahead=z before=vowels
                 when interior=under-21ms -> tap A>R@1/2+1 S+21
                 otherwise -> tap S+21 A+16
@@ -4501,9 +4509,7 @@ within interior=at-least-51ms
               end
               within previous-duration=under-169ms emphasis=none transition=at-least-17ms
                 within two-back!=Z next-duration=under-156ms word-accent!=unaccented
-                  within after=o before=t join!=none
-                    when stress=primary -> strong-tap A>R@2/5+1 R
-                  end
+                  when after=o before=t join!=none stress=primary -> strong-tap A>R@2/5+1 R
                 end
               end
               within duration=at-least-75ms previous-duration=under-169ms emphasis=none
@@ -5695,9 +5701,11 @@ within interior=at-least-35ms
             when before!=i two-ahead=fricatives -> tap M+11 R-10
             when three-ahead!=A,e,i,k,s,t,u,y two-ahead!=labials -> tap M+11 A>NA@2/5-1
           end
-          when previous-stress!=none two-back=A,I,a,e three-ahead=A,a,i,o,t before=i two-ahead=fricatives -> tap M+11 A>NA@2/5
-          when two-back=A,I,a,e three-ahead=A,a,i,o,t before=i phrase-type!=exclamation syllables-left=at-least-7 -> tap M+11 R-10
-          when three-ahead=A,a,i,o,t before=i phrase-type!=exclamation two-back=e after=e -> tap M+11 R-10
+          within three-ahead=A,a,i,o,t before=i
+            when previous-stress!=none two-back=A,I,a,e two-ahead=fricatives -> tap M+11 A>NA@2/5
+            when two-back=A,I,a,e phrase-type!=exclamation syllables-left=at-least-7 -> tap M+11 R-10
+            when phrase-type!=exclamation two-back=e after=e -> tap M+11 R-10
+          end
           within two-back=A,I,a,e three-ahead=A,a,i,o,t
             when before=i phrase-type!=exclamation two-back!=e three-ahead!=o -> tap M+11 R-10
             when before!=i two-back=glides -> tap M+11 R-10
@@ -6851,9 +6859,11 @@ within sound=r
           end
           within three-ahead!=t
             when two-ahead=b before=vowels -> omit
-            when syllable-from-end=under-10 two-ahead=t join=none -> omit
-            when two-ahead!=b,t syllable-from-end=under-10 before=l duration=under-70ms -> omit
-            when syllable-from-end=under-10 two-ahead=z before=vowels -> omit
+            within syllable-from-end=under-10
+              when two-ahead=t join=none -> omit
+              when two-ahead!=b,t before=l duration=under-70ms -> omit
+              when two-ahead=z before=vowels -> omit
+            end
             when two-back=R before=vowels join=none -> omit
             within two-ahead!=b,t,z syllable-from-end=under-10 before!=l
               when two-back=k stress=secondary before!=nasals -> omit
@@ -6956,9 +6966,7 @@ within sound=r
             when next-transition=at-least-20ms after=o three-ahead!=G before=y two-back=k two-ahead=pause -> omit
             when previous-duration=under-263ms next-transition=at-least-20ms two-ahead=j after=u before=u join=none -> omit
             within next-transition=at-least-20ms two-ahead!=j three-ahead=R
-              within before=y after=a stress!=primary
-                when onset=none -> omit
-              end
+              when before=y after=a stress!=primary onset=none -> omit
             end
             when two-ahead!=j three-ahead!=R before=labiodentals after=O stress=primary join!=none -> omit
             within previous-duration=under-263ms
@@ -7117,9 +7125,11 @@ within previous-class!=vowel,glide
         end
         within three-ahead!=t
           when two-ahead=b before=vowels -> omit
-          when syllable-from-end=under-10 two-ahead=t join=none -> omit
-          when two-ahead!=b,t syllable-from-end=under-10 before=l duration=under-70ms -> omit
-          when syllable-from-end=under-10 two-ahead=z before=vowels -> omit
+          within syllable-from-end=under-10
+            when two-ahead=t join=none -> omit
+            when two-ahead!=b,t before=l duration=under-70ms -> omit
+            when two-ahead=z before=vowels -> omit
+          end
           when two-back=R before=vowels join=none -> omit
           within two-ahead!=b,t,z syllable-from-end=under-10 before!=l
             when two-back=k stress=secondary before!=nasals -> omit
@@ -7284,9 +7294,11 @@ within interior=at-least-51ms
           when two-back=a before=t -> omit
           when two-back!=a,k before=velars stress!=primary after=a -> omit
         end
-        when before!=I,R,Y,j,l,r next-duration=under-342ms three-ahead!=I -> 0dB A R
-        when next-duration=under-342ms before=velars -> 0dB A R
-        when before!=I,R,Y,j,l,r next-duration=under-342ms after!=a previous-stress=none -> 0dB A R
+        within next-duration=under-342ms
+          when before!=I,R,Y,j,l,r three-ahead!=I -> 0dB A R
+          when before=velars -> 0dB A R
+          when before!=I,R,Y,j,l,r after!=a previous-stress=none -> 0dB A R
+        end
       end
       within previous-duration=at-least-263ms
         when before=O after=o or before!=A,O,S,Z,a,f,l,s,v,y,z after=ao -> 0dB A R

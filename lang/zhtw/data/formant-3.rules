@@ -188,9 +188,11 @@ within class=vowel,fricative
 end
 
 within sound=_D,_H,_T
-  when word-size=under-10 after=_x,_y before=_A -> point
-  when formants=4 word-size=under-10 rate!=8k before=_A -> point
-  when before!=_E,_S,_Z word-size=under-10 formants=at-least-4 rate=8k after!=_X,_y stress!=none,primary -> point
+  within word-size=under-10
+    when after=_x,_y before=_A -> point
+    when formants=4 rate!=8k before=_A -> point
+    when before!=_E,_S,_Z formants=at-least-4 rate=8k after!=_X,_y stress!=none,primary -> point
+  end
   when three-ahead!=_@,_B,_I,_U,_W,_c,_e,_i,_o after=_y two-back=_I,_b,_o,_s,_t,_z,edge two-ahead=_S,_e before=_A -> point
   within before!=_E,_S,_Z,_a formants=under-5 word-size=at-least-10
     when three-ahead!=_@,_B,_I,_U,_W,_c,_e,_i,_o after=_H,_X,_j,_q,_x two-back=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_c,_e,_i,_o,_u,edge -> point
@@ -207,16 +209,16 @@ within sound=_D,_H,_T
     end
   end
   within before!=voiced
-    within after=_S,_Z,_r
-      when two-ahead!=unlisted,_@,_U,_Z,_w,edge sound!=affricates -> release
+    within sound!=affricates
+      when after=_S,_Z,_r two-ahead!=unlisted,_@,_U,_Z,_w,edge -> release
+      when after=fricatives two-ahead=_U -> release
+      when after=_S,_Z,_r two-ahead=glides -> release
+      when after=fricatives formants=at-least-4 -> release
+      when after=diphthongs two-ahead!=unlisted,_@,_U,_Z,_u,_w,edge formants=at-least-4 -> release
+      when after=_S,_Z,_i,_r,_y two-ahead!=unlisted,_@,_U,_Z,_u,edge three-ahead!=_G -> release
+      when after!=unlisted,_B,_D,_O,_R,_T,_W,_a,_e,_j,_q two-ahead=_@ formants=at-least-4 -> release
+      when after!=diphthongs two-ahead=unlisted,_@,_Z,_u,edge formants=at-least-5 -> release
     end
-    when after=fricatives two-ahead=_U sound!=affricates -> release
-    when after=_S,_Z,_r two-ahead=glides sound!=affricates -> release
-    when after=fricatives formants=at-least-4 sound!=affricates -> release
-    when after=diphthongs two-ahead!=unlisted,_@,_U,_Z,_u,_w,edge formants=at-least-4 sound!=affricates -> release
-    when after=_S,_Z,_i,_r,_y two-ahead!=unlisted,_@,_U,_Z,_u,edge three-ahead!=_G sound!=affricates -> release
-    when after!=unlisted,_B,_D,_O,_R,_T,_W,_a,_e,_j,_q two-ahead=_@ formants=at-least-4 sound!=affricates -> release
-    when after!=diphthongs two-ahead=unlisted,_@,_Z,_u,edge formants=at-least-5 sound!=affricates -> release
     within after!=unlisted,_B,_D,_R,_S,_T,_Z,_a,_i,_j,_q,_r,_y
       when formants=at-least-4 sound!=affricates -> release
       when two-ahead!=unlisted,_@,_U,_Z,_u,_w,edge three-ahead!=_G sound!=affricates -> release
@@ -262,9 +264,7 @@ within sound=nasals
       when two-ahead!=unlisted,_B,_G,_H,_O,_R,_S,_Y,_Z,_a,_b,_e,_f,_g,_h,_i,_k,_m,_r,_v,_x,edge before=_Y stress=none -> release
       when before=_b -> release
     end
-    within before!=_a formants=at-least-5 two-ahead=_g
-      when three-ahead=vowels-or-pause -> release
-    end
+    when before!=_a formants=at-least-5 two-ahead=_g three-ahead=vowels-or-pause -> release
     within formants=at-least-5
       within two-ahead!=_g
         when three-ahead=_D before=diphthongs -> release
@@ -2312,9 +2312,7 @@ within sound=_@,_E,_R,_Y,_r,_u,_y
             within before!=_x
               when before=_w sound=fricatives -> 1700Hz
               within before!=_w
-                within before=_r stress=none sound!=fricatives
-                  when after!=fricatives -> 2400Hz,1800Hz
-                end
+                when before=_r stress=none sound!=fricatives after!=fricatives -> 2400Hz,1800Hz
                 when before=pause sound=fricatives -> 1700Hz
               end
             end
@@ -3940,9 +3938,7 @@ within class!=vowel,fricative
       within two-ahead!=unlisted,_@,_U,_Z,_u,_w,edge
         within sound=affricates
           when join=word two-ahead=_a -> 2500Hz
-          within join!=word two-back=_X three-ahead=_G
-            when after!=voiced -> 2500Hz
-          end
+          when join!=word two-back=_X three-ahead=_G after!=voiced -> 2500Hz
           otherwise -> omit
         end
         when formants=under-4 -> alt(2200Hz)

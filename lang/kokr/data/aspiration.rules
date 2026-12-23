@@ -90,15 +90,11 @@ within sound=stops
               within three-ahead!=g,ph
                 when two-back=l after=_U or two-back=s after=ng -> 0dB A R
               end
-              within two-back!=k,l,s after=edge three-ahead=_o
-                when before=voiced -> 0dB A R
-              end
+              when two-back!=k,l,s after=edge three-ahead=_o before=voiced -> 0dB A R
             end
           end
           within two-back!=k,l,s three-ahead=_a after=_a
-            within syllable-size=under-3 before=d two-ahead!=voiced
-              when next-stress=none -> 0dB A R
-            end
+            when syllable-size=under-3 before=d two-ahead!=voiced next-stress=none -> 0dB A R
           end
           within before=coronals
             when two-ahead!=fricatives before=stops -> 0dB A R
@@ -648,9 +644,11 @@ within sound=vowels
             when two-back=_E,_e,_i,_o,_u,g,n,ng onset=none -> steady S+1 R
             when two-back!=_E,_e,_i,_o,_u,g,n,ng syllable-size=under-3 before=_e -> steady S+1 R
           end
-          when after!=pause sound!=_i,_u join=phrase onset!=none -> 48dB S A 34dB +1ms R
-          when sound!=_i join=phrase onset!=none after=_a -> 51dB S A 34dB +1ms R
-          when after!=pause sound!=_i join=phrase onset!=none -> 53dB S A 34dB +1ms R
+          within join=phrase onset!=none
+            when after!=pause sound!=_i,_u -> 48dB S A 34dB +1ms R
+            when sound!=_i after=_a -> 51dB S A 34dB +1ms R
+            when after!=pause sound!=_i -> 53dB S A 34dB +1ms R
+          end
           within sound!=_i join!=phrase after=fricatives
             when two-back=g,th onset=none or two-back=kh before=_A -> steady S+1 R
           end
@@ -814,9 +812,7 @@ within sound=vowels
         when three-ahead=tt before=_W sound=_a -> steady S+1 NA
         within three-ahead=t
           when two-ahead=g before=d -> steady S+1 NA
-          within two-ahead=S previous-stress=primary two-back!=voiced
-            when sound=_e -> steady S+1 NA
-          end
+          when two-ahead=S previous-stress=primary two-back!=voiced sound=_e -> steady S+1 NA
         end
         within before=ph
           when three-ahead=_u sound=_u or three-ahead=k two-ahead=d -> steady S+1 NA
@@ -887,12 +883,14 @@ within sound=vowels
           when syllable-size=at-least-5 three-ahead=ph before=th -> steady S+1 NA
         end
         when before!=b,ph two-ahead=g three-ahead=t -> steady S+1 NA
-        when three-ahead!=Z,ph syllable-size=at-least-5 two-ahead!=g before=SS sound=_e -> steady S+1 NA
-        when two-ahead!=unlisted,g,m,s,th,w,edge before!=SS,b,ph syllable-size=at-least-5 three-ahead=p sound=_A -> steady S+1 NA
-        when before!=SS,b,ph three-ahead!=Z,p,ph syllable-size=at-least-5 two-ahead=_e sound!=_A -> steady S+1 NA
-        when three-ahead!=Z,p,ph syllable-size=at-least-5 two-ahead!=g before=l sound=_U -> steady S+1 NA
-        when syllable-size=at-least-5 three-ahead!=p,ph two-ahead!=g before=ss sound=_o next-join!=none -> steady S+1 NA
-        when three-ahead!=Z,p,ph syllable-size=at-least-5 two-ahead!=g before=m sound=_e -> steady S+1 NA
+        within syllable-size=at-least-5
+          when three-ahead!=Z,ph two-ahead!=g before=SS sound=_e -> steady S+1 NA
+          when two-ahead!=unlisted,g,m,s,th,w,edge before!=SS,b,ph three-ahead=p sound=_A -> steady S+1 NA
+          when before!=SS,b,ph three-ahead!=Z,p,ph two-ahead=_e sound!=_A -> steady S+1 NA
+          when three-ahead!=Z,p,ph two-ahead!=g before=l sound=_U -> steady S+1 NA
+          when three-ahead!=p,ph two-ahead!=g before=ss sound=_o next-join!=none -> steady S+1 NA
+          when three-ahead!=Z,p,ph two-ahead!=g before=m sound=_e -> steady S+1 NA
+        end
         when two-ahead=unlisted,m,s,th,w,edge before=d,g,k,kh,th sound=_i next-join!=none -> steady S+1 NA
         when sound=_i before=glides -> steady A+1 NA
         when two-ahead=unlisted,m,s,th,w,edge before!=d,g,k,kh,th sound!=_E -> steady S+1 NA

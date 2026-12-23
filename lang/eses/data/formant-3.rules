@@ -18,9 +18,7 @@ within sound=a
           when word=only two-back=B,D,G,T,b,j,l,m,n,o,r,s,t,w,y,edge -> point
         end
         within stress=none next-transition=6ms word!=only
-          within segment-index=under-2 after=m before=vowels
-            when next-join=syllable -> point
-          end
+          when segment-index=under-2 after=m before=vowels next-join=syllable -> point
         end
         when next-transition=6ms transition=under-37ms before!=i,o two-ahead=t three-ahead=glides -> release
         within stress=none next-transition=6ms word!=only
@@ -40,9 +38,7 @@ within sound=a
         when next-transition=at-least-10ms before=a transition=under-64ms word-accent=weak interior=under-23ms -> point
         when transition=under-64ms two-ahead!=B,L,R,S,T,Y,g,k,l,m,n,p,s,t,z,v,Z,J two-back!=m,y -> release
         within next-transition=at-least-10ms before=a transition=under-64ms
-          within word-accent!=weak segment-index=at-least-3 after=m
-            when stress=none -> point
-          end
+          when word-accent!=weak segment-index=at-least-3 after=m stress=none -> point
         end
         when before=a transition=at-least-64ms stress=none after=L,N -> point
       end
@@ -50,10 +46,12 @@ within sound=a
     within after=unlisted,D,R,T,d,i,l,n,r,s,t,u,w,y,z,ng
       within interior=under-23ms
         when after=R,r -> at-release
-        when after=w interior=under-21ms two-ahead=i before=liquids -> release
-        when interior=under-21ms two-ahead=y before=liquids -> release
-        when after=w before=R,a,i,o,r interior=under-21ms stress=none -> point
-        when before=rhotics interior=under-21ms two-ahead!=unlisted,L,Y,b,d,g,i,r,y,z,ng,edge -> point
+        within interior=under-21ms
+          when after=w two-ahead=i before=liquids -> release
+          when two-ahead=y before=liquids -> release
+          when after=w before=R,a,i,o,r stress=none -> point
+          when before=rhotics two-ahead!=unlisted,L,Y,b,d,g,i,r,y,z,ng,edge -> point
+        end
         within after=w before=R,a,i,o,r
           when interior=at-least-21ms next-join=none two-back!=hissing -> point
           when next-join!=none before=liquids stress=none -> point
@@ -386,9 +384,7 @@ within sound=t
         within two-back!=B,D,i,Z previous-stress!=none two-ahead=B,D,G,L,T,r,s,t
           when word-size=under-10 syllable-index=at-least-4 stress!=none -> point
         end
-        within two-ahead=N,R,m,n,p,J two-back!=B,D,i,Z previous-stress!=none
-          when stress!=none -> point
-        end
+        when two-ahead=N,R,m,n,p,J two-back!=B,D,i,Z previous-stress!=none stress!=none -> point
         within two-ahead!=B,D,G,L,N,R,T,f,j,m,n,p,r,s,t,z,v,J
           when syllable-from-end=at-least-9 -> point
           within syllable-from-end=under-8 stress=none two-back=vowels
@@ -1262,9 +1258,11 @@ within sound=o
         end
       end
       within stress!=none
-        when before=liquids after=unlisted,B,R,b,i,m,o,p,r,u,w,y,ng two-back=d,l two-ahead!=e -> glide(2550Hz,2500Hz,19ms)
-        when after=unlisted,B,R,b,i,m,o,p,r,u,w,y,ng two-back!=d,l three-ahead=p before=R -> 2525Hz
-        when before=liquids after=unlisted,B,R,b,i,m,o,p,r,u,w,y,ng -> 2550Hz
+        within after=unlisted,B,R,b,i,m,o,p,r,u,w,y,ng
+          when before=liquids two-back=d,l two-ahead!=e -> glide(2550Hz,2500Hz,19ms)
+          when two-back!=d,l three-ahead=p before=R -> 2525Hz
+          when before=liquids -> 2550Hz
+        end
         within before!=B,R,b,f,m,o,p,r word-accent!=weak interior=under-16ms
           when after!=unlisted,pause,B,R,b,i,m,o,p,r,u,w,y,ng -> 2450Hz
           otherwise -> 2475Hz
@@ -1947,9 +1945,7 @@ within sound=t
         when three-ahead!=j syllable-index=at-least-7 word-size=under-9 stress!=none rate=8k previous-stress=none -> 2400Hz
         when syllable-index=at-least-7 word-size=at-least-9 two-ahead=a next-stress=primary previous-stress!=none -> 2400Hz
         within word-size=at-least-9 two-ahead=a next-stress!=primary
-          within syllable-index=at-least-9 stress=none previous-stress=none
-            when formants=under-5 -> 2400Hz
-          end
+          when syllable-index=at-least-9 stress=none previous-stress=none formants=under-5 -> 2400Hz
         end
         within after=S next-join=none
           when three-ahead!=j or two-ahead=fricatives -> omit
@@ -2224,9 +2220,7 @@ within sound=t
   within before!=unlisted,D,R,T,Y,d,g,n,r,s,t,u,w,z,edge
     within formants=under-4
       when interior=under-25ms -> 3600Hz
-      within before=y
-        when join=none,syllable after=vowels -> 3600Hz,2800Hz
-      end
+      when before=y join=none,syllable after=vowels -> 3600Hz,2800Hz
       within before!=pause,L,S,a,e,f,i,j,k,o,p,y after=vowels
         when two-ahead!=a or before=B -> 3600Hz,2800Hz
         within previous-duration=under-44ms previous-stress=none next-stress=none

@@ -37,11 +37,13 @@ when sound=S,f,n,s,t,x,X before=m voice=regular-female -> idle*2
 when sound=E before=fricatives voice=regular-female -> idle*2
 when sound=l before=j two-ahead=vowels-and-glides -> idle*2
 when sound=@,A,a,i,j,w before!=plain-or-j next-join!=word -> idle+200Hz*2
-when before=m voice!=regular-female next-join=word nucleus!=no -> idle+100Hz*2
-when sound=E,E:,I,Y,e,oe,y before=m voice!=regular-female nucleus!=no -> idle+150Hz*2
-when before=m after=p voice!=regular-female nucleus!=no -> idle+250Hz*2
-when sound=@,A,R,a,i,j,w before=m voice!=regular-female nucleus!=no -> idle+200Hz*2
-when before=m voice!=regular-female nucleus!=no -> idle+250Hz*2
+within before=m voice!=regular-female nucleus!=no
+  when next-join=word -> idle+100Hz*2
+  when sound=E,E:,I,Y,e,oe,y -> idle+150Hz*2
+  when after=p -> idle+250Hz*2
+  when sound=@,A,R,a,i,j,w -> idle+200Hz*2
+  otherwise -> idle+250Hz*2
+end
 when sound=G before=m next-join=word,pause -> narrow(30Hz)*2
 when before=m voice=regular-female next-join=word,pause -> idle*2
 when sound=E,E:,I,Y,e,oe,y before=m voice=regular-female -> idle+150Hz*2
@@ -51,47 +53,63 @@ when before=m voice=regular-female -> idle+250Hz*2
 when sound=G before=plain-right nucleus=no -> narrow(30Hz)*2
 when sound=l two-ahead=vowels-and-glides voice=regular-female -> idle*2
 when sound=G before=plain-right voice=regular-female -> idle-30Hz*2
-when sound=@,A,R,a,i,j,w before=j two-ahead=nasals same-word-ahead!=no -> idle+200Hz*2
-when sound=@,A,R,a,i,j,w before=j voice=regular-female stress=none -> idle*2
-when sound=@,A,R,a,i,j,w before=j stress=none -> idle+100Hz*2
+within sound=@,A,R,a,i,j,w before=j
+  when two-ahead=nasals same-word-ahead!=no -> idle+200Hz*2
+  when voice=regular-female stress=none -> idle*2
+  when stress=none -> idle+100Hz*2
+end
 when sound=A two-back=labiodentals two-ahead=m voice=regular-female -> idle*2
 when sound=@,A,R,a,i,j,w before=j after=x two-ahead!=nasals -> idle+200Hz*2
 when sound=@,A,R,a,i,j,w before=j voice=regular-female -> idle*2
 when sound=@,A,R,a,i,j,w before=j -> idle+100Hz*2
 when sound=A after=liquids voice!=regular-female nucleus!=no same-syllable-ahead=no -> idle+100Hz*2
 when sound!=E,E:,I,OE,Y,e,oe,y before=j two-ahead=nasals -> idle+200Hz*2
-when sound=w after!=stops voice!=regular-female nucleus=no -> idle+100Hz*2
-when sound!=l before=plain-right voice!=regular-female nucleus=no -> idle*2
-when sound=E,Y before=unvoiced-or-pause,edge voice!=regular-female -> idle+100Hz*2
-when sound=E before=plain-right two-ahead=nasals -> idle+150Hz*2
-when sound=A before=R,w after!=Z two-ahead=nasals voice!=regular-female -> idle+200Hz*2
-when sound=I before=liquids after=A,f,g,p,t two-ahead=nasals voice!=regular-female -> idle+150Hz*2
-when sound=O before=unvoiced-or-pause,edge voice!=regular-female same-syllable-ahead=no -> idle+100Hz*2
-when sound=O before=plain-or-j two-ahead=nasals voice!=regular-female -> idle+250Hz*2
-when sound!=Y before=liquids after!=A,f,g,p,t voice!=regular-female same-syllable-ahead=no -> idle+100Hz*2
+within voice!=regular-female
+  when sound=w after!=stops nucleus=no -> idle+100Hz*2
+  when sound!=l before=plain-right nucleus=no -> idle*2
+  when sound=E,Y before=unvoiced-or-pause,edge -> idle+100Hz*2
+end
+within two-ahead=nasals
+  when sound=E before=plain-right -> idle+150Hz*2
+  when sound=A before=R,w after!=Z voice!=regular-female -> idle+200Hz*2
+  when sound=I before=liquids after=A,f,g,p,t voice!=regular-female -> idle+150Hz*2
+end
+within voice!=regular-female
+  when sound=O before=unvoiced-or-pause,edge same-syllable-ahead=no -> idle+100Hz*2
+  when sound=O before=plain-or-j two-ahead=nasals -> idle+250Hz*2
+  when sound!=Y before=liquids after!=A,f,g,p,t same-syllable-ahead=no -> idle+100Hz*2
+end
 when sound=I before=liquids after!=m,s,v two-ahead=m -> idle+150Hz*2
-when sound=a before=plain-or-j after=l two-ahead=nasals voice!=regular-female -> idle+200Hz*2
-when sound!=Y before!=E~,G,j,l,n,o~,r,unlisted after!=Z voice!=regular-female nucleus!=no same-syllable-ahead=no -> idle+100Hz*2
-when before=plain-right voice!=regular-female next-join!=none nucleus=no -> idle+100Hz*2
+within voice!=regular-female
+  when sound=a before=plain-or-j after=l two-ahead=nasals -> idle+200Hz*2
+  when sound!=Y before!=E~,G,j,l,n,o~,r,unlisted after!=Z nucleus!=no same-syllable-ahead=no -> idle+100Hz*2
+  when before=plain-right next-join!=none nucleus=no -> idle+100Hz*2
+end
 when before=plain-right after!=Z two-ahead!=m,n voice=regular-female -> idle*2
 when sound=U before!=E~,G,l,n,o~,r,unlisted after!=nasals two-ahead=m -> idle+250Hz*2
 when sound!=A,E:,E~,O,OE,Y,Z,a~,oe,oe~,o~,edge,unlisted before!=E~,G,j,l,n,o~,r,unlisted after!=postalveolars two-ahead=m voice=regular-female -> idle*2
 when sound=E~,G,O,U,Z,a~,b,o,oe~,o~,u,v,edge,unlisted before=j voice=regular-female -> idle*2
 when sound=E~,G,O,U,Z,a~,b,o,oe~,o~,u,v,edge,unlisted before=j -> idle+100Hz*2
 when sound=E,E:,I,OE,Y,e,oe,y before!=plain-right next-join!=word -> idle+150Hz*2
-when sound=Y before=plain-right two-ahead=nasals voice!=regular-female -> idle+150Hz*2
-when before=liquids two-ahead=nasals voice!=regular-female nucleus!=no same-syllable-ahead=no -> idle+200Hz*2
-when before=plain-right two-ahead=nasals voice!=regular-female nucleus!=no same-syllable-ahead=no -> idle+250Hz*2
+within two-ahead=nasals voice!=regular-female
+  when sound=Y before=plain-right -> idle+150Hz*2
+  when before=liquids nucleus!=no same-syllable-ahead=no -> idle+200Hz*2
+  when before=plain-right nucleus!=no same-syllable-ahead=no -> idle+250Hz*2
+end
 when sound=A before!=pause,E~,G,S,f,k,n,o~,p,s,t,x,X,edge,unlisted two-ahead=m -> idle+200Hz*2
-when sound=@,A,a before=plain-or-j two-ahead=nasals voice!=regular-female -> idle+200Hz*2
-when sound=I,OE before=plain-right two-ahead=nasals voice!=regular-female -> idle+150Hz*2
-when before=plain-right two-ahead=nasals voice!=regular-female nucleus!=no -> idle+250Hz*2
+within two-ahead=nasals voice!=regular-female
+  when sound=@,A,a before=plain-or-j -> idle+200Hz*2
+  when sound=I,OE before=plain-right -> idle+150Hz*2
+  when before=plain-right nucleus!=no -> idle+250Hz*2
+end
 when sound!=pause,S,d,f,g,k,l,m,n,p,r,s,t,x,z,X voice!=regular-female next-join=word -> idle+100Hz*2
 when sound=E,E:,I,OE,Y,e,oe,y before!=plain-right -> idle*2
 when sound=O before=unvoiced-or-pause,d,g two-ahead=n -> idle*2
-when before=plain-right voice!=regular-female nucleus!=no -> idle+100Hz*2
-when before=@,A,E,E:,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,u,y voice!=regular-female -> idle*2
-when before=plain-right voice!=regular-female -> idle+100Hz*2
+within voice!=regular-female
+  when before=plain-right nucleus!=no -> idle+100Hz*2
+  when before=@,A,E,E:,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,u,y -> idle*2
+  when before=plain-right -> idle+100Hz*2
+end
 when sound=a before!=Z,a~,b,l,oe~,r,v,w,z,edge after=d,g,j,n,v,z -> idle*2
 when sound=U before=plain-or-j after=Z two-ahead!=m -> idle+250Hz*2
 when before=plain-right after=Z two-ahead!=m -> idle*2
@@ -121,11 +139,13 @@ when sound=o,u before=nasals -> idle+100Hz*2
 when sound!=E~,G,O,R,U,j,m,o~,w,edge,unlisted -> idle*2
 when sound!=R,j,w before=nasals -> idle+100Hz*2
 when sound=O two-ahead!=nasals -> idle*2
-when sound=R after=n next-join!=none -> idle*2
-when sound=R before=n after!=E,I,O,OE,U,a,b,e,i,m,r,s,y,X next-join!=word -> idle+100Hz*2
-when sound=R before=n -> idle*2
-when sound=R after=p -> idle+100Hz*2
-when sound=R -> idle*2
+within sound=R
+  when after=n next-join!=none -> idle*2
+  when before=n after!=E,I,O,OE,U,a,b,e,i,m,r,s,y,X next-join!=word -> idle+100Hz*2
+  when before=n -> idle*2
+  when after=p -> idle+100Hz*2
+  otherwise -> idle*2
+end
 when sound=nasals after!=d,m,v -> idle+100Hz*2
 when sound=w after=stops -> keep*2
 when sound=w or sound!=O,j after=R,S,b,f,g,k,l,n,p,r,s,z -> idle*2
@@ -965,10 +985,12 @@ within class=glide,nasal,fricative,pause
         within next-onset=h -> keep*2,...
             when after=@ voice!=female formants=at-least-5 -> tilt(-21)*2
             when after=@ next-transition=under-75ms formants=at-least-5 -> tilt(-22)*2
-            when after=@ next-transition=under-75ms -> idle+23dB*2
-            when next-transition=under-75ms formants=at-least-5 -> tilt(-34)*2
-            when after=glides next-transition=under-75ms -> idle+19dB*2
-            when next-transition=under-75ms -> idle+22dB*2
+            within next-transition=under-75ms
+              when after=@ -> idle+23dB*2
+              when formants=at-least-5 -> tilt(-34)*2
+              when after=glides -> idle+19dB*2
+              otherwise -> idle+22dB*2
+            end
         end
         when next-transition=under-75ms -> keep*2
     end

@@ -108,17 +108,13 @@ within tail=at-least-3ms
         end
         within stress=none
           when after=e before=voiced-fricatives sound=voiced -> point
-          within after!=nasals,E next-join=none sound!=voiced
-            when before!=voiced -> point
-          end
+          when after!=nasals,E next-join=none sound!=voiced before!=voiced -> point
         end
       end
       within before!=unlisted,L,N,S,s,t,y,edge interior=at-least-65ms stress=none
         when after!=nasals,vowels next-join!=none sound=voiced -> point
       end
-      within stress=none after!=nasals,vowels before!=voiced
-        when sound!=voiced -> point
-      end
+      when stress=none after!=nasals,vowels before!=voiced sound!=voiced -> point
     end
     when before!=voiced sound=voiced -> end
     when before=sibilants first-word!=no stress!=none after!=voiced -> point
@@ -167,9 +163,7 @@ within tail=at-least-3ms
       end
       within sound=alveolars
         when after!=alveolars before!=S,Z,d,t -> end
-        within before=voiceless-fricatives after=voiced next-join=none
-          when sound=voiced -> end
-        end
+        when before=voiceless-fricatives after=voiced next-join=none sound=voiced -> end
         within after!=alveolars
           when before=voiced-fricatives next-join=none sound!=voiced -> end
           when sound!=voiced before!=voiced -> point
@@ -224,16 +218,16 @@ within tail=at-least-3ms
   end
   when before=unlisted,S,edge after=alveolars sound=s,t -> point
   when sound=alveolars after=liquids -> end
-  when before!=pause,G,g,i,n,s,t,z after=alveolars transition=under-3ms sound=alveolars -> at-end
-  when before=k after=alveolars transition=under-3ms -> point
-  when after=alveolars sound=alveolars -> end
-  when before=k after=alveolars -> point
+  within after=alveolars
+    when before!=pause,G,g,i,n,s,t,z transition=under-3ms sound=alveolars -> at-end
+    when before=k transition=under-3ms -> point
+    when sound=alveolars -> end
+    when before=k -> point
+  end
   within before=L,N,R,S,Z
     within sound=alveolars
       within before!=R,S interior=under-60ms duration=under-16ms
-        within stress=none two-ahead=Z,a,d,e,g,i,m,s,t,u,w,y sound=voiced
-          when after=nasals -> point
-        end
+        when stress=none two-ahead=Z,a,d,e,g,i,m,s,t,u,w,y sound=voiced after=nasals -> point
       end
       within interior=under-60ms
         within before=voiced
@@ -399,9 +393,7 @@ within sound=alveolars
   within sound!=liquids
     when after=c,o next-join!=syllable before=velars sound!=fricatives -> point
     within before=pause,G,a,b,f,g,k,m,p,v after=c,o interior=under-16ms
-      within next-join!=syllable two-back=k two-ahead=E,o,u,w,y
-        when sound!=fricatives -> point
-      end
+      when next-join!=syllable two-back=k two-ahead=E,o,u,w,y sound!=fricatives -> point
     end
   end
   when before=b,g,k,p sound!=fricatives,liquids after=c,o next-join!=syllable two-back!=k stress=none join=none -> point
@@ -412,11 +404,13 @@ within sound=alveolars
       when before!=G,R,i,l,m,r interior=at-least-16ms next-join=syllable stress=none sound!=fricatives -> point
     end
     when after=c,o interior=at-least-16ms next-join=syllable stress!=none before=velars -> point
-    when before=G,b,f,g,k,p,v after=c,o interior=at-least-16ms stress=none sound!=fricatives -> point
-    when after=pause,G,R,a,b,f,g,i,k,l,m,p,r,v,y,edge previous-duration=under-65ms before=velars sound!=fricatives -> point
-    when after=i previous-duration=under-65ms before=stops sound!=fricatives stress=none -> point
-    when before=b,f,v after=i previous-duration=under-65ms sound!=fricatives stress=none -> point
-    when after=pause,G,R,a,b,f,g,i,k,l,m,p,r,v,y,edge two-back=a,c,o,u,edge before=velar-stops sound!=fricatives -> point
+    within sound!=fricatives
+      when before=G,b,f,g,k,p,v after=c,o interior=at-least-16ms stress=none -> point
+      when after=pause,G,R,a,b,f,g,i,k,l,m,p,r,v,y,edge previous-duration=under-65ms before=velars -> point
+      when after=i previous-duration=under-65ms before=stops stress=none -> point
+      when before=b,f,v after=i previous-duration=under-65ms stress=none -> point
+      when after=pause,G,R,a,b,f,g,i,k,l,m,p,r,v,y,edge two-back=a,c,o,u,edge before=velar-stops -> point
+    end
     within before=pause,G,R,a,b,f,g,i,k,l,m,p,r,v
       when before=G,b,f,p,v after=i two-back=a,c,o,u,edge stress=none sound!=fricatives -> point
       when after!=unlisted,E,L,N,S,Z,d,e,n,s,t,u,w,z before=G next-join=none join=none sound!=fricatives -> point
@@ -432,9 +426,7 @@ within sound=alveolars
       within after=i
         when previous-stress=none join=none stress=none before=fricatives sound!=fricatives -> point
         within previous-duration=at-least-65ms two-back!=a,c,o,u,edge previous-stress=none
-          within join=none stress=none before=nasals
-            when sound!=fricatives -> point
-          end
+          when join=none stress=none before=nasals sound!=fricatives -> point
         end
       end
     end
@@ -450,9 +442,11 @@ within sound=alveolars
         when next-class!=vowel,liquid,nasal stress=none -> point
       end
     end
-    when after=E,L,N,S,Z,e interior=under-16ms before=G sound!=fricatives -> point
-    when before=pause,a,b,f,g,k,m,p,v after=E,e interior=under-16ms next-join=syllable -> point
-    when after=E,L,N,S,Z,e interior=under-16ms next-join=syllable before=b,f,v stress=none -> point
+    within interior=under-16ms
+      when after=E,L,N,S,Z,e before=G sound!=fricatives -> point
+      when before=pause,a,b,f,g,k,m,p,v after=E,e next-join=syllable -> point
+      when after=E,L,N,S,Z,e next-join=syllable before=b,f,v stress=none -> point
+    end
   end
   within before!=d,n,s,t,z sound!=liquids after=E,L,N,S,Z,e interior=under-16ms
     when next-join=syllable before=stops stress=none -> point
@@ -467,9 +461,11 @@ within sound=alveolars
     end
     when after=E,L,N,S,Z,e interior=at-least-16ms sound!=fricatives next-class!=vowel,liquid before=velars -> point
     when after=d,n,s,t,z next-join=syllable before=velars -> point
-    when before=pause,G,a,b,f,g,i,k,p,v after=d,n,s,t,z next-join=syllable stress=none sound!=fricatives -> point
-    when after=alveolars sound!=fricatives before=G -> point
-    when before=b,f,g,i,k,p,v after=d,n,s,t,z sound!=fricatives stress=none -> point
+    within sound!=fricatives
+      when before=pause,G,a,b,f,g,i,k,p,v after=d,n,s,t,z next-join=syllable stress=none -> point
+      when after=alveolars before=G -> point
+      when before=b,f,g,i,k,p,v after=d,n,s,t,z stress=none -> point
+    end
   end
   when before!=d,n,s,t,z sound!=liquids after=d,n,s,t,z -> at-release
   within sound!=liquids after=unlisted,d,n,s,t,u,w,z next-duration=under-25ms before=b,f,m,p,v
@@ -498,9 +494,7 @@ within sound!=alveolars
     when before=palatals -> point
   end
   within sound=i
-    within after=alveolars
-      when before=E,a,e,u,unlisted,c,o,edge stress=none after!=liquids -> at-release
-    end
+    when after=alveolars before=E,a,e,u,unlisted,c,o,edge stress=none after!=liquids -> at-release
     within interior=under-16ms
       when after=pause,G,N,S,Z,g,k join!=word before=a,c,e stress=none -> at-release
     end
@@ -535,9 +529,11 @@ within sound!=alveolars
   within sound=E,a,e,o,u after=alveolars before=unlisted,b,c,f,m,o,p,u,v,w,edge
     when stress=none two-ahead!=i,y or sound!=o stress=none -> point
   end
-  when before=R,d,r,s,t,z sound=o two-ahead!=i,y after=pause -> release
-  when stress=none after=pause,b,c,f,m,o,p,u,v,w before=R,d,r,s,t,z sound=o -> at-release
-  when before=R,d,r,s,t,z sound=c two-ahead!=i after=pause -> release
+  within before=R,d,r,s,t,z
+    when sound=o two-ahead!=i,y after=pause -> release
+    when stress=none after=pause,b,c,f,m,o,p,u,v,w sound=o -> at-release
+    when sound=c two-ahead!=i after=pause -> release
+  end
   within sound=E,a,c,e,o,u stress=none after=pause,b,c,f,i,m,o,p,u,v,w,y
     within before=R,d,r,s,t,z after!=i,y
       when before=liquids or after!=pause -> at-release
@@ -549,9 +545,11 @@ within sound!=alveolars
     when before=b,f,m,o,p,v sound!=u two-ahead!=i,y -> point
     when next-class=liquid,nasal,fricative after=b,c,f,m,o,p,u,v,w -> at-release
   end
-  when sound=E,a,c,e,i,o interior=under-92ms before!=pause,u,w after!=b,c,f,m,o,p,u,v,w two-ahead=i,y -> release
-  when sound=E,a,c,e,o stress=none after=pause,i,y next-class!=liquid,nasal,fricative interior=under-92ms before=c -> point
-  when sound=E,a,c,e,i,o interior=under-92ms before!=pause,u,w after=pause,i,y -> release
+  within interior=under-92ms
+    when sound=E,a,c,e,i,o before!=pause,u,w after!=b,c,f,m,o,p,u,v,w two-ahead=i,y -> release
+    when sound=E,a,c,e,o stress=none after=pause,i,y next-class!=liquid,nasal,fricative before=c -> point
+    when sound=E,a,c,e,i,o before!=pause,u,w after=pause,i,y -> release
+  end
   within sound=E,a,c,e,o,u stress=none
     within after=pause,b,c,f,i,m,o,p,u,v,w,y before=unlisted,L,N,S,Z,c,i,y,edge next-class!=liquid,nasal,fricative
       when interior=under-92ms -> at-release
@@ -1144,10 +1142,12 @@ within tail=at-least-3ms
             otherwise -> 1100Hz,1550Hz
           end
         end
-        when previous-class!=liquid,nasal,fricative before=c after=vowels -> 1075Hz
-        when after!=b,f,p,v,w previous-class!=liquid,nasal,fricative before=c -> 1000Hz
-        when previous-class!=liquid,nasal,fricative after=vowels -> 1400Hz
-        when after!=b,f,p,v,w previous-class!=liquid,nasal,fricative -> 1325Hz
+        within previous-class!=liquid,nasal,fricative
+          when before=c after=vowels -> 1075Hz
+          when after!=b,f,p,v,w before=c -> 1000Hz
+          when after=vowels -> 1400Hz
+          when after!=b,f,p,v,w -> 1325Hz
+        end
         within after!=nasals
           when before!=c,y -> glide(1500Hz,1550Hz,16ms)
           when before=glides -> 1500Hz
@@ -1882,9 +1882,7 @@ within tail=at-least-3ms
           end
           otherwise -> 1725Hz
         end
-        within interior=under-65ms after=nasals sound!=voiced
-          when before!=voiced -> omit
-        end
+        when interior=under-65ms after=nasals sound!=voiced before!=voiced -> omit
         within before!=palatals
           when interior=under-65ms before!=fricatives after=vowels -> glide(1900Hz,2000Hz,17ms)
           within before!=fricatives stress!=none
@@ -1899,10 +1897,12 @@ within tail=at-least-3ms
             when after=nasals before!=fricatives -> omit
             when after=E -> 1900Hz,2000Hz
           end
-          when after=vowels before!=fricatives -> 1900Hz,2000Hz
-          when stress!=none before!=fricatives after=L,S,Z -> 1800Hz,1900Hz
-          when interior=at-least-65ms before!=fricatives after=nasals -> 1900Hz
-          when stress!=none before!=fricatives -> 1900Hz,2000Hz
+          within before!=fricatives
+            when after=vowels -> 1900Hz,2000Hz
+            when stress!=none after=L,S,Z -> 1800Hz,1900Hz
+            when interior=at-least-65ms after=nasals -> 1900Hz
+            when stress!=none -> 1900Hz,2000Hz
+          end
         end
       end
     end
@@ -2062,12 +2062,14 @@ within tail=at-least-3ms
           when before!=S,Z,d,t sound=voiced -> 1750Hz
           otherwise -> 1800Hz
         end
-        when after=nasals two-ahead=o before=R,l,r -> 1500Hz
-        when duration=under-47ms after=nasals two-ahead=o before=alveolars -> 1360Hz
-        when after=nasals two-ahead=u before=R,l,r -> 1500Hz
-        when duration=under-47ms after=nasals two-ahead=u before=alveolars -> 1360Hz
-        when after=nasals two-ahead=c before=R,l,r -> 1500Hz
-        when duration=under-47ms after=nasals two-ahead=c before=alveolars -> 1360Hz
+        within after=nasals
+          when two-ahead=o before=R,l,r -> 1500Hz
+          when duration=under-47ms two-ahead=o before=alveolars -> 1360Hz
+          when two-ahead=u before=R,l,r -> 1500Hz
+          when duration=under-47ms two-ahead=u before=alveolars -> 1360Hz
+          when two-ahead=c before=R,l,r -> 1500Hz
+          when duration=under-47ms two-ahead=c before=alveolars -> 1360Hz
+        end
         when sound=alveolars after=fricatives before=fricatives -> 1800Hz
         within duration=under-47ms sound=alveolars after=alveolars
           when before=S,d,t or before=fricatives sound=voiced -> omit
@@ -2077,9 +2079,7 @@ within tail=at-least-3ms
         within duration=under-47ms
           within sound=alveolars
             within before=fricatives
-              within after=voiced next-join=none sound!=voiced
-                when before=voiced -> 1750Hz
-              end
+              when after=voiced next-join=none sound!=voiced before=voiced -> 1750Hz
               when sound!=voiced before!=voiced -> 1800Hz
               within after!=voiced
                 when stress!=none -> 1700Hz,1800Hz
@@ -2457,9 +2457,7 @@ within tail=at-least-3ms
         end
         when after=a before!=voiced sound=voiced -> 1700Hz,1800Hz
         when interior=under-60ms before=voiced-fricatives previous-class=vowel,glide,fricative after=a stress!=none -> 1700Hz,1800Hz
-        within stress!=none after=fricatives before!=voiced
-          when sound=voiced -> 1700Hz,1800Hz
-        end
+        when stress!=none after=fricatives before!=voiced sound=voiced -> 1700Hz,1800Hz
         within interior=under-60ms
           within before=voiced-fricatives previous-class=vowel,glide,fricative stress!=none
             when after=glides sound!=voiced -> 1900Hz,1800Hz
@@ -2677,9 +2675,7 @@ within tail=at-least-3ms
         end
         when sound!=alveolars,g tail=under-30ms carry!=after-one before=liquids after=fricatives join!=none -> 1700Hz,1500Hz
         within after=E,a,c,e,o,u tail=under-30ms carry!=after-one
-          within before=liquids sound!=alveolars join=syllable
-            when stress!=none -> 1600Hz
-          end
+          when before=liquids sound!=alveolars join=syllable stress!=none -> 1600Hz
         end
         when sound!=alveolars,g after!=i,w,y tail=at-least-30ms two-ahead=unlisted,c,o,u,edge -> 1700Hz,1500Hz
       end
@@ -5420,9 +5416,7 @@ within sound!=vowels
           within two-ahead=i
             within syllable-size=under-3
               within three-ahead=G,d,f,i,l,n,r,s,t,z
-                within before!=stops two-back!=voiced three-ahead=stops
-                  when sound!=voiced -> 1000Hz
-                end
+                when before!=stops two-back!=voiced three-ahead=stops sound!=voiced -> 1000Hz
                 otherwise -> 1250Hz
               end
               when before=v previous-stress!=primary -> 1250Hz
@@ -6164,10 +6158,10 @@ within after=alveolars
         within stress!=none
           within after=liquids
             when two-back!=L,N,R,S,Z,d,f,k,r,s,t,y,z -> 880Hz,800Hz
-            within two-back=L,N,R,S,Z,d
-              when two-back=R,Z word-size=under-7 syllable-size=under-4 -> 880Hz,800Hz
-              when word-size=under-7 syllable-size=under-4 two-back=fricatives previous-stress!=none -> 880Hz,800Hz
-              when two-back=R,d word-size=under-7 syllable-size=under-4 previous-stress=none -> 880Hz,800Hz
+            within two-back=L,N,R,S,Z,d word-size=under-7 syllable-size=under-4
+              when two-back=R,Z -> 880Hz,800Hz
+              when two-back=fricatives previous-stress!=none -> 880Hz,800Hz
+              when two-back=R,d previous-stress=none -> 880Hz,800Hz
             end
           end
           when syllable-size=at-least-5 after=nasals -> 880Hz,800Hz

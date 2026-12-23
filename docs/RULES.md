@@ -96,6 +96,27 @@ separate line. The first match wins. Each alternative has its own rule
 number in `--explain` and points to the shared line. Split the line if
 you want to change just one answer.
 
+### Sharing conditions
+
+Use `within` when consecutive answers apply to the same context.
+For example, the [German targets](../lang/dede/data/targets.rules)
+test the sound ahead, voice and nucleus once for five alternatives.
+
+```text
+within before=m voice!=regular-female nucleus!=no
+  when next-join=word -> idle+100Hz*2
+  when sound=E,E:,I,Y,e,oe,y -> idle+150Hz*2
+  when after=p -> idle+250Hz*2
+  when sound=@,A,R,a,i,j,w -> idle+200Hz*2
+  otherwise -> idle+250Hz*2
+end
+```
+
+Here `otherwise` only applies within the block. The third answer has
+the same frequency as the last one, but moving it would let the
+fourth line match some of its contexts. To change one context,
+keep the alternatives in their original order.
+
 ### What the rules cover
 
 Editable rules supply the answers for all 1,501 original tree outputs.

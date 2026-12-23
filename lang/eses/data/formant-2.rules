@@ -25,10 +25,12 @@ within phoneme=C
       within after=L,N,R,S,Y,e,n,r,s,u,y,z,Z,J
         when two-back=t after!=S,e two-ahead=j -> end
         when two-back!=t next-join!=none -> end
-        when two-ahead=palatals two-back=dentals three-ahead!=D,R,a,j,m,s,y,z,v -> end
-        when two-back!=t two-ahead=palatals three-ahead=pause after!=liquids stress=none -> end
-        when two-ahead=palatals three-ahead!=pause two-back=u previous-stress!=none after!=alveolars -> end
-        when two-back!=t,u two-ahead=palatals three-ahead=k stress!=none after!=liquids -> end
+        within two-ahead=palatals
+          when two-back=dentals three-ahead!=D,R,a,j,m,s,y,z,v -> end
+          when two-back!=t three-ahead=pause after!=liquids stress=none -> end
+          when three-ahead!=pause two-back=u previous-stress!=none after!=alveolars -> end
+          when two-back!=t,u three-ahead=k stress!=none after!=liquids -> end
+        end
       end
       when two-ahead=palatals two-back=o after=n three-ahead=a -> end
       when after=L,N,R,S,Y,n,r,s,u,y,z,Z,J two-ahead!=palatals three-ahead=p two-back=w -> end
@@ -412,9 +414,7 @@ within sound=hissing
       end
       when two-ahead=pause,a syllable-from-end=under-4 next-duration=at-least-61ms two-back=u previous-stress=none -> at-release
       within interior=at-least-55ms syllable-from-end=under-4 next-duration=at-least-61ms
-        within two-back=n two-ahead=pause rate!=8k
-          when formants=under-5 -> at-release
-        end
+        when two-back=n two-ahead=pause rate!=8k formants=under-5 -> at-release
       end
       within three-ahead=pause,D,G,L,N,R,T,Y,d,e,l,p,r,t,ng,Z,edge syllable-index=under-8 two-ahead=vowels-or-pause
         when two-back=L,S,p,s,w,y,J syllable-from-end=under-4 -> at-release
@@ -481,9 +481,7 @@ within sound=hissing
       when two-back!=vowels,D,G three-ahead=nasals -> at-release
     end
     within before!=unlisted,pause,D,G,N,S,Y,b,d,e,g,i,r,u,edge after=t word-size=under-7
-      within two-back!=D,G three-ahead!=nasals two-ahead=Y
-        when stress!=none -> at-release
-      end
+      when two-back!=D,G three-ahead!=nasals two-ahead=Y stress!=none -> at-release
     end
     when two-ahead!=liquids,S,Y after=t word-size=under-7 two-back!=G three-ahead=S before=J -> at-release
     within after=t word-size=under-7
@@ -559,9 +557,11 @@ within sound=hissing
     end
     when before=B,D,G,L,R,l,n,o,r,v syllable-size=under-4 rate!=8k syllable-from-end=at-least-4 -> release
     within after=t word-size=at-least-7 two-ahead=a
-      when before=B,D,G,L,R,f,l,n,o,p,r,s,v,Z syllable-index=at-least-2 word-size=under-12 syllable-size=under-4 -> at-release
-      when syllable-index=at-least-2 word-size=under-12 before=liquids -> at-release
-      when before=G syllable-index=at-least-2 word-size=under-12 previous-stress=none -> at-release
+      within syllable-index=at-least-2 word-size=under-12
+        when before=B,D,G,L,R,f,l,n,o,p,r,s,v,Z syllable-size=under-4 -> at-release
+        when before=liquids -> at-release
+        when before=G previous-stress=none -> at-release
+      end
       when two-back!=u,edge three-ahead!=k,s,Z word-size=under-9 before=N,T,w,z next-stress=none stress=none -> at-release
     end
     within syllable-size=under-4 previous-duration=at-least-60ms word-size=under-9
@@ -676,9 +676,7 @@ within sound=velars
   end
   within before!=alveolars,pause,D,T,a
     when before=B,f,p,v after=labials,f,o,u,v sound!=voiced -> release
-    within after=pause,D,R,T,a,d,l,r,s,t,z,edge tail=under-4ms before=B,f,p,v
-      when sound!=voiced -> release
-    end
+    when after=pause,D,R,T,a,d,l,r,s,t,z,edge tail=under-4ms before=B,f,p,v sound!=voiced -> release
     within before=B,f,m,o,p,u,v after=pause,D,R,T,a,d,l,r,s,t,z,edge tail=under-4ms
       when interior=at-least-16ms sound!=voiced -> release
     end
@@ -730,12 +728,14 @@ within sound=o
       when before!=B,R,f,r after=liquids -> release
       otherwise -> at-release
     end
-    when after=d,n,s,t,z before=B,b,f,m,o,p,u two-ahead!=unlisted,i,y,edge -> point
-    when before=B,b,f,m,o,p,u after=pause,D,T,a,edge two-ahead!=i,y -> point
-    when before=B,b,f,m,o,p,u two-ahead=fricatives -> point
-    when after=R,l,r before=B,b,f,m,o,p,u two-ahead!=N,S,i,y,Z -> point
-    when before=B,b,f,m,o,p,u after=i,y two-ahead!=i,y -> point
-    when after!=alveolars before=B,b,f,m,o,p,u two-ahead!=unlisted,i,y,edge -> point
+    within before=B,b,f,m,o,p,u
+      when after=d,n,s,t,z two-ahead!=unlisted,i,y,edge -> point
+      when after=pause,D,T,a,edge two-ahead!=i,y -> point
+      when two-ahead=fricatives -> point
+      when after=R,l,r two-ahead!=N,S,i,y,Z -> point
+      when after=i,y two-ahead!=i,y -> point
+      when after!=alveolars two-ahead!=unlisted,i,y,edge -> point
+    end
     within after=l before=pause,w,v
       when interior=under-16ms before=w,v two-back!=edge -> point
       when interior=at-least-16ms before=fricatives two-ahead!=i -> point
@@ -761,9 +761,7 @@ within sound=o
         when two-back=i after=liquids or two-back=Y -> release
       end
       when phrase=mid before=n,z,ng three-ahead=N after=r -> release
-      within before!=labiodentals three-ahead!=N
-        when two-back=N,y after=liquids -> release
-      end
+      when before!=labiodentals three-ahead!=N two-back=N,y after=liquids -> release
       when after=pause,R,f,o,r,u,v two-back!=e phrase=mid -> at-release
     end
     when before=v after=pause,R,f,i,o,r,u,v,Z,J two-back!=e phrase=mid -> point
@@ -1785,15 +1783,11 @@ within phoneme=C
           when syllable-from-end=at-least-9 two-ahead=a join=none -> 1800Hz
         end
         within after=S three-ahead!=j syllable-index=at-least-7
-          within word-size=under-9 stress!=none rate=8k
-            when previous-stress=none -> 1800Hz
-          end
+          when word-size=under-9 stress!=none rate=8k previous-stress=none -> 1800Hz
         end
         when syllable-index=at-least-7 word-size=at-least-9 two-ahead=a next-stress=primary previous-stress!=none -> 1800Hz
         within word-size=at-least-9 two-ahead=a next-stress!=primary
-          within syllable-index=at-least-9 stress=none previous-stress=none
-            when formants=under-5 -> 1800Hz
-          end
+          when syllable-index=at-least-9 stress=none previous-stress=none formants=under-5 -> 1800Hz
         end
         when after=S -> omit
         when two-ahead=j after!=e -> 1800Hz,1700Hz
@@ -1862,9 +1856,11 @@ within sound=a
           when join=word three-ahead=a -> 1500Hz
           when three-ahead=a word=first two-ahead=t -> 1500Hz
         end
-        when stress!=none interior=under-16ms after=G,a,g,j,k,edge before=N,Y,d,e,i,n,s,t,z,J -> 1450Hz
-        when interior=under-16ms after=G,a,g,j,k,edge before=pause -> 1375Hz
-        when stress!=none interior=under-16ms after=G,a,g,j,k,edge before!=o -> 1325Hz
+        within interior=under-16ms after=G,a,g,j,k,edge
+          when stress!=none before=N,Y,d,e,i,n,s,t,z,J -> 1450Hz
+          when before=pause -> 1375Hz
+          when stress!=none before!=o -> 1325Hz
+        end
         when interior=under-16ms three-ahead=a two-ahead=t after=pause -> 1500Hz
         within stress!=none interior=under-16ms after=pause,d,o three-ahead=a
           when two-ahead=t -> 1400Hz
@@ -3793,9 +3789,7 @@ within sound=hissing
           when two-back=u previous-stress=none -> 1750Hz
         end
         within interior=at-least-55ms syllable-from-end=under-4 next-duration=at-least-61ms
-          within two-back=n two-ahead=pause rate!=8k
-            when formants=under-5 -> 1750Hz
-          end
+          when two-back=n two-ahead=pause rate!=8k formants=under-5 -> 1750Hz
         end
         within syllable-index=under-8
           when three-ahead=D,G,L,N,R,T,Y,d,l,r,ng,edge two-back=L,S,p,s,w,y,J syllable-from-end=under-4 -> 1750Hz
@@ -4607,9 +4601,7 @@ within sound=o
         end
         when before=D,G,T,a,d,g,j,k,t after=liquids join!=none -> 970Hz
         when after!=liquids before=u -> 850Hz
-        within before!=B,R,f,r after!=liquids
-          when two-ahead=i,y before=b,m,o,p,u -> 950Hz
-        end
+        when before!=B,R,f,r after!=liquids two-ahead=i,y before=b,m,o,p,u -> 950Hz
       end
       within after!=B,R,b,f,m,o,p,r,u,w,v
         within after=d,n,s,t,z
@@ -4811,10 +4803,12 @@ within sound=o
             otherwise -> 1150Hz
           end
         end
-        when before=labiodentals after=o next-join=none -> 950Hz
-        when two-back!=e before=labiodentals after!=liquids -> 900Hz
-        when before=labiodentals two-back=B,G,T,a,d,f,s,edge two-ahead!=i -> omit
-        when two-back!=B,G,T,a,d,e,f,s,edge before=labiodentals next-join!=none -> 1030Hz
+        within before=labiodentals
+          when after=o next-join=none -> 950Hz
+          when two-back!=e after!=liquids -> 900Hz
+          when two-back=B,G,T,a,d,f,s,edge two-ahead!=i -> omit
+          when two-back!=B,G,T,a,d,e,f,s,edge next-join!=none -> 1030Hz
+        end
         within before!=labiodentals
           when two-back=i after=liquids -> 1140Hz
           when two-back=Y -> 1090Hz
@@ -6705,10 +6699,12 @@ within after=labials
           when before=liquids -> 850Hz
           otherwise -> 920Hz
         end
-        when interior=at-least-16ms before=liquids after=glides -> 700Hz,850Hz
-        when sound!=fricatives,b,m interior=at-least-16ms before=liquids -> 750Hz,850Hz
-        when interior=at-least-16ms after=glides -> 700Hz,920Hz
-        when sound!=fricatives,b,m interior=at-least-16ms -> 750Hz,920Hz
+        within interior=at-least-16ms
+          when before=liquids after=glides -> 700Hz,850Hz
+          when sound!=fricatives,b,m before=liquids -> 750Hz,850Hz
+          when after=glides -> 700Hz,920Hz
+          when sound!=fricatives,b,m -> 750Hz,920Hz
+        end
         within after=glides
           when before=liquids -> 775Hz
           otherwise -> 810Hz

@@ -406,10 +406,12 @@ within class=nasal,fricative,stop,pause
     end
     within tail=under-3ms
         within join=syllable next-onset=h -> keep*2,...
-            when before=aspiration-glides voice=female formants=at-least-5 rate!=8k -> tilt(-46)*2
-            when before=y duration=at-least-69ms formants=at-least-5 rate!=8k -> idle+9dB*2
-            when before=aspiration-glides formants=at-least-5 rate!=8k -> tilt(-46)*2
-            when voice=female formants=at-least-5 rate!=8k -> tilt(-40)*2
+            within formants=at-least-5 rate!=8k
+              when before=aspiration-glides voice=female -> tilt(-46)*2
+              when before=y duration=at-least-69ms -> idle+9dB*2
+              when before=aspiration-glides -> tilt(-46)*2
+              when voice=female -> tilt(-40)*2
+            end
             when before=y voice!=small-or-whisper rate!=8k -> idle+5dB*2
             when before=y voice!=female formants=at-least-4 -> idle-8dB*2
             when before=y interior=at-least-60ms formants=at-least-4 rate=8k -> tilt(-53)*2
@@ -560,9 +562,11 @@ within class=nasal,fricative,stop,pause
         when after=_i,edge tail=at-least-3ms -> keep*4,idle+tilt(-35)+21dB*2
         when tail=at-least-3ms -> keep*4,idle+tilt(-35)+20dB*2
         within voice=regular-female -> keep*2,...
-            when after=open-lookahead transition=at-least-5ms transition=under-7ms -> idle-13dB*2
-            when two-back=open-lookahead transition=at-least-5ms transition=under-7ms -> idle+5dB*2
-            when transition=at-least-5ms transition=under-7ms -> idle+2dB*2
+            within transition=at-least-5ms transition=under-7ms
+              when after=open-lookahead -> idle-13dB*2
+              when two-back=open-lookahead -> idle+5dB*2
+              otherwise -> idle+2dB*2
+            end
             otherwise -> tilt(-18)*2
         end
         when after=open-lookahead two-back=edge -> keep*2,idle+tilt(-35)-6dB*2

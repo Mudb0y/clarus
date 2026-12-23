@@ -31,10 +31,12 @@ within before=unlisted,S,f,s,edge
       otherwise -> burst 60dB
     end
   end
-  when next-join=none sound=t before=coronals -> 0dB A R R B B
-  when phoneme=edge sound=voiceless-stops next-join=none before=coronals -> burst 42dB
-  when next-join=none sound=t before!=labiodentals -> 0dB A R R B B
-  when sound=k,p next-join=none before=labiodentals -> 0dB A R R B B
+  within next-join=none
+    when sound=t before=coronals -> 0dB A R R B B
+    when phoneme=edge sound=voiceless-stops before=coronals -> burst 42dB
+    when sound=t before!=labiodentals -> 0dB A R R B B
+    when sound=k,p before=labiodentals -> 0dB A R R B B
+  end
   within phoneme=edge
     when sound=stops -> burst 0dB
     when sound=velars -> 70dB A R
@@ -407,16 +409,16 @@ within three-ahead=E,O,OE,R,U,Z,a~,i,j,m,o,oe~,o~,s,v,X
       end
       when two-back=E:,O,S,a,p,s before=fricatives sound=voiced -> burst 0dB
       when after!=G,S,U,Z,b,d,g,j,k,l,m,n,r,s,t,w,x,z,X two-back=E:,O,S,a,p,s stress!=none -> burst 60dB
-      within two-back=b,d,g,k,t syllable-index=under-7 before=fricatives
-        when sound!=voiced -> burst 60dB
-      end
+      when two-back=b,d,g,k,t syllable-index=under-7 before=fricatives sound!=voiced -> burst 60dB
       when syllable-index=under-7 two-back=stops after=s stress!=primary -> burst 0dB
       within two-back=stops after=E,Z,s stress!=primary
         when before=fricatives or sound!=voiced -> burst 0dB
       end
-      when syllable-index=under-7 two-back!=stops two-ahead=OE,y after!=fricatives -> burst 0dB
-      when two-back!=E:,O,S,a,b,d,g,k,p,s,t syllable-index=under-7 after=A formants=under-5 -> burst 59dB
-      when syllable-index=under-7 after=nasals two-back=edge -> burst 0dB
+      within syllable-index=under-7
+        when two-back!=stops two-ahead=OE,y after!=fricatives -> burst 0dB
+        when two-back!=E:,O,S,a,b,d,g,k,p,s,t after=A formants=under-5 -> burst 59dB
+        when after=nasals two-back=edge -> burst 0dB
+      end
       within after!=S,U,b,d,g,j,k,l,m,n,t,w two-back!=E:,O,S,a,p,s syllable-index=under-7
         when two-back!=stops after=nasals formants=under-5 -> burst 59dB
         otherwise -> burst 60dB
@@ -553,17 +555,13 @@ within two-ahead=@,E:,G,R,Z,a,d,g,k,oe~,p,s,u,z
       when two-ahead!=stops two-back!=unlisted,pause,g,m,p,r,s,x,y,z after=m stress!=secondary -> burst 0dB
       when word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z join=syllable after=O stress=none -> burst 0dB
       within two-ahead!=stops word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z
-        within after!=S,f,k,m,s,t,X,edge join=syllable sound!=voiced
-          when before!=fricatives -> burst 0dB
-        end
+        when after!=S,f,k,m,s,t,X,edge join=syllable sound!=voiced before!=fricatives -> burst 0dB
       end
       within word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z join=syllable
         when after=a~ sound!=voiced -> burst 0dB
       end
       within two-ahead!=stops word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z
-        within after!=O,a~,j,m,s,X join=syllable sound=voiced
-          when before=fricatives -> burst 0dB
-        end
+        when after!=O,a~,j,m,s,X join=syllable sound=voiced before=fricatives -> burst 0dB
       end
       within two-back!=unlisted,pause,g,m,p,r,z
         when after=liquids sound=voiced before!=fricatives -> burst 60dB
@@ -577,9 +575,7 @@ within two-ahead=@,E:,G,R,Z,a,d,g,k,oe~,p,s,u,z
       end
       within two-ahead!=stops word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z
         when after=G,S,Z,k,n,r,t,v,w,z,edge before=fricatives sound=voiced -> burst 0dB
-        within after!=vowels,j,m,X join!=syllable before!=fricatives
-          when sound!=voiced -> burst 0dB
-        end
+        when after!=vowels,j,m,X join!=syllable before!=fricatives sound!=voiced -> burst 0dB
       end
       within two-back!=unlisted,pause,g,m,p,r,z
         when two-ahead!=stops word-size=at-least-5 two-back=s,x,y after=E~,e,u -> burst 0dB
@@ -670,9 +666,7 @@ within two-ahead!=@,E:,G,R,Z,a,d,g,k,oe~,p,s,u,z
         when sound=voiced after!=E~,I or sound!=voiced after!=E:,y -> burst 60dB
       end
       when rate=8k formants=at-least-4 after=@,A,E:,E~,I,R,Y,e,oe,u,y join!=none -> burst 0dB
-      within formants=at-least-4 after!=vowels before=fricatives
-        when sound=voiced -> burst 0dB
-      end
+      when formants=at-least-4 after!=vowels before=fricatives sound=voiced -> burst 0dB
       when after!=vowels before!=fricatives sound!=voiced -> burst 0dB
       within formants=at-least-4 after!=@,A,E:,E~,I,R,S,Y,d,e,n,oe,p,r,t,u,v,y before=fricatives
         when sound=voiced -> burst 0dB

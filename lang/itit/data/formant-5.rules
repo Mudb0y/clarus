@@ -26,9 +26,7 @@ within sound!=G,R,d,f,g,k,l,m,r,t,v,w
     when before=labiodentals stress=none sound!=fricatives -> 3600Hz
     within next-join=word
       when before=m after=u stress=none -> 3600Hz
-      within two-back=k three-ahead=i,z before=l
-        when two-ahead!=e -> glide(4400Hz,4000Hz,16ms)
-      end
+      when two-back=k three-ahead=i,z before=l two-ahead!=e -> glide(4400Hz,4000Hz,16ms)
       when before!=b,f,g,k,m,p,v two-back=k three-ahead=r next-stress!=none -> glide(4400Hz,4000Hz,16ms)
       within two-back=k three-ahead!=i,z two-ahead=a next-stress!=none before=liquids
         otherwise -> glide(4400Hz,4000Hz,16ms)
@@ -38,9 +36,11 @@ within sound!=G,R,d,f,g,k,l,m,r,t,v,w
         when two-back=t three-ahead=n two-ahead=a -> 4400Hz,4000Hz
       end
     end
-    when next-join!=word before=G sound!=fricatives -> glide(4400Hz,4000Hz,17ms)
-    when before=b,p sound!=fricatives stress=none -> 3600Hz
-    when before=l after=o previous-duration=under-85ms next-join=none sound!=fricatives stress!=none -> 4400Hz,4000Hz
+    within sound!=fricatives
+      when next-join!=word before=G -> glide(4400Hz,4000Hz,17ms)
+      when before=b,p stress=none -> 3600Hz
+      when before=l after=o previous-duration=under-85ms next-join=none stress!=none -> 4400Hz,4000Hz
+    end
     within next-join!=word before=l after=o
       when previous-duration=under-85ms next-join!=none next-stress!=none -> glide(4400Hz,4000Hz,30ms)
       when previous-duration=at-least-85ms sound!=fricatives two-ahead=pause,E,N,g,i,k,l,p,r,s,t,y,z -> 4400Hz,4000Hz
@@ -129,10 +129,12 @@ within syllable-size=under-4
   end
   within after!=vowels
     when sound=voiced before!=voiced -> 4500Hz@end
-    when after=G,L,f,l,t,N,R,S,Z,b,d,g,k,m,n,p,r sound!=voiced before=voiced -> 4500Hz@end
-    when after=labiodentals before=voiced sound!=voiced -> 4500Hz@end
-    when after!=s,w before=voiced sound!=voiced -> 4500Hz@end
-    when stress!=none sound!=voiced before=voiced -> 4500Hz@end
+    within sound!=voiced before=voiced
+      when after=G,L,f,l,t,N,R,S,Z,b,d,g,k,m,n,p,r -> 4500Hz@end
+      when after=labiodentals -> 4500Hz@end
+      when after!=s,w -> 4500Hz@end
+      when stress!=none -> 4500Hz@end
+    end
   end
   otherwise -> 3900Hz
 end
@@ -155,9 +157,7 @@ within two-back=y
       when sound=voiced before!=voiced or sound!=voiced before=voiced -> 4500Hz@end
     end
     when after=c sound!=voiced before=voiced -> 4500Hz@end
-    within after=a,b,c,d,f,g stress=none sound!=voiced
-      when before=voiced -> 4500Hz@end
-    end
+    when after=a,b,c,d,f,g stress=none sound!=voiced before=voiced -> 4500Hz@end
     when after!=a,b,c,d,f,g sound=voiced before!=voiced -> 4500Hz@end
     when after=o sound!=voiced before=voiced -> 4500Hz@end
     when after=voiceless-stops before=voiced sound!=voiced -> 4500Hz@end
@@ -351,9 +351,7 @@ within after=vowels
       when after!=e before!=voiced sound=voiced -> 4500Hz@end
     end
     when after=E,a,e two-back=N,R,d,w three-ahead=stops previous-stress=none -> 3900Hz
-    within two-back=G,L,N,R,Z,a,c,d,w three-ahead=stops sound=voiced
-      when before=voiced -> 3900Hz
-    end
+    when two-back=G,L,N,R,Z,a,c,d,w three-ahead=stops sound=voiced before=voiced -> 3900Hz
     within after=E,a,e two-back=N,R,d,w three-ahead=stops
       when sound!=voiced before!=voiced -> 4500Hz
     end
@@ -414,9 +412,7 @@ within after=vowels
       when stress=none before!=voiced sound=voiced -> 4500Hz@end
     end
     within two-back!=edge
-      within two-back!=G,a,c,d,n three-ahead=N sound=voiced
-        when before!=voiced -> 4500Hz@end
-      end
+      when two-back!=G,a,c,d,n three-ahead=N sound=voiced before!=voiced -> 4500Hz@end
       when three-ahead=N sound!=voiced before=voiced -> 4500Hz@end
     end
     when three-ahead=postalveolars two-back=N,S,v after=e stress=none -> 4500Hz@end
@@ -442,12 +438,8 @@ within after=vowels
       within two-back!=G,a,c,d,n three-ahead!=postalveolars syllable-size=under-7
         when sound=voiced before!=voiced -> 4500Hz@end
       end
-      within three-ahead!=postalveolars syllable-size=under-7 sound!=voiced
-        when before=voiced -> 4500Hz@end
-      end
-      within two-back!=G,a,c,d,n three-ahead=k,v,y sound=voiced
-        when before!=voiced -> 4500Hz@end
-      end
+      when three-ahead!=postalveolars syllable-size=under-7 sound!=voiced before=voiced -> 4500Hz@end
+      when two-back!=G,a,c,d,n three-ahead=k,v,y sound=voiced before!=voiced -> 4500Hz@end
       when three-ahead=k,v,y sound!=voiced before=voiced -> 4500Hz@end
       within three-ahead!=postalveolars segment-index=under-4
         when after=u sound=voiced before!=voiced -> 4500Hz@end
@@ -466,9 +458,7 @@ within after=vowels
     within two-back!=edge
       within three-ahead!=postalveolars
         when stress=none before=voiced sound!=voiced -> 4500Hz@end
-        within segment-index=at-least-4 stress=none before!=voiced
-          when sound=voiced -> 4500Hz@end
-        end
+        when segment-index=at-least-4 stress=none before!=voiced sound=voiced -> 4500Hz@end
       end
       within after!=a,i two-back!=G,a,c,d,n syllable-size=at-least-7
         when segment-index=at-least-4 three-ahead=L,f,n,s stress!=none -> 4500Hz@end
@@ -657,9 +647,7 @@ within two-back!=n,v
       within two-back!=b,l,m
         when sound!=voiced before!=voiced -> 3900Hz
         when three-ahead=E,c,e,l,u sound=voiced before=voiced -> 3900Hz
-        within two-back!=edge three-ahead!=E,c,e,l,u sound=voiced
-          when two-ahead=voiced -> 3900Hz
-        end
+        when two-back!=edge three-ahead!=E,c,e,l,u sound=voiced two-ahead=voiced -> 3900Hz
         when sound=voiced before=voiced -> 4500Hz
       end
       otherwise -> 4500Hz@end
@@ -703,9 +691,7 @@ within two-back!=n,v
       within three-ahead!=i two-back=E,G,L,N,R,S,Z,a,b after=s
         when sound=voiced before!=voiced -> 4500Hz@end
       end
-      within two-back=E,G,L,N,R,S,Z,a,b after=s sound!=voiced
-        when before=voiced -> 4500Hz@end
-      end
+      when two-back=E,G,L,N,R,S,Z,a,b after=s sound!=voiced before=voiced -> 4500Hz@end
     end
     within two-back=E,G,L,N,R,S,Z,a,b stress=none after=labials
       when sound!=voiced before=voiced -> 4500Hz@end
@@ -717,14 +703,10 @@ within two-back!=n,v
       end
       within segment-index=under-8
         within three-ahead!=i two-back=E,G,L,N,R,S,Z,a,b
-          within stress!=none after!=velars sound=voiced
-            when before!=voiced -> 4500Hz@end
-          end
+          when stress!=none after!=velars sound=voiced before!=voiced -> 4500Hz@end
           when after!=f,g,k,l,p sound=voiced before!=voiced -> 4500Hz@end
         end
-        within two-back=E,G,L,N,R,S,Z,a,b after!=f,g,k,l,p sound!=voiced
-          when before=voiced -> 4500Hz@end
-        end
+        when two-back=E,G,L,N,R,S,Z,a,b after!=f,g,k,l,p sound!=voiced before=voiced -> 4500Hz@end
       end
     end
     within two-back!=E,G,L,N,R,S,Z,a,b three-ahead=N after=g,s,y,z
@@ -751,9 +733,7 @@ within two-back!=n,v
         when after!=f before=voiced sound!=voiced -> 4500Hz@end
       end
       within two-back!=E,G,L,N,R,S,Z,a,b,s,edge segment-index=under-8 three-ahead!=E,G,N,i
-        within previous-stress=none stress=none before=voiced
-          when after=k -> 4500Hz
-        end
+        when previous-stress=none stress=none before=voiced after=k -> 4500Hz
       end
       within segment-index=under-8
         within three-ahead!=E,G,N,i two-back!=E,G,L,N,R,S,Z,a,b,s before!=voiced

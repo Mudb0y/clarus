@@ -176,10 +176,12 @@ within sound!=vowels-or-pause
               when before=_y three-ahead!=_n two-back=_l after=_i stress=none -> reset steep R B
               when before=_u three-ahead=_W after=_o stress=none -> reset steep R B
             end
-            when stress!=secondary same-word-ahead!=no before=_u three-ahead=_W after=_Y sound!=alveolars -> reset steep R B
-            when same-word-ahead!=no before=_u three-ahead!=_W after=_u two-ahead=_n stress=none -> reset steep R B
-            when stress!=secondary next-stress!=mandarin same-word-ahead!=no before=_o after=_@ three-ahead=_k -> reset steep R B
-            when next-stress!=mandarin same-word-ahead!=no before=_o after=_i stress=none sound=_d -> reset steep R B
+            within same-word-ahead!=no
+              when stress!=secondary before=_u three-ahead=_W after=_Y sound!=alveolars -> reset steep R B
+              when before=_u three-ahead!=_W after=_u two-ahead=_n stress=none -> reset steep R B
+              when stress!=secondary next-stress!=mandarin before=_o after=_@ three-ahead=_k -> reset steep R B
+              when next-stress!=mandarin before=_o after=_i stress=none sound=_d -> reset steep R B
+            end
             within stress!=secondary
               when same-word-ahead!=no two-ahead=nasals after=_O before=_U sound=_g -> reset steep R B
               within next-stress!=mandarin same-word-ahead!=no two-ahead=nasals
@@ -1062,9 +1064,11 @@ within next-transition=at-least-2ms
               when after=_l -> light A+1 NA
               when after=retroflexes -> light S+1 N2A
             end
-            when duration=at-least-5ms join!=word next-join=none before=_l sound=_A -> light S+1 YB
-            when join!=word next-join=none before=_l after=_f sound!=diphthongs -> medium S+1 N2A
-            when duration=at-least-5ms join!=word next-join=none before=_l -> light S+1 N2A
+            within join!=word next-join=none before=_l
+              when duration=at-least-5ms sound=_A -> light S+1 YB
+              when after=_f sound!=diphthongs -> medium S+1 N2A
+              when duration=at-least-5ms -> light S+1 N2A
+            end
           end
         end
       end

@@ -698,9 +698,7 @@ within sound!=F,T,b,p
                       when before!=fricatives sound!=voiced-except-L -> 0dB A B
                       otherwise -> burst 0dB
                     end
-                    within after=U next-join=none before!=fricatives
-                      when sound=voiced-except-L -> burst 0dB
-                    end
+                    when after=U next-join=none before!=fricatives sound=voiced-except-L -> burst 0dB
                     within after!=U
                       when after=R sound!=voiced-except-L before=fricatives -> burst 0dB
                       when after=E stress=none -> burst 0dB
@@ -1332,13 +1330,9 @@ within after!=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
               when sound=voiced-except-L before!=fricatives -> burst 0dB
               when sound!=voiced-except-L before=fricatives -> burst 0dB
             end
-            within two-back=E,G,b,c,e,f,g,t next-join!=none sound=voiced-except-L
-              when after=u -> burst 0dB
-            end
+            when two-back=E,G,b,c,e,f,g,t next-join!=none sound=voiced-except-L after=u -> burst 0dB
             when sound=voiced-except-L before!=fricatives after=e -> burst 0dB
-            within two-back=E,G,b,c,e,f,g,t next-join!=none sound!=voiced-except-L
-              when after=I -> burst 0dB
-            end
+            when two-back=E,G,b,c,e,f,g,t next-join!=none sound!=voiced-except-L after=I -> burst 0dB
           end
           within three-ahead!=pause,A,E,F,R,T,U,b,d,e,f,g,k,l,m,p,t,u,y,z
             when stress=primary after=H -> burst 0dB
@@ -1612,9 +1606,11 @@ within before=nasals
       end
       within sound!=d after=r
         when two-back!=i,t two-ahead=S sound=voiced-except-L -> burst 55dB
-        when segment-index=under-6 two-ahead=U two-back=U -> burst 55dB
-        when two-ahead!=S,U,p two-back!=i,t segment-index=under-6 three-ahead=w stress=secondary next-join!=none -> burst 55dB
-        when segment-index=under-6 three-ahead!=w two-ahead=n two-back=a next-stress=none -> burst 55dB
+        within segment-index=under-6
+          when two-ahead=U two-back=U -> burst 55dB
+          when two-ahead!=S,U,p two-back!=i,t three-ahead=w stress=secondary next-join!=none -> burst 55dB
+          when three-ahead!=w two-ahead=n two-back=a next-stress=none -> burst 55dB
+        end
         when two-ahead!=S,p two-back!=i,t segment-index=at-least-6 next-onset!=none sound!=fricatives -> burst 55dB
       end
     end
@@ -1695,9 +1691,11 @@ within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
     within two-ahead!=unlisted,pause,I,U,Z,a,e,g,m,o,r,t,u,v,y,?,edge
       within two-back!=unlisted,pause,G,c,m,s,v,edge
         when before=fricatives sound!=voiced-except-L -> burst 0dB
-        when before!=fricatives sound=voiced-except-L next-join=none -> burst 0dB
-        when after!=fricatives sound=voiced-except-L before!=fricatives -> burst 0dB
-        when after!=D,F,G sound=voiced-except-L before!=fricatives -> burst 0dB
+        within before!=fricatives sound=voiced-except-L
+          when next-join=none -> burst 0dB
+          when after!=fricatives -> burst 0dB
+          when after!=D,F,G -> burst 0dB
+        end
       end
       within after=G,f,edge
         when sound=voiced-except-L before!=fricatives -> burst 0dB
@@ -1732,14 +1730,10 @@ within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
       end
       within two-ahead!=nasals segment-index=under-3
         when after!=voiced before=fricatives sound=voiced-except-L -> 0dB A B
-        within stress!=none after!=voiced before!=fricatives
-          when sound!=voiced-except-L -> 0dB A B
-        end
+        when stress!=none after!=voiced before!=fricatives sound!=voiced-except-L -> 0dB A B
       end
       when after!=D,u,z segment-index=under-2 next-stress=none,primary two-back=w,edge stress!=none -> burst 0dB
-      within two-ahead!=nasals segment-index=under-2 sound=voiced-except-L
-        when before=fricatives -> 0dB A B
-      end
+      when two-ahead!=nasals segment-index=under-2 sound=voiced-except-L before=fricatives -> 0dB A B
       within after!=D,u,z segment-index=under-2
         when next-stress=none,primary two-back=w,edge after!=vowels -> burst 0dB
         when next-stress!=none,primary sound=voiced-except-L -> burst 0dB
@@ -1773,9 +1767,7 @@ within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
       when next-join!=none after=laterals -> burst 0dB
       when after=l,r,L -> 0dB A B
       when after=a,i before=fricatives sound=voiced-except-L -> 0dB A B
-      within stress=secondary after=vowels before!=fricatives
-        when sound!=voiced-except-L -> 0dB A B
-      end
+      when stress=secondary after=vowels before!=fricatives sound!=voiced-except-L -> 0dB A B
       within after=unlisted,pause,S,Z,t,y stress=secondary before=fricatives
         when sound=voiced-except-L -> 0dB A B
       end
@@ -1806,9 +1798,7 @@ within after!=unlisted,pause,E,H,I,S,T,U,X,Z,f,n,r,t,w,?,edge
           when before!=fricatives sound=voiced-except-L -> burst 0dB
         end
         when stress=secondary before=fricatives sound!=voiced-except-L -> burst 0dB
-        within stress!=secondary after=vowels sound=voiced-except-L
-          when before!=fricatives -> burst 0dB
-        end
+        when stress!=secondary after=vowels sound=voiced-except-L before!=fricatives -> burst 0dB
         when after=vowels sound!=voiced-except-L before=fricatives -> burst 0dB
       end
       within two-back=E

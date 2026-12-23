@@ -66,16 +66,20 @@ when sound=A two-back=m -> keep*2
 when sound!=nasals -> idle*2
 when sound=G previous-class=vowel,glide or sound=G next-class!=vowel,glide -> idle+100Hz*2
 when sound=m before!=A,a,e,i,m,o,u,y -> idle-60Hz*2
-when before=v after=back-vowels next-class!=vowel,glide -> idle*2
-when sound=n before!=labials next-class!=vowel,glide -> idle+200Hz*2
-when sound=n after=back-vowels stress=none next-class!=vowel,glide -> idle*2
+within next-class!=vowel,glide
+  when before=v after=back-vowels -> idle*2
+  when sound=n before!=labials -> idle+200Hz*2
+  when sound=n after=back-vowels stress=none -> idle*2
+end
 when sound=m after=vowels-except-ao,I,U,Y,m -> keep*2
 when sound=m -> idle-60Hz*2
 when before=A,O,e,i,j,y after!=A,I,O,Y,e,i,y -> idle+200Hz*2
-when before=A,O,e,i,j,w,y next-class=vowel,glide previous-class=vowel,glide -> idle*2
-when after!=U,a,o,u next-class=vowel,glide -> idle+200Hz*2
-when next-class=vowel,glide previous-class=vowel,glide -> idle*2
-when next-class=vowel,glide -> idle+200Hz*2
+within next-class=vowel,glide
+  when before=A,O,e,i,j,w,y previous-class=vowel,glide -> idle*2
+  when after!=U,a,o,u -> idle+200Hz*2
+  when previous-class=vowel,glide -> idle*2
+  otherwise -> idle+200Hz*2
+end
 when after=back-vowels next-join=syllable -> idle-60Hz*2
 when after=back-vowels -> idle*2
 when next-stress=none -> idle-60Hz*2
@@ -97,15 +101,17 @@ when sound!=n,v,w after=n onset!=h -> keep*2
 when sound!=n,v,w after=n -> idle+175Hz*2
 when sound=G before=o -> keep*2
 when sound=G -> idle+70Hz*2
-when sound=n before=O after=i -> idle-116Hz*2
-when sound=n after=rounded next-join!=syllable -> idle*2
-when sound=n before=p next-join!=syllable -> idle-158Hz*2
-when sound=n before=p three-ahead=e -> idle-105Hz*2
-when sound=n before!=A,G,I,R,S,U,Y,Z,ao,e,g,i,j,y,z,edge,unlisted after!=rounded -> idle-158Hz*2
-when sound=n before=p -> idle-105Hz*2
-when sound=n after=rounded -> idle*2
-when sound=n after=pause,a,n,o,r,s,t,edge -> idle-158Hz*2
-when sound=n -> idle-116Hz*2
+within sound=n
+  when before=O after=i -> idle-116Hz*2
+  when after=rounded next-join!=syllable -> idle*2
+  when before=p next-join!=syllable -> idle-158Hz*2
+  when before=p three-ahead=e -> idle-105Hz*2
+  when before!=A,G,I,R,S,U,Y,Z,ao,e,g,i,j,y,z,edge,unlisted after!=rounded -> idle-158Hz*2
+  when before=p -> idle-105Hz*2
+  when after=rounded -> idle*2
+  when after=pause,a,n,o,r,s,t,edge -> idle-158Hz*2
+  otherwise -> idle-116Hz*2
+end
 when before=A,a,e,i,m,o,u previous-class=vowel,glide,liquid,nasal,fricative -> keep*2
 when sound=m or after!=n previous-class=vowel,glide,liquid,nasal,fricative -> idle-105Hz*2
 when previous-class!=vowel,glide,liquid,nasal,fricative or before=O,g,j,k,l,r,t,v,y -> keep*2
@@ -1726,22 +1732,28 @@ within next-onset=h
         within sound=o,u -> idle+6dB@floor(3dB)*2,...
             when after=nasals duration=at-least-90ms rate!=8k -> idle+19dB*2
             when duration=at-least-90ms rate!=8k -> idle+11dB*2
-            when after=nasals interior=at-least-48ms rate!=8k -> idle+17dB*2
-            when after=nasals formants=under-5 rate!=8k -> idle+17dB*2
-            when after=nasals interior=under-33ms rate!=8k -> idle+22dB*2
-            when after=nasals rate!=8k -> idle+46dB*2
+            within after=nasals rate!=8k
+              when interior=at-least-48ms -> idle+17dB*2
+              when formants=under-5 -> idle+17dB*2
+              when interior=under-33ms -> idle+22dB*2
+              otherwise -> idle+46dB*2
+            end
             when after=nasals previous-duration=at-least-103ms -> idle+23dB*2
-            when formants=under-5 rate!=8k previous-duration=under-74ms -> idle+34dB*2
-            when interior=at-least-29ms formants=under-5 rate!=8k -> idle+14dB*2
-            when interior=under-33ms rate!=8k previous-duration=under-74ms -> idle+19dB*2
-            when rate!=8k previous-duration=under-74ms -> idle+43dB*2
-            when interior=under-29ms rate!=8k -> idle+16dB*2
-            when rate!=8k transition=at-least-45ms -> idle+11dB*2
-            when after=liquids rate!=8k -> idle+14dB*2
-            when rate!=8k -> idle+38dB*2
-            when formants=under-4 previous-duration=at-least-103ms -> idle+14dB*2
-            when interior=under-42ms previous-duration=at-least-103ms -> idle+38dB*2
-            when previous-duration=at-least-103ms -> idle+17dB*2
+            within rate!=8k
+              when formants=under-5 previous-duration=under-74ms -> idle+34dB*2
+              when interior=at-least-29ms formants=under-5 -> idle+14dB*2
+              when interior=under-33ms previous-duration=under-74ms -> idle+19dB*2
+              when previous-duration=under-74ms -> idle+43dB*2
+              when interior=under-29ms -> idle+16dB*2
+              when transition=at-least-45ms -> idle+11dB*2
+              when after=liquids -> idle+14dB*2
+              otherwise -> idle+38dB*2
+            end
+            within previous-duration=at-least-103ms
+              when formants=under-4 -> idle+14dB*2
+              when interior=under-42ms -> idle+38dB*2
+              otherwise -> idle+17dB*2
+            end
             when previous-duration=at-least-74ms -> idle+20dB*2
             when interior=under-33ms formants=at-least-4 -> tilt(-23)*2
             when after=liquids formants=at-least-4 -> idle+43dB*2

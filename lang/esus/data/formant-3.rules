@@ -1599,9 +1599,7 @@ within after=unlisted,pause,L,N,R,d,i,n,r,s,t,u,w,y,z,ng
             when syllable-size=under-5 two-back=o stress!=none -> at-release
           end
           within three-ahead!=pause segment-index=at-least-3 two-ahead!=pause,B,G,N,R,b,e,f,g,i,k,m,n,o,s,t,u
-            within syllable-size=under-5 two-back!=o stress=none
-              when previous-stress=none -> at-release
-            end
+            when syllable-size=under-5 two-back!=o stress=none previous-stress=none -> at-release
           end
           within two-ahead!=unlisted,D,L,a,j,l,p,r,w,z,ng,Z
             when before!=f three-ahead!=pause -> release
@@ -2294,9 +2292,11 @@ within sound=pause,B,b,d,f,l,n,o,s,u,w,z,v
           when sound=nasals after=alveolars -> omit
           when sound!=nasals after=i -> 2525Hz
         end
-        when after=pause,D,L,f,i,o,s,v,Z before=i sound!=nasals stress=none -> 2550Hz
-        when before=i sound!=nasals stress!=none after!=N -> 2500Hz,2550Hz
-        when after!=labials before=i sound!=nasals -> 2525Hz
+        within before=i sound!=nasals
+          when after=pause,D,L,f,i,o,s,v,Z stress=none -> 2550Hz
+          when stress!=none after!=N -> 2500Hz,2550Hz
+          when after!=labials -> 2525Hz
+        end
         when syllable=only after=i next-join=word before=o -> 2550Hz
         within before=pause,G,L,N,S,a,e,g,j,k,l,n,o syllable=only after=i
           when next-join=word or before!=pause stress=none -> 2525Hz
@@ -3199,9 +3199,7 @@ within sound=t
         when two-ahead=e syllable-index=at-least-5 stress=none -> 2400Hz
       end
       within two-ahead!=e,i three-ahead!=stops,f,s syllable-from-end=under-6
-        within previous-stress=none word-size=at-least-10 syllable-index=under-7
-          when stress!=none -> 2400Hz
-        end
+        when previous-stress=none word-size=at-least-10 syllable-index=under-7 stress!=none -> 2400Hz
       end
       within three-ahead!=f syllable-from-end=under-6 previous-stress!=none
         within word-size=at-least-9 syllable-index=under-5 stress=none
@@ -3210,9 +3208,7 @@ within sound=t
       end
       within two-ahead!=i
         within syllable-from-end=6..8 three-ahead!=f,p next-stress!=none
-          within stress=none syllable-index=under-3 previous-stress=none
-            when formants=under-4 -> 2400Hz
-          end
+          when stress=none syllable-index=under-3 previous-stress=none formants=under-4 -> 2400Hz
         end
         when syllable-from-end=at-least-9 next-stress=none -> 2400Hz
       end

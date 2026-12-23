@@ -211,9 +211,11 @@ within phoneme=C
               when syllable-index=5..6 previous-duration=at-least-43ms two-ahead=labials previous-stress=none -> end
             end
             when word-size=8..9 syllable-index=3..6 two-ahead!=D,d,g,k,l,r,y,Z two-back!=postalveolars -> point
-            when two-ahead!=fricatives,nasals word-size=under-10 syllable-index=at-least-3 stress=none -> end
-            when word-size=8..9 syllable-index=at-least-3 two-ahead!=D,R,d,g,k,l,p,r,y,v,Z two-back!=postalveolars -> point
-            when two-ahead!=nasals word-size=under-10 syllable-index=at-least-3 -> end
+            within syllable-index=at-least-3
+              when two-ahead!=fricatives,nasals word-size=under-10 stress=none -> end
+              when word-size=8..9 two-ahead!=D,R,d,g,k,l,p,r,y,v,Z two-back!=postalveolars -> point
+              when two-ahead!=nasals word-size=under-10 -> end
+            end
             within word-size=under-10
               within two-ahead=b,f,p,z
                 when previous-stress=none two-ahead!=fricatives -> point
@@ -731,12 +733,14 @@ within sound=postalveolars
           within before!=nasals,d,f,t two-back=B,D,R,b,n,p,w,v two-ahead=d,e,f,m,o,s,u,y,z three-ahead=pause,N,a,e,j,o,r,z,v,Z
             when syllable-size=at-least-7 or three-ahead!=z -> at-release
           end
-          when two-back!=B,D,G,R,S,b,f,j,n,p,s,w,z,v,Z three-ahead=fricatives before=s two-ahead!=o -> at-release
-          when three-ahead=fricatives before=k stress!=none -> release
-          when two-back!=B,D,R,b,n,p,w,v three-ahead=fricatives before=k,z -> at-release
-          when before!=d,f,s,t three-ahead=fricatives two-back=edge stress!=none -> at-release
-          when two-back!=B,D,R,b,n,p,w,v three-ahead=fricatives before=r stress!=none next-join!=none -> at-release
-          when three-ahead=fricatives two-back=u before=velars -> at-release
+          within three-ahead=fricatives
+            when two-back!=B,D,G,R,S,b,f,j,n,p,s,w,z,v,Z before=s two-ahead!=o -> at-release
+            when before=k stress!=none -> release
+            when two-back!=B,D,R,b,n,p,w,v before=k,z -> at-release
+            when before!=d,f,s,t two-back=edge stress!=none -> at-release
+            when two-back!=B,D,R,b,n,p,w,v before=r stress!=none next-join!=none -> at-release
+            when two-back=u before=velars -> at-release
+          end
           when before!=d,f,t three-ahead!=fricatives two-back=S,f,g two-ahead=i,r -> at-release
           within two-ahead=N,d,s,v,Z before=B,R,o
             when before=liquids stress=none or before!=fricatives,liquids stress!=none -> release
@@ -993,9 +997,7 @@ within sound=velars
       end
       within before=unlisted,G,S,e,g,j,k,ng,Z,edge
         within interior=under-46ms
-          within duration=under-17ms
-            when after!=pause before=fricatives sound!=voiced -> release
-          end
+          when duration=under-17ms after!=pause before=fricatives sound!=voiced -> release
           when duration=at-least-17ms after!=pause tail=under-3ms -> release
         end
         when interior=at-least-46ms before=fricatives sound!=voiced -> release
@@ -1971,9 +1973,7 @@ within phoneme=C
         end
         within two-ahead!=i
           within syllable-from-end=6..8 three-ahead!=f,p next-stress!=none
-            within stress=none syllable-index=under-3 previous-stress=none
-              when formants=under-4 -> 1800Hz
-            end
+            when stress=none syllable-index=under-3 previous-stress=none formants=under-4 -> 1800Hz
           end
           when syllable-from-end=at-least-9 next-stress=none -> 1800Hz
         end
@@ -3399,10 +3399,12 @@ within sound=alveolars
     end
     within after!=D,R,d,n,s,t,z,Z
       within before!=B,b,f,m,o,p,u,v
-        when interior=at-least-16ms before=fricatives after=i -> 1850Hz,1700Hz
-        when after=pause,G,a,e,g,i,j,k,l,edge interior=at-least-16ms before=fricatives -> 1600Hz,1700Hz
-        when interior=at-least-16ms after=i -> 1850Hz,1900Hz
-        when after=pause,G,a,e,g,i,j,k,l,edge interior=at-least-16ms -> 1600Hz,1900Hz
+        within interior=at-least-16ms
+          when before=fricatives after=i -> 1850Hz,1700Hz
+          when after=pause,G,a,e,g,i,j,k,l,edge before=fricatives -> 1600Hz,1700Hz
+          when after=i -> 1850Hz,1900Hz
+          when after=pause,G,a,e,g,i,j,k,l,edge -> 1600Hz,1900Hz
+        end
         when before!=fricatives after=i -> 1875Hz
         when after=pause,G,a,e,g,i,j,k,l,edge before!=fricatives -> 1750Hz
         when after=i -> 1775Hz

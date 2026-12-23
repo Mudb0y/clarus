@@ -530,9 +530,11 @@ within sound=R,a,m,r
               when before!=liquids syllable!=only next-onset=none after!=D,F -> point
               when join=none before=nasals stress!=secondary -> release
               when before!=voiced,f join=none after=F -> release
-              when before!=f,l,r,w syllable!=only next-onset=none next-join=none -> point
-              when syllable!=only next-onset=none next-join=none after=F before=fricatives -> point
-              when before!=fricatives,l,r syllable!=only next-onset=none next-join=none after!=F -> point
+              within syllable!=only next-onset=none next-join=none
+                when before!=f,l,r,w -> point
+                when after=F before=fricatives -> point
+                when before!=fricatives,l,r after!=F -> point
+              end
             end
             within sound!=nasals
               when before=r -> point
@@ -1037,9 +1039,7 @@ within sound=R,a,m,r
             when two-ahead=Z before=H or two-ahead=n before=u -> at-release
           end
           within two-ahead!=i,l,r,t
-            within syllable-index=under-10 two-ahead!=Z,n
-              when three-ahead=g,i stress=primary -> at-release
-            end
+            when syllable-index=under-10 two-ahead!=Z,n three-ahead=g,i stress=primary -> at-release
             when word-size=at-least-5 three-ahead!=a two-ahead!=p syllable-index=under-10 -> release
             when three-ahead!=a two-ahead!=p word-size=at-least-12 -> release
             when word-size=at-least-5 three-ahead!=a before=a stress!=none -> release
@@ -1921,14 +1921,10 @@ within after=pause,A,H,R,S,U,Z,a,c,o,r,u,w,x,?,edge
               end
             end
             within join!=syllable after=fricatives two-ahead!=D,T,s,z
-              within two-back!=Z,t segment-index=under-3 three-ahead=e
-                when stress=secondary -> release
-              end
+              when two-back!=Z,t segment-index=under-3 three-ahead=e stress=secondary -> release
             end
             within after=fricatives two-back!=Z,t segment-index=under-3
-              within two-ahead!=D,T,z three-ahead=w before=d
-                when sound!=fricatives -> release
-              end
+              when two-ahead!=D,T,z three-ahead=w before=d sound!=fricatives -> release
             end
             when join!=syllable two-ahead=g after=r stress=secondary sound!=fricatives -> release
             within syllable!=only
@@ -1972,9 +1968,7 @@ within after=pause,A,H,R,S,U,Z,a,c,o,r,u,w,x,?,edge
     within next-transition=at-least-11ms
       within sound=fricatives
         when before=D,T,n,s,z -> point
-        within before!=I,e
-          when before=i,y sound=alveolars-except-L after=A -> at-release
-        end
+        when before!=I,e before=i,y sound=alveolars-except-L after=A -> at-release
       end
       within sound!=fricatives
         within interior=under-74ms
@@ -5678,9 +5672,7 @@ within sound=R,a,m,r
             when two-ahead!=unlisted,?,edge join=none two-back=T after=? stress=none -> 1200Hz
             within join=none
               within segment-index=at-least-2
-                within two-ahead!=unlisted,y,z,?,edge two-back=Z before=T,k
-                  when after=voiced -> 1200Hz
-                end
+                when two-ahead!=unlisted,y,z,?,edge two-back=Z before=T,k after=voiced -> 1200Hz
                 within two-back!=T
                   when two-ahead!=unlisted,y,z,?,edge two-back!=Z three-ahead=k before=u -> 1200Hz
                   when two-back!=Z three-ahead=k two-ahead=liquids -> 1000Hz,850Hz
@@ -6124,9 +6116,7 @@ within sound=R,a,m,r
           within before!=unlisted,R,U,b,c,f,l,m,p,r,u,v,w,y,edge
             when before=pause -> 1250Hz,1350Hz
             when before=e stress=primary next-join=none -> 1150Hz,1100Hz
-            within before!=e
-              when before=A,i next-join=none stress=primary -> 1150Hz,1100Hz
-            end
+            when before!=e before=A,i next-join=none stress=primary -> 1150Hz,1100Hz
           end
           within before=unlisted,R,U,b,c,f,l,m,p,r,u,v,w,y,edge
             when before!=R,c -> 1250Hz,1000Hz
@@ -6160,9 +6150,7 @@ within sound=R,a,m,r
         end
         within before!=unlisted,pause,R,U,b,c,f,l,m,p,r,u,v,w,y,edge
           when before=i stress=primary sound=liquids -> 1100Hz
-          within before!=i
-            when before=A,e stress=primary sound=liquids -> 1100Hz
-          end
+          when before!=i before=A,e stress=primary sound=liquids -> 1100Hz
         end
         within before=unlisted,pause,R,U,b,c,f,l,m,p,r,u,v,w,y,edge
           when before=c -> 1200Hz,1100Hz
@@ -9059,9 +9047,7 @@ within sound=F,d,t,y
               when two-ahead=R before=d,s stress!=secondary -> 1500Hz
               within two-ahead!=R
                 when three-ahead=p before=z -> 1500Hz
-                within three-ahead!=p two-ahead=x,L sound!=voiced-except-l
-                  when before!=voiced -> 1500Hz
-                end
+                when three-ahead!=p two-ahead=x,L sound!=voiced-except-l before!=voiced -> 1500Hz
                 when syllable-size=under-4 three-ahead=A,E,R,v stress!=none before!=t -> 1800Hz
                 when sound=d syllable-size=under-4 three-ahead!=A,E,R,v before!=D -> 1800Hz
                 within three-ahead!=p
@@ -9426,9 +9412,7 @@ within sound=F,d,t,y
                 when three-ahead=pause or three-ahead=t stress=primary -> 1500Hz
               end
             end
-            within word-size=under-12 sound=d,y previous-stress!=none,primary
-              when three-ahead=r -> 1500Hz
-            end
+            when word-size=under-12 sound=d,y previous-stress!=none,primary three-ahead=r -> 1500Hz
           end
           within three-ahead=unlisted,I,a,o,u,v,w,x,y,z,?,L,edge
             within syllable-size=under-5 before=fricatives formants=at-least-5
@@ -10933,14 +10917,10 @@ within sound=D,n,s,z
                 end
                 when syllable=mid two-ahead!=liquids two-back=postalveolars after=S before=fricatives -> 1800Hz
                 within after!=vowels syllable-size=at-least-3 syllable=mid
-                  within two-ahead!=liquids two-back!=D,H,S,T,Z three-ahead=D
-                    when before=velars -> 1600Hz
-                  end
+                  when two-ahead!=liquids two-back!=D,H,S,T,Z three-ahead=D before=velars -> 1600Hz
                 end
                 within join!=syllable syllable=mid two-ahead!=liquids
-                  within two-back!=D,H,S,T,Z three-ahead=D after=r
-                    when before!=fricatives -> 1600Hz
-                  end
+                  when two-back!=D,H,S,T,Z three-ahead=D after=r before!=fricatives -> 1600Hz
                 end
                 within after!=vowels syllable-size=3..4 syllable=mid
                   within two-ahead!=liquids three-ahead!=D two-back=oral-stops
@@ -10948,14 +10928,10 @@ within sound=D,n,s,z
                   end
                 end
                 within join!=syllable after!=vowels syllable-size=3..4
-                  within syllable=mid two-ahead!=liquids three-ahead!=D
-                    when two-back=oral-stops -> 1600Hz
-                  end
+                  when syllable=mid two-ahead!=liquids three-ahead!=D two-back=oral-stops -> 1600Hz
                 end
                 within after!=vowels syllable-size=at-least-3 syllable=mid
-                  within three-ahead!=D two-back=oral-stops two-ahead=w
-                    when before=Z -> 1600Hz,2000Hz
-                  end
+                  when three-ahead!=D two-back=oral-stops two-ahead=w before=Z -> 1600Hz,2000Hz
                 end
                 within join!=syllable after!=vowels syllable-size=at-least-3
                   within syllable=mid two-ahead!=l,r,w two-back=oral-stops
@@ -11482,14 +11458,10 @@ within sound=D,n,s,z
               end
             end
             within join!=syllable after=fricatives two-ahead!=D,T,s,z
-              within two-back!=Z,t segment-index=under-3 three-ahead=e
-                when stress=secondary -> 1600Hz
-              end
+              when two-back!=Z,t segment-index=under-3 three-ahead=e stress=secondary -> 1600Hz
             end
             within after=fricatives two-back!=Z,t segment-index=under-3
-              within two-ahead!=D,T,z three-ahead=w before=d
-                when sound!=fricatives -> 1600Hz
-              end
+              when two-ahead!=D,T,z three-ahead=w before=d sound!=fricatives -> 1600Hz
             end
             within join!=syllable
               when two-ahead=g after=r stress=secondary sound!=fricatives -> 1600Hz
@@ -11531,9 +11503,7 @@ within sound=D,n,s,z
                 within interior=under-16ms
                   when two-ahead=x,L sound!=fricatives -> 1800Hz
                   when after=vowels three-ahead=m sound!=fricatives -> 1800Hz
-                  within after!=vowels
-                    when two-ahead!=E,G,a,e,p,u,y sound!=fricatives -> 1800Hz
-                  end
+                  when after!=vowels two-ahead!=E,G,a,e,p,u,y sound!=fricatives -> 1800Hz
                   within onset=none after!=A
                     when two-ahead!=unlisted,pause,F,Z,b,f,g,k,l,r,t,v,?,edge syllable!=only -> 1650Hz
                     when two-ahead=unlisted,pause,F,Z,b,f,g,k,l,r,t,v,?,edge sound=fricatives -> 1650Hz
@@ -11600,9 +11570,7 @@ within sound=D,n,s,z
               otherwise -> 1300Hz
             end
             when three-ahead!=pause,D,a,d,g,m,s,t,v,w,z,edge or next-join=none join=none -> 1300Hz
-            within next-join!=none stress=secondary sound!=voiced-except-l
-              when before!=fricatives -> 1300Hz
-            end
+            when next-join!=none stress=secondary sound!=voiced-except-l before!=fricatives -> 1300Hz
           end
         end
         within sound!=alveolars-except-L
@@ -12079,9 +12047,7 @@ within sound=D,n,s,z
           within after=alveolars
             within two-ahead!=unlisted,g,k,l,o,t,edge
               within three-ahead!=unlisted,Z,p,?,edge
-                within next-join=none three-ahead=voiced two-ahead=n
-                  when after!=fricatives -> 1600Hz
-                end
+                when next-join=none three-ahead=voiced two-ahead=n after!=fricatives -> 1600Hz
                 within three-ahead=voiced after=oral-stops
                   when before=s after!=voiced -> 1600Hz
                   when before=d stress=none after=voiced -> 1600Hz
@@ -15794,9 +15760,7 @@ within sound=liquids
           when before=labials two-ahead!=unlisted,S,e,f,g,i,p,v,w,y,edge -> 850Hz
           within before!=labials
             when next-join=syllable before!=D,G,T,U,c,g,k,o,r,u,? after!=X -> 975Hz
-            within next-join=word
-              when before!=D,T,c,g,k,o,r after!=X -> 975Hz
-            end
+            when next-join=word before!=D,T,c,g,k,o,r after!=X -> 975Hz
           end
         end
       end
@@ -16939,9 +16903,7 @@ within sound=vowels
                   when next-stress!=secondary three-ahead=n after=? -> 1200Hz,1020Hz
                 end
                 within three-ahead!=unlisted,T,c,i,k,p,u,v,?,edge word-size=under-13 two-back!=unlisted,pause,S,e,g,s,x,?
-                  within previous-stress=none,primary two-ahead!=u after=c
-                    when onset=none -> 1200Hz,920Hz
-                  end
+                  when previous-stress=none,primary two-ahead!=u after=c onset=none -> 1200Hz,920Hz
                 end
                 within word-size=under-13 next-onset=none two-back!=unlisted,pause,S,e,g,r,s,x,? previous-stress=none,primary three-ahead!=unlisted,D,E,F,H,T,b,c,d,g,i,k,n,p,u,v,?,edge next-stress!=secondary
                   when two-ahead!=u or after!=laterals -> 1200Hz,1020Hz

@@ -195,9 +195,7 @@ release
   when before=d -> minimum
   when before=y sound=L,S,f,k,p,s,t,A -> short
   when before=y -> minimum
-  within sound=L,S,f,k,p,s,t,A
-    when before=i,w -> short
-  end
+  when sound=L,S,f,k,p,s,t,A before=i,w -> short
   when before!=L,R -> minimum
   within three-ahead=b
     within two-ahead=pause,a,e,i,u,v,z
@@ -216,22 +214,16 @@ release
       when syllable-from-end=under-1 after!=E,L,N,a,c join!=none -> short
       within syllables-left=under-7
         when nuclear-tone=comma,question stress!=none join=syllable syllables-left=at-least-6 syllable-size=under-4 -> minimum
-        within syllable-from-end=at-least-1
-          within stress=none
-            within sound=L,S,f,k,p,s,t,A
-              within syllables-left=under-6 emphasis=none two-back!=l after!=L,R
-                when words-left=at-least-2 or first-word!=no phrase-type=statement -> short
-              end
-              when emphasis=none two-back!=l after!=L,R syllables-left=at-least-6 first-word=no words-left=under-2 -> short
-              within nuclear-tone!=comma,question carry=before
-                within words-left=under-3
-                  when syllables-left=at-least-4 word-size=under-5 -> minimum
-                  within syllables-left=at-least-6 word-size=under-6
-                    when first-word=no words-left=at-least-2 -> minimum
-                    when first-word!=no words-left=under-2 -> minimum
-                  end
-                end
-              end
+        within syllable-from-end=at-least-1 stress=none sound=L,S,f,k,p,s,t,A
+          within syllables-left=under-6 emphasis=none two-back!=l after!=L,R
+            when words-left=at-least-2 or first-word!=no phrase-type=statement -> short
+          end
+          when emphasis=none two-back!=l after!=L,R syllables-left=at-least-6 first-word=no words-left=under-2 -> short
+          within nuclear-tone!=comma,question carry=before words-left=under-3
+            when syllables-left=at-least-4 word-size=under-5 -> minimum
+            within syllables-left=at-least-6 word-size=under-6
+              when first-word=no words-left=at-least-2 -> minimum
+              when first-word!=no words-left=under-2 -> minimum
             end
           end
         end
@@ -271,23 +263,21 @@ release
         when three-ahead=E,L,Z,a,f,k,n,t,u,z two-back=E two-ahead!=E -> minimum
         when three-ahead=E,L,Z,a,f,n,t,u,z two-back=R,Z,a,c,d,e,g,k,m,o,r,t,u,v,z,x,edge syllables-left=at-least-4 syllables-left=under-5 head-size=under-65 -> minimum
       end
-      within three-ahead=E,L,Z,a,c,f,k,n,p,r,s,t,u,z
-        within join!=syllable
-          when previous-accent=weak two-ahead!=e -> minimum
-          within last-syllable=no
-            within two-back=a
-              when three-ahead=p join=none or three-ahead=r join!=none -> short
-              when two-ahead=E three-ahead=t -> short
-              when three-ahead=n two-ahead!=E stress=none -> short
-            end
-            when three-ahead=k,p,t two-back=m or two-back=o word-type!=plain -> short
-            within phrase-type!=exclamation
-              when two-back=E,R,Z,a,c,d,e,g,k,m,o,r,t,v,z,x,edge previous-accent!=weak two-ahead!=x -> minimum
-              when two-ahead!=e,x -> minimum
-            end
+      within three-ahead=E,L,Z,a,c,f,k,n,p,r,s,t,u,z join!=syllable
+        when previous-accent=weak two-ahead!=e -> minimum
+        within last-syllable=no
+          within two-back=a
+            when three-ahead=p join=none or three-ahead=r join!=none -> short
+            when two-ahead=E three-ahead=t -> short
+            when three-ahead=n two-ahead!=E stress=none -> short
           end
-          when previous-accent!=weak phrase-type!=exclamation last-syllable!=no sound=L,S,f,k,p,s,t,A -> minimum
+          when three-ahead=k,p,t two-back=m or two-back=o word-type!=plain -> short
+          within phrase-type!=exclamation
+            when two-back=E,R,Z,a,c,d,e,g,k,m,o,r,t,v,z,x,edge previous-accent!=weak two-ahead!=x -> minimum
+            when two-ahead!=e,x -> minimum
+          end
         end
+        when previous-accent!=weak phrase-type!=exclamation last-syllable!=no sound=L,S,f,k,p,s,t,A -> minimum
       end
     end
     within three-ahead=E,L,Z,a,c,f,k,n,p,r,s,t,u,z
@@ -347,12 +337,10 @@ release
       end
       when three-ahead!=pause,b,d,g,k,p,t two-back!=E,d two-ahead=e word-size=at-least-4 word-type=plain syllables-left=under-5 phrase-type=statement -> minimum
     end
-    within syllables-left=at-least-11 two-back!=E
-      within three-ahead!=oral-stops
-        when join=word -> minimum
-        when first-word=no syllables-left=under-13 words-left=at-least-5 -> minimum
-        when first-word!=no three-ahead=N,l -> minimum
-      end
+    within syllables-left=at-least-11 two-back!=E three-ahead!=oral-stops
+      when join=word -> minimum
+      when first-word=no syllables-left=under-13 words-left=at-least-5 -> minimum
+      when first-word!=no three-ahead=N,l -> minimum
     end
     otherwise -> short
   end
@@ -456,15 +444,13 @@ release
       end
       when two-back!=L,S,Z,f,s,v,z,A after=o or two-back=i stress!=none -> minimum
       within word-accent=minor
-        within phrase-type=statement,comma
-          within syllables-left=at-least-4
-            within two-back=N,d,g,l,m word-size=under-3
-              when after!=e or syllables-left=under-5 -> minimum
-            end
-            within word-size=at-least-3 two-back=b,d,g head-size=under-65
-              when words-left=at-least-2 -> minimum
-              when syllables-left=at-least-5 first-word=no word-size=under-5 phrase-type=statement -> minimum
-            end
+        within phrase-type=statement,comma syllables-left=at-least-4
+          within two-back=N,d,g,l,m word-size=under-3
+            when after!=e or syllables-left=under-5 -> minimum
+          end
+          within word-size=at-least-3 two-back=b,d,g head-size=under-65
+            when words-left=at-least-2 -> minimum
+            when syllables-left=at-least-5 first-word=no word-size=under-5 phrase-type=statement -> minimum
           end
         end
         when two-back=p,t words-left=under-3 phrase-type!=statement -> minimum
@@ -660,19 +646,15 @@ release
         end
         when syllables-left=at-least-12 three-ahead=labials syllables-left=under-15 -> minimum
       end
-      within syllables-left=under-46
-        within segment-index=under-3
-          within two-ahead!=N,a,c,k,u
-            when emphasis=none three-ahead!=pause,L,S,f,k,p,s,t,A stress!=none first-word=no -> short
-            within syllable-index=at-least-2 syllables-left=under-5
-              when syllables-left=at-least-4 -> minimum
-              within head-size=under-65 stress=none two-ahead!=E
-                when three-ahead=pause or three-ahead!=L,R,S,Z,f,s,v,z,A first-word!=no -> minimum
-              end
-            end
-            when emphasis=none three-ahead!=A -> short
+      within syllables-left=under-46 segment-index=under-3 two-ahead!=N,a,c,k,u
+        when emphasis=none three-ahead!=pause,L,S,f,k,p,s,t,A stress!=none first-word=no -> short
+        within syllable-index=at-least-2 syllables-left=under-5
+          when syllables-left=at-least-4 -> minimum
+          within head-size=under-65 stress=none two-ahead!=E
+            when three-ahead=pause or three-ahead!=L,R,S,Z,f,s,v,z,A first-word!=no -> minimum
           end
         end
+        when emphasis=none three-ahead!=A -> short
       end
     end
     within after!=a
@@ -689,20 +671,16 @@ release
       within three-ahead=pause,G,N,n,r,w
         when after=G,N,m,n or two-back=N,S,Z,y emphasis=none -> short
       end
-      within three-ahead!=pause,G,N,n,r,w
-        within syllables-left=under-43
-          when after=R,v two-back=pause,L,S,f,k,p,s,t,A -> short
-          within words-left=under-3
-            within syllables-left=at-least-6
-              within syllables-left=under-7
-                when after!=pause,E,a,c,e,i,o,u,x -> minimum
-                when stress=none two-back=pause,E,a,c,e,i,o,u,x -> minimum
-              end
-              when two-back=unlisted,pause,L,S,f,k,p,s,t,A,edge syllables-left=at-least-8 -> minimum
-            end
+      within three-ahead!=pause,G,N,n,r,w syllables-left=under-43
+        when after=R,v two-back=pause,L,S,f,k,p,s,t,A -> short
+        within words-left=under-3 syllables-left=at-least-6
+          within syllables-left=under-7
+            when after!=pause,E,a,c,e,i,o,u,x -> minimum
+            when stress=none two-back=pause,E,a,c,e,i,o,u,x -> minimum
           end
-          when two-back!=b,g,l after!=R,v next-join=none emphasis=none -> short
+          when two-back=unlisted,pause,L,S,f,k,p,s,t,A,edge syllables-left=at-least-8 -> minimum
         end
+        when two-back!=b,g,l after!=R,v next-join=none emphasis=none -> short
       end
     end
     otherwise -> minimum

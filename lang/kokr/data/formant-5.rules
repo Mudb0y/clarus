@@ -51,9 +51,7 @@ within sound=stops formants=under-4
     when after=unlisted,pause,SS,_A,_E,k,kh,kk,l,p,pp,s,th,tt,w,y,edge before!=voiced -> alt(3900Hz)
   end
   when two-back=s two-ahead=palatals -> alt(3900Hz)
-  within two-back!=s two-ahead=tt
-    when after=pp,edge sound!=voiced -> alt(3900Hz)
-  end
+  when two-back!=s two-ahead=tt after=pp,edge sound!=voiced -> alt(3900Hz)
   within two-ahead!=kh
     within two-back!=s two-ahead!=tt three-ahead=ss
       when after=edge sound=voiced -> alt(3900Hz)
@@ -62,9 +60,7 @@ within sound=stops formants=under-4
   end
   when after!=SS two-ahead=m three-ahead=_o two-back=stops -> alt(3900Hz)
   within two-ahead!=kh,m,tt two-back!=s three-ahead!=ss
-    within after=_i join=none sound!=voiced
-      when phoneme=edge -> alt(3900Hz)
-    end
+    when after=_i join=none sound!=voiced phoneme=edge -> alt(3900Hz)
   end
 end
 when formants=under-4 sound=d,t next-join=none -> alt(4300Hz)
@@ -170,9 +166,11 @@ within formants=4 rate!=8k
   end
   when before=d two-ahead=_A,_a,p -> release
 end
-when formants=at-least-4 rate=8k sound=t before=alveolar-stops two-ahead=coronals -> release
-when formants=4 rate=8k sound=t before=coronals two-ahead=S,SS,Z two-back=k after=_u -> release
-when formants=at-least-4 rate=8k sound=t before=alveolar-stops two-ahead!=fricatives -> release
+within rate=8k sound=t
+  when formants=at-least-4 before=alveolar-stops two-ahead=coronals -> release
+  when formants=4 before=coronals two-ahead=S,SS,Z two-back=k after=_u -> release
+  when formants=at-least-4 before=alveolar-stops two-ahead!=fricatives -> release
+end
 within formants=at-least-5
   when before=alveolar-stops sound=t two-ahead=SS -> release
   when before=d,l,n,s,ss,t,th sound=t two-ahead=S,Z three-ahead=g after=_A two-back!=stops -> release
@@ -188,9 +186,7 @@ within formants=at-least-5
       when two-back!=k,s after=edge three-ahead=_o before=voiced -> release
     end
     within two-ahead!=voiced,SS two-back!=k,s three-ahead=_a
-      within syllable-size=under-3 after=_a next-stress=none
-        when before=voiced -> release
-      end
+      when syllable-size=under-3 after=_a next-stress=none before=voiced -> release
     end
   end
   within before=coronals sound=t

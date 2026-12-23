@@ -2473,9 +2473,7 @@ within before=vowels-and-N,pause
     within pause-length=under-400ms
       when transition=under-2ms -> fall-base-3dB A down 1dB R
       when two-back=a~ sound=a -> fall-base-5dB S+1 down vowel-drop R
-      within two-back!=a~
-        when two-back=A,a after!=glides sound=a -> fall-base-5dB S+1 down vowel-drop R
-      end
+      when two-back!=a~ two-back=A,a after!=glides sound=a -> fall-base-5dB S+1 down vowel-drop R
     end
     within pause-length=at-least-400ms
       when sound=A phrase-type=statement -> fall-base-4dB attack(interior,5ms) down 1dB R
@@ -2897,11 +2895,13 @@ within before=vowels-and-N,pause
     within same-syllable-ahead!=no
       within sound!=oe~
         within two-ahead=obstruents,H,R
-          when two-ahead=liquids syllable-size=4 after=vowels -> fall-base+1dB A+1 down vowel-drop N2A
-          when after!=H,R,S,Z,b,d,f,g,l,m,n,ng,nj,s,v,w,z,? two-ahead=liquids syllable-size=4 -> fall-base+1dB S+1 down vowel-drop N2A
-          when two-ahead=liquids syllable-size=under-5 after=vowels -> fall-base+1dB A+1 down vowel-drop YB
-          when after!=w two-ahead=liquids syllable-size=under-5 -> fall-base+1dB S+1 down vowel-drop YB
-          when two-ahead=liquids segment-index=under-2 duration=under-15ms after=liquids -> fall-base+1dB A down vowel-drop N2A
+          within two-ahead=liquids
+            when syllable-size=4 after=vowels -> fall-base+1dB A+1 down vowel-drop N2A
+            when after!=H,R,S,Z,b,d,f,g,l,m,n,ng,nj,s,v,w,z,? syllable-size=4 -> fall-base+1dB S+1 down vowel-drop N2A
+            when syllable-size=under-5 after=vowels -> fall-base+1dB A+1 down vowel-drop YB
+            when after!=w syllable-size=under-5 -> fall-base+1dB S+1 down vowel-drop YB
+            when segment-index=under-2 duration=under-15ms after=liquids -> fall-base+1dB A down vowel-drop N2A
+          end
           within after!=w two-ahead=liquids
             when segment-index=under-2 duration=under-15ms -> fall-base+1dB A+1 down vowel-drop N2A
             within segment-index=at-least-2 syllable-size=under-6
@@ -3366,10 +3366,12 @@ within before=vowels-and-N,pause
           when after!=edge -> fall-base+5dB A down vowel-drop N2A
           when three-ahead=velars -> fall-base+5dB S+1 down vowel-drop YB
         end
-        when two-ahead=liquids syllable-size=4 after=edge -> fall-base+5dB S+1 down vowel-drop N2A
-        when next-transition=at-least-2ms two-ahead=liquids same-syllable-ahead!=no syllable-size=under-5 -> fall-base+5dB S+1 down vowel-drop YB
-        when two-ahead=liquids syllable-size=at-least-6 three-ahead!=pause,j after!=Z -> fall-base+5dB S+1 down vowel-drop N2A
-        when next-transition=at-least-2ms two-ahead=liquids same-syllable-ahead!=no segment-index=at-least-2 -> fall-base+5dB S+1 down vowel-drop YB
+        within two-ahead=liquids
+          when syllable-size=4 after=edge -> fall-base+5dB S+1 down vowel-drop N2A
+          when next-transition=at-least-2ms same-syllable-ahead!=no syllable-size=under-5 -> fall-base+5dB S+1 down vowel-drop YB
+          when syllable-size=at-least-6 three-ahead!=pause,j after!=Z -> fall-base+5dB S+1 down vowel-drop N2A
+          when next-transition=at-least-2ms same-syllable-ahead!=no segment-index=at-least-2 -> fall-base+5dB S+1 down vowel-drop YB
+        end
         when word-size=under-2 two-back=y after!=fricatives -> fall-base+5dB S+1 down vowel-drop N2A
         when next-transition=at-least-2ms two-ahead!=liquids word-size=under-2 word-type=fall -> fall-base+4dB S+1 down vowel-drop N2A
         when two-ahead!=liquids word-size=at-least-2 duration=under-5ms after=alveolars -> fall-base+5dB A down vowel-drop N2A
@@ -4505,10 +4507,12 @@ within sound!=E~,I,U,c,e,g,i,oe,r
         otherwise -> fall-base-3dB S+1 down vowel-drop NA
       end
       within duration=under-6ms
-        when next-stress=edge previous-stress=none phrase-type=statement after=velars -> fall-base-2dB S+1 down vowel-drop NA
-        when after!=edge next-stress=edge previous-stress=none phrase-type=statement -> fall-base-3dB A down vowel-drop NA
-        when next-stress=edge previous-stress!=none after=z -> fall-base-2dB A down vowel-drop YB
-        when after!=edge next-stress=edge -> fall-base-2dB A down vowel-drop NA
+        within next-stress=edge
+          when previous-stress=none phrase-type=statement after=velars -> fall-base-2dB S+1 down vowel-drop NA
+          when after!=edge previous-stress=none phrase-type=statement -> fall-base-3dB A down vowel-drop NA
+          when previous-stress!=none after=z -> fall-base-2dB A down vowel-drop YB
+          when after!=edge -> fall-base-2dB A down vowel-drop NA
+        end
         within after=velars
           within before!=S,b,d,f,j,k,p,s,v,?
             when after=nasals before!=alveolars -> fall-base-2dB S+1 down vowel-drop NA
@@ -5552,9 +5556,7 @@ within sound=U,c,oe
         end
         when stress=primary duration=under-42ms sound=c before!=glides next-stress=edge transition=under-2ms -> fall-base-1dB A down 3dB NA
         within three-ahead!=edge stress=primary duration=under-42ms
-          within sound=c before!=glides next-stress=edge
-            when after!=nasals -> fall-base-1dB S+1 down 3dB NA
-          end
+          when sound=c before!=glides next-stress=edge after!=nasals -> fall-base-1dB S+1 down 3dB NA
         end
         within stress=primary duration=under-42ms sound=c before!=glides
           when next-stress!=edge three-ahead=U -> fall-base A down 3dB NA
@@ -6880,9 +6882,7 @@ within next-transition=under-2ms
           end
           when after=z next-join=none before=alveolars -> fall-base+3dB A down vowel-drop NA
           within next-class!=glide,liquid,nasal,glottal two-ahead!=E~,H,Z,c,d,eu,g,i,k,l,m,nj,oe,oe~,p,t,u,w,z,? next-stress!=secondary
-            within word=mid after=z before!=fricatives
-              when sound!=I -> 45dB A down vowel-drop NA
-            end
+            when word=mid after=z before!=fricatives sound!=I -> 45dB A down vowel-drop NA
           end
           within after=S,Z,f,s,v next-class!=glide,liquid,nasal,glottal two-ahead!=E~,H,Z,c,d,eu,g,i,k,l,m,nj,oe,oe~,p,t,u,w,z,?
             within word=mid before!=v syllable-size=under-4
@@ -7174,10 +7174,12 @@ within previous-duration=under-91ms
           end
           when two-back!=velars,l,n,y before!=fricatives,p word-accent!=weak two-ahead=c stress=none -> 45dB S+1 down vowel-drop NA
         end
-        when two-back!=l before!=p,s syllable-from-end=under-4 -> fall-base+3dB S+1 down vowel-drop NA
-        when two-back!=e,l before!=voiceless-sibilants syllable-from-end=under-4 two-ahead!=E,S,U,a,a~,b,d,eu,k,l,m,o,r,u,w -> fall-base-2dB S+1 down vowel-drop NA
-        when before!=S two-back!=l syllable-from-end=under-4 stress!=none three-ahead=d two-ahead!=eu -> fall-base-2dB S+1 down vowel-drop NA
-        when two-back!=l syllable-from-end=under-4 stress!=none -> fall-base+3dB S+1 down vowel-drop NA
+        within syllable-from-end=under-4
+          when two-back!=l before!=p,s -> fall-base+3dB S+1 down vowel-drop NA
+          when two-back!=e,l before!=voiceless-sibilants two-ahead!=E,S,U,a,a~,b,d,eu,k,l,m,o,r,u,w -> fall-base-2dB S+1 down vowel-drop NA
+          when before!=S two-back!=l stress!=none three-ahead=d two-ahead!=eu -> fall-base-2dB S+1 down vowel-drop NA
+          when two-back!=l stress!=none -> fall-base+3dB S+1 down vowel-drop NA
+        end
         within two-back!=e before!=S
           when two-back!=l -> 45dB S+1 down vowel-drop NA
           when sound!=E~ before!=labials -> fall-base-2dB S+1 down vowel-drop NA

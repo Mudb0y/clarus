@@ -51,26 +51,30 @@ when sound=pause,F,b,d,g,k,m,n,p,t,w before=t -> idle+100Hz*2
 when sound!=A,E,G,H,I,R,U,X,a,c,e,i,l,o,r,u,x,y,? before!=nasals,F after=d -> idle*2
 when sound!=A,E,G,H,I,R,U,X,a,c,e,i,l,o,r,u,x,y,? before!=nasals -> idle+100Hz*2
 when sound=l before!=vowels join!=none -> idle*2
-when sound!=A,D,F,G,H,R,U,X,a,c,i,o,r,u,w,x voice=regular-female -> idle*2
-when sound=c two-ahead=n three-ahead!=a,u voice=regular-female -> idle+250Hz*2
-when sound=c before!=nasals two-ahead=n voice=regular-female -> idle*2
-when sound=G before!=nasals voice=regular-female -> idle-30Hz*2
-when before!=nasals two-ahead!=nasals voice=regular-female -> idle*2
-when sound=a voice=regular-female same-word-ahead!=no -> idle+200Hz*2
-when sound=c after!=F,T,b,m,n,r voice=regular-female -> idle+250Hz*2
-when before!=nasals voice=regular-female stress=none -> idle*2
-when sound=c after=n voice=regular-female -> idle+250Hz*2
-when before!=nasals voice=regular-female -> idle*2
+within voice=regular-female
+  when sound!=A,D,F,G,H,R,U,X,a,c,i,o,r,u,w,x -> idle*2
+  when sound=c two-ahead=n three-ahead!=a,u -> idle+250Hz*2
+  when sound=c before!=nasals two-ahead=n -> idle*2
+  when sound=G before!=nasals -> idle-30Hz*2
+  when before!=nasals two-ahead!=nasals -> idle*2
+  when sound=a same-word-ahead!=no -> idle+200Hz*2
+  when sound=c after!=F,T,b,m,n,r -> idle+250Hz*2
+  when before!=nasals stress=none -> idle*2
+  when sound=c after=n -> idle+250Hz*2
+  when before!=nasals -> idle*2
+end
 when sound=c before=liquids two-ahead=nasals same-word-ahead!=no -> idle+250Hz*2
 when sound!=G,l,r,y,? before!=G,l,m,n,r,y same-syllable-ahead=no -> idle+100Hz*2
 when sound=a before=y after=S,d,f,r,t,z two-ahead=nasals -> idle+200Hz*2
 when sound!=G,l,r,y,? before=y same-syllable-ahead=no -> idle+100Hz*2
-when sound!=G,l,r,y,? before!=nasals same-syllable-ahead=no same-word-ahead=no -> idle+100Hz*2
-when sound=a before!=nasals two-ahead=nasals -> idle+200Hz*2
-when sound=I,e before!=nasals two-ahead=nasals same-syllable-ahead=no -> idle+150Hz*2
-when sound!=G,l,r,y,? before!=nasals two-ahead=nasals same-syllable-ahead=no -> idle+200Hz*2
-when sound!=G,l,r,y,? before!=nasals two-ahead=nasals -> idle+250Hz*2
-when sound!=G,l,r,y,? before!=nasals -> idle+100Hz*2
+within before!=nasals
+  when sound!=G,l,r,y,? same-syllable-ahead=no same-word-ahead=no -> idle+100Hz*2
+  when sound=a two-ahead=nasals -> idle+200Hz*2
+  when sound=I,e two-ahead=nasals same-syllable-ahead=no -> idle+150Hz*2
+  when sound!=G,l,r,y,? two-ahead=nasals same-syllable-ahead=no -> idle+200Hz*2
+  when sound!=G,l,r,y,? two-ahead=nasals -> idle+250Hz*2
+  when sound!=G,l,r,y,? -> idle+100Hz*2
+end
 when sound=D,F,G,U,c,o,u before=nasals next-join!=word -> idle+250Hz*2
 when sound=G after!=nonsyllabic-left -> idle-20Hz*2
 when sound!=A,H,R,X,a,i,r,w,x before=nasals after=? -> idle+100Hz*2
@@ -946,12 +950,14 @@ within sound!=non-L
         end
         within two-ahead!=edge
             when after=U -> shared
-            when after!=front-pair next-join!=syllable nuclear-tone!=8 -> idle*2
-            when after!=front-pair voice!=female next-onset=h -> idle*2,tilt(-20)*2
-            when after!=front-pair voice=regular-female next-onset=h -> idle*2,tilt(-20)-2dB*2
-            when after!=front-pair next-onset=h -> idle*2,tilt(-20)-11dB*2
-            when after!=front-pair nuclear-tone!=8 -> idle*2
-            when after!=front-pair voice!=female -> idle*2,tilt(-20)*2
+            within after!=front-pair
+              when next-join!=syllable nuclear-tone!=8 -> idle*2
+              when voice!=female next-onset=h -> idle*2,tilt(-20)*2
+              when voice=regular-female next-onset=h -> idle*2,tilt(-20)-2dB*2
+              when next-onset=h -> idle*2,tilt(-20)-11dB*2
+              when nuclear-tone!=8 -> idle*2
+              when voice!=female -> idle*2,tilt(-20)*2
+            end
         end
         when after!=E,I,U voice!=female -> idle*2,tilt(4)-2dB*2
         within two-ahead=edge

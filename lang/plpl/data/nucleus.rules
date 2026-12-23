@@ -149,9 +149,7 @@ within before=unvoiced-or-pause
           when carry=after-one sound!=o -> 92ms
         end
         within segment-index=under-3 phrase!=first previous-stress!=edge
-          within carry!=after-one two-back=t after=glides
-            when sound!=a -> 75ms
-          end
+          when carry!=after-one two-back=t after=glides sound!=a -> 75ms
         end
         when two-back!=unlisted,pause,f,edge segment-index=under-3 phrase!=first previous-stress!=edge -> 84ms
         when segment-index=under-3 before=s after=r sound=E -> 92ms
@@ -239,11 +237,13 @@ within before=unvoiced-or-pause
         when after!=unvoiced-or-pause,b,r,w,y two-ahead=velars sound=x -> 81ms
         when sound=a after=oral-stops before=coronals -> 81ms
         when after!=b,r,w,y two-back!=pause two-ahead=velars sound!=a,x before=labials -> 81ms
-        when after=d,g,k,p,t two-ahead!=velars carry=after-one sound=E -> short-E+2ms
-        when two-back!=pause two-ahead!=velars before=retroflexes after=vowels-or-pause -> 81ms
-        when after!=stops,r two-ahead!=velars before!=retroflexes two-back=A sound=c -> short-c+1ms
-        when after!=stops,r,w,y two-ahead!=velars before!=retroflexes two-back=v carry!=before -> 87ms
-        when two-ahead!=velars before!=retroflexes two-back=z after=retroflexes -> 81ms
+        within two-ahead!=velars
+          when after=d,g,k,p,t carry=after-one sound=E -> short-E+2ms
+          when two-back!=pause before=retroflexes after=vowels-or-pause -> 81ms
+          when after!=stops,r before!=retroflexes two-back=A sound=c -> short-c+1ms
+          when after!=stops,r,w,y before!=retroflexes two-back=v carry!=before -> 87ms
+          when before!=retroflexes two-back=z after=retroflexes -> 81ms
+        end
       end
       otherwise -> 80ms
     end
@@ -919,10 +919,12 @@ within before=unvoiced-or-pause
           when word-accent=unaccented -> short-a-5ms
           when carry=after-one after=b,d,k,n,p,r,t,v,A two-back=z three-ahead=e -> middle-a
         end
-        when carry=after-one after=b,d,k,n,p,r,t,v,A two-back=pause,E,a,c,e,i,s,t,u,z before!=A -> 102ms
-        when two-ahead!=palatals carry=after-one after!=b,d,k,n,p,r,t,v,A two-back=oral-stops -> short-a-4ms
-        when carry=after-one after=G,N,m next-join=syllable -> 102ms
-        when two-ahead!=palatals carry=after-one -> middle-a
+        within carry=after-one
+          when after=b,d,k,n,p,r,t,v,A two-back=pause,E,a,c,e,i,s,t,u,z before!=A -> 102ms
+          when two-ahead!=palatals after!=b,d,k,n,p,r,t,v,A two-back=oral-stops -> short-a-4ms
+          when after=G,N,m next-join=syllable -> 102ms
+          when two-ahead!=palatals -> middle-a
+        end
         when after=a -> middle-a-5ms
         within two-ahead!=palatals
           when after=vowels-or-pause -> long-a-2ms
@@ -2237,10 +2239,12 @@ within before=unvoiced-or-pause
             otherwise -> long-i-5ms
           end
         end
-        when after=unlisted,E,G,a,d,e,f,g,i,o,u,w,y,z,edge word-accent=minor sound=u -> long-u+1ms
-        when word-accent=minor after=E join=syllable -> 115ms
-        when after=unlisted,G,a,d,e,f,g,i,o,u,w,y,z,edge word-accent=minor before!=A -> long-i-1ms
-        when word-accent=minor three-ahead!=b,n,r,s after=a -> middle-i+5ms
+        within word-accent=minor
+          when after=unlisted,E,G,a,d,e,f,g,i,o,u,w,y,z,edge sound=u -> long-u+1ms
+          when after=E join=syllable -> 115ms
+          when after=unlisted,G,a,d,e,f,g,i,o,u,w,y,z,edge before!=A -> long-i-1ms
+          when three-ahead!=b,n,r,s after=a -> middle-i+5ms
+        end
         within after=unlisted,E,G,a,d,e,f,g,i,o,u,w,y,z,edge
           within word-accent=minor after!=E
             when three-ahead!=b,n,r,s -> middle-i
@@ -4234,14 +4238,10 @@ within stress=none
           end
         end
         within two-ahead!=N,n before=i three-ahead=E,L,N,R,S,Z,a,b,c
-          within after!=z previous-class=glide,liquid two-back=u
-            when sound=a -> 105ms
-          end
+          when after!=z previous-class=glide,liquid two-back=u sound=a -> 105ms
         end
         within before=i three-ahead=E,L,N,R,S,Z,a,b,c after!=z
-          within previous-class!=glide,liquid sound=c two-ahead=d
-            when two-back=coronals -> 105ms
-          end
+          when previous-class!=glide,liquid sound=c two-ahead=d two-back=coronals -> 105ms
         end
         within two-ahead!=N before=i
           within three-ahead=o
@@ -5771,9 +5771,11 @@ within next-join!=none
               when sound=u word-accent!=unaccented -> 141ms
             end
           end
-          when after!=pause,E,L,S,a,e,f,i,k,l,m,n,o,s,t,y,x sound=i word-accent!=unaccented -> 163ms
-          when word-accent!=unaccented after=c -> 141ms
-          when after!=pause,E,L,S,a,e,f,i,k,l,m,n,o,s,t,y,x word-accent!=unaccented -> long-u+2ms
+          within word-accent!=unaccented
+            when after!=pause,E,L,S,a,e,f,i,k,l,m,n,o,s,t,y,x sound=i -> 163ms
+            when after=c -> 141ms
+            when after!=pause,E,L,S,a,e,f,i,k,l,m,n,o,s,t,y,x -> long-u+2ms
+          end
         end
       end
     end
@@ -6029,9 +6031,11 @@ within next-join!=none
             when after=vowels-or-pause -> long-E-5ms
             otherwise -> middle-E+1ms
           end
-          when syllables-left=at-least-4 carry=before after=s before=c -> 100ms
-          when before=pause,E,a,c,e,i,o,x syllables-left=at-least-4 carry=before after=s -> 68ms
-          when syllables-left=at-least-4 carry=before before=E -> 95ms
+          within syllables-left=at-least-4 carry=before
+            when after=s before=c -> 100ms
+            when before=pause,E,a,c,e,i,o,x after=s -> 68ms
+            when before=E -> 95ms
+          end
           when before!=vowels-or-pause two-ahead=nasals -> 96ms
           when after=w sound=c before=fricatives -> long-c+2ms
           within before!=vowels-or-pause
@@ -6646,9 +6650,7 @@ within next-join!=none
         when carry!=after-one two-back=f after=glides before=N,n -> 118ms
         within after!=w
           when carry!=after-one two-back!=f two-ahead=v before!=vowels-or-pause -> 121ms
-          within two-back!=f,p carry!=after-one
-            when two-ahead=b,d,g,m before!=vowels-or-pause -> 121ms
-          end
+          when two-back!=f,p carry!=after-one two-ahead=b,d,g,m before!=vowels-or-pause -> 121ms
         end
         when carry!=after-one two-back=L after=glides before=palatals -> 118ms
       end
@@ -7894,9 +7896,11 @@ within two-ahead=unvoiced-or-pause
         within after!=N,S,b,f,g,k,l,p,r,s,t,v,w,A two-back=unlisted,R,z,A,x,edge segment-index=under-3
           when previous-stress!=none -> 114ms
         end
-        when after=S,Z,y segment-index=at-least-3 two-back=s -> 94ms
-        when after!=N,b,w two-back!=s,v segment-index=at-least-3 before=palatals -> 114ms
-        when two-back!=s,v segment-index=at-least-3 after=labiodentals before!=nasals -> 114ms
+        within segment-index=at-least-3
+          when after=S,Z,y two-back=s -> 94ms
+          when after!=N,b,w two-back!=s,v before=palatals -> 114ms
+          when two-back!=s,v after=labiodentals before!=nasals -> 114ms
+        end
       end
     end
   end
