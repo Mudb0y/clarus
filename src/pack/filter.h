@@ -283,7 +283,8 @@ enum {
     FMODE_COST_PAIRS = 9,
     FMODE_KANA_PARTS = 10,
     FMODE_MORA_TAIL = 11,
-    FMODE_COST_SCRIPT = 12
+    FMODE_COST_SCRIPT = 12,
+    FMODE_COST_GROUPS = 13
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -385,7 +386,7 @@ enum { COST_PAIR_BITS = 14, COST_PAIRS = 1u << COST_PAIR_BITS };
 
 /* Some word classes have a stable cost within a writing system.
    A pair marked COST_ABSOLUTE uses that cost instead of a step. */
-enum { COST_ABSOLUTE = 0x8000, COST_BY_SCRIPT = 4 * SEMIPIPE_CLASSES };
+enum { COST_ABSOLUTE = 0x8000, COST_BY_SCRIPT = 4 * SEMIPIPE_CLASSES, COST_GROUPS = 64 };
 
 static inline unsigned clarus_cost_script(unsigned first)
 {
@@ -401,9 +402,14 @@ static inline unsigned clarus_cost_pair(unsigned prior, unsigned key, bool first
     return (pair * 2654435761u) >> (32u - COST_PAIR_BITS);
 }
 
+static inline bool clarus_script_costs(unsigned mode)
+{
+    return mode == FMODE_COST_SCRIPT || mode == FMODE_COST_GROUPS;
+}
+
 static inline bool clarus_cost_mode(unsigned mode)
 {
-    return mode == FMODE_COST_DELTA || mode == FMODE_COST_PAIRS || mode == FMODE_COST_SCRIPT;
+    return mode == FMODE_COST_DELTA || mode == FMODE_COST_PAIRS || clarus_script_costs(mode);
 }
 
 static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)

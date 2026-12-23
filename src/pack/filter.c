@@ -1309,6 +1309,10 @@ static bool grow_buf(uint8_t **buf, size_t *cap, size_t need)
 }
 
 /* unfilter_table_semipipe's per-field state, on the scratch stack (base/scratch.h). */
+struct direct_costs {
+    const uint8_t *next[COST_GROUPS], *end[COST_GROUPS];
+};
+
 struct semipipe_tmp {
     const uint8_t *fp[16], *fend[16];
     uint8_t       *fprev[16];
@@ -1320,6 +1324,7 @@ struct semipipe_tmp {
     const uint8_t *cost_base[16];
     uint16_t       first[16], last[16];
     uint8_t        cost_mode[16];
+    struct direct_costs *direct;
 };
 
 /* Keep the last nonempty field. A missing reading leaves it intact. */
@@ -1357,20 +1362,25 @@ static int read_page_field(struct semipipe_tmp *t, unsigned f, bool compact, con
 static bool read_cost_delta(struct semipipe_tmp *t, unsigned f, unsigned key,
                             unsigned pair, unsigned entry, uint16_t *cost)
 {
-    size_t used = 0;
-    uint32_t delta;
-
-    if (!fl_rd_uleb(t->fp[f], (size_t)(t->fend[f] - t->fp[f]), &used, &delta) || delta > UINT16_MAX)
-        return false;
-    t->fp[f] += used;
+    const uint8_t **next = &t->fp[f], *end = t->fend[f];
     uint16_t prior = entry ? t->last[f] : t->first[f];
     bool paired = t->cost_mode[f] != FMODE_COST_DELTA;
     unsigned index = paired ? pair : key;
     uint16_t base = fl_rd16(t->cost_base[f] + 2u * index);
-    if (t->cost_mode[f] == FMODE_COST_SCRIPT && base == COST_ABSOLUTE) {
+    if (clarus_script_costs(t->cost_mode[f]) && base == COST_ABSOLUTE) {
         base = fl_rd16(t->cost_base[f] + 2u * (COST_PAIRS + key));
         prior = 0;
+        if (t->direct) {
+            unsigned group = key % COST_GROUPS;
+            next = &t->direct->next[group];
+            end = t->direct->end[group];
+        }
     }
+    size_t used = 0;
+    uint32_t delta;
+    if (!fl_rd_uleb(*next, (size_t)(end - *next), &used, &delta) || delta > UINT16_MAX)
+        return false;
+    *next += used;
     uint16_t value = (uint16_t)(prior + clm_zz_decode(delta));
     *cost = (uint16_t)(base + value);
     /* Class mode tracks residuals. Pair mode tracks the cost itself. */
@@ -1761,6 +1771,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             return CLARUS_E_DATA;
     }
 
+    t->direct = NULL;
     memset(t->fprev, 0, sizeof t->fprev);
     memset(t->fprev_cap, 0, sizeof t->fprev_cap);
     memset(t->fprev_len, 0, sizeof t->fprev_len);
@@ -1788,7 +1799,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             if (clarus_cost_mode(fmode[f])) {
                 t->cost_mode[f] = fmode[f];
                 unsigned bytes = 2u * (fmode[f] == FMODE_COST_DELTA ? SEMIPIPE_CLASSES : COST_PAIRS);
-                if (fmode[f] == FMODE_COST_SCRIPT) {
+                if (clarus_script_costs(fmode[f])) {
                     if (!compact || K != 5 || f != 2 ||
                         (fmode[3] != FMODE_KANA_ENDING && fmode[3] != FMODE_KANA_PARTS))
                         return CLARUS_E_DATA;
@@ -1799,6 +1810,23 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                 t->cost_base[f] = fp[f];
                 fp[f] += bytes;
                 t->first[f] = t->last[f] = 0;
+                if (fmode[f] == FMODE_COST_GROUPS) {
+                    if (flen - bytes < 4u * COST_GROUPS)
+                        return CLARUS_E_DATA;
+                    t->direct = CLARUS_SCRATCH_NEW(struct direct_costs, 1);
+                    if (!t->direct)
+                        return CLARUS_E_NOMEM;
+                    const uint8_t *lengths = fp[f];
+                    fp[f] += 4u * COST_GROUPS;
+                    for (unsigned j = 0; j < COST_GROUPS; j++) {
+                        uint32_t len = fl_rd32(lengths + 4u * j);
+                        if (len > (size_t)(fend[f] - fp[f]))
+                            return CLARUS_E_DATA;
+                        t->direct->next[j] = fp[f];
+                        fp[f] += len;
+                        t->direct->end[j] = fp[f];
+                    }
+                }
             } else if (fmode[f] == FMODE_UTF8_PAGE) {
                 if (flen < 2)
                     return CLARUS_E_DATA;
@@ -1898,7 +1926,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                 rc = CLARUS_E_DATA;
                 goto done;
             }
-            unsigned script = kana && fmode[2] == FMODE_COST_SCRIPT ? clarus_cost_script(kana->word[0]) : 0;
+            unsigned script = kana && clarus_script_costs(fmode[2]) ? clarus_cost_script(kana->word[0]) : 0;
             if ((r & (bsize - 1u)) == 0)
                 fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
             unsigned count = packed ? 1u : row_cnt[r];
@@ -2078,6 +2106,13 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     if (out_pos != cd->pool_off || (kana && kana->cursor != kana->end)) {
         rc = CLARUS_E_DATA;
         goto done;
+    }
+    if (t->direct) {
+        for (unsigned j = 0; j < COST_GROUPS; j++)
+            if (t->direct->next[j] != t->direct->end[j]) {
+                rc = CLARUS_E_DATA;
+                goto done;
+            }
     }
     if (mora && !restore_accents(dst + cd->data_off, out_pos, next, fp[4], nent, distinct)) {
         rc = CLARUS_E_DATA;

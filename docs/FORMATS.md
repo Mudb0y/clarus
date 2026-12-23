@@ -480,6 +480,16 @@ Other baselines are added to the previous cost as in mode 9. In both
 cases add the signed correction modulo 65,536. The resulting cost
 becomes the reference for later analyses.
 
+`FMODE_COST_GROUPS` (13) has the same baselines as mode 12.
+Immediately after them come 64 little-endian 32-bit byte lengths,
+then that many groups of direct corrections. A direct cost takes
+its next correction from group `class % 64`. Changes from previous
+costs take theirs from a single stream after the groups. Within each
+stream the corrections retain spelling and analysis order. Every
+stream must end exactly at its declared boundary. The compiler compares
+the compressed sizes including the directory and checks the chosen
+column against the original costs.
+
 The ending field has a 32-bit payload length followed by a 16-bit count
 of distinct endings, that count plus one 16-bit byte offsets, the
 concatenated strings and a 16-bit index per entry. The offsets start

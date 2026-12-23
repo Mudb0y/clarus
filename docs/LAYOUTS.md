@@ -2337,6 +2337,24 @@ rounds on one core, first use took 363.2 and 364.9 ms and warm speech
 5.39 and 5.31 ms. Memory after opening stayed at 8,732 KiB. Every
 analysis and connection cost matched the standalone tables.
 
+#### Grouping direct cost corrections
+
+The two predictions leave different kinds of corrections. A change
+from the previous analysis benefits from spelling order. Corrections
+to a direct cost repeat more often within the same grammatical class.
+Keeping the changes in order and separating direct corrections into
+64 groups by the low six class bits brings the isolated column down
+from 380,319 to 366,720 bytes. Using 32 groups took 367,019 bytes.
+Doubling to 128 saved just 33 more bytes and doubled the space needed
+for the cursors. The 64 groups use 1 KiB of temporary pointers on
+64-bit targets during unpacking.
+
+Against `4b36161`, this saved 13,771 bytes in the family and 13,408 in
+the native library. In 19 paired rounds on one core, first use took
+365.1 and 360.5 ms and warm speech 5.31 and 5.22 ms. Private anonymous
+memory stayed at 8,732 KiB after opening. All 425,189 analyses and
+1,297,321 connection costs matched the original tables.
+
 #### Grouping accent IDs by reading length
 
 The same word class often has different accent patterns at different

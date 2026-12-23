@@ -1588,6 +1588,28 @@ static void test_kana_endings(void)
     put16(raw + THIRD + 3, 32767);
     put16(raw + THIRD + 10 + 3, 32769);
     fuzz_cf01(script, SIZE, raw, sizeof raw, 500);
+    /* Only the first cost uses a direct correction. A length that
+       moves even one byte across the boundary must be rejected. */
+    enum { DIRECTORY = 4 * COST_GROUPS };
+    uint8_t *groups = calloc(1, SIZE + DIRECTORY);
+    CHECK(groups != NULL);
+    memcpy(groups, script, CODES);
+    memcpy(groups + CODES + DIRECTORY, script + CODES, SIZE - CODES);
+    put32(groups + 13, SIZE + DIRECTORY - 17);
+    groups[FIELDS + 7] = FMODE_COST_GROUPS;
+    put32(groups + COST, CODES - COST + DIRECTORY);
+    put32(groups + CODES, 1);
+    fuzz_cf01(groups, SIZE + DIRECTORY, raw, sizeof raw, 400);
+    put32(groups + CODES, 0);
+    CHECK_EQ(clarus_pk_unfilter(groups, SIZE + DIRECTORY, out, sizeof out), CLARUS_E_DATA);
+    put32(groups + CODES, 2);
+    CHECK_EQ(clarus_pk_unfilter(groups, SIZE + DIRECTORY, out, sizeof out), CLARUS_E_DATA);
+    put32(groups + CODES, UINT32_MAX);
+    CHECK_EQ(clarus_pk_unfilter(groups, SIZE + DIRECTORY, out, sizeof out), CLARUS_E_DATA);
+    put32(groups + COST, CODES - COST + DIRECTORY - 5);
+    CHECK_EQ(clarus_pk_unfilter(groups, SIZE + DIRECTORY, out, sizeof out), CLARUS_E_DATA);
+    free(groups);
+
     put32(script + COST, CODES - COST - 5);
     CHECK_EQ(clarus_pk_unfilter(script, SIZE, out, sizeof out), CLARUS_E_DATA);
     free(script);

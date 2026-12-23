@@ -3802,15 +3802,40 @@ static void choose_script_costs(const uint8_t *small, size_t size, fbuf *filtere
         fb_put16(&costs, saving[j] > 0 ? COST_ABSOLUTE : (uint16_t)dcf_rd16(pairs + 2 * j));
     for (unsigned j = 0; j < COST_BY_SCRIPT; j++)
         fb_put16(&costs, base[j]);
+    /* Direct costs repeat within grammatical classes. Changes often
+       repeat across a sequence of classes in spelling order. Compare
+       keeping both together with separating only the direct costs. */
+    fbuf groups[COST_GROUPS + 1] = { 0 }, split = { 0 };
+    fb_put_bytes(&split, costs.data, costs.len);
     for (uint32_t i = 0; i < n; i++) {
         unsigned step = dcf_rd16(costs.data + 2u * list[i].pair);
         int delta = step == COST_ABSOLUTE ? items[i].value - base[items[i].slot] :
                                            list[i].change - (int)step;
-        fb_put_uleb(&costs, clm_zz_encode(clarus_wrap16(delta)));
+        unsigned group = step == COST_ABSOLUTE ? items[i].slot % COST_GROUPS : COST_GROUPS;
+        uint32_t code = clm_zz_encode(clarus_wrap16(delta));
+        fb_put_uleb(&costs, code);
+        fb_put_uleb(&groups[group], code);
     }
-    if (costs.len <= UINT32_MAX && stored_size(costs.data, costs.len) < stored_size(pairs, old)) {
+    for (unsigned j = 0; j < COST_GROUPS; j++)
+        fb_put32(&split, (uint32_t)groups[j].len);
+    for (unsigned j = 0; j <= COST_GROUPS; j++) {
+        fb_put_bytes(&split, groups[j].data, groups[j].len);
+        free(groups[j].data);
+    }
+    uint8_t mode = FMODE_COST_SCRIPT;
+    size_t best = stored_size(costs.data, costs.len);
+    size_t grouped = split.len <= UINT32_MAX ? stored_size(split.data, split.len) : SIZE_MAX;
+    if (grouped < best) {
+        free(costs.data);
+        costs = split;
+        best = grouped;
+        mode = FMODE_COST_GROUPS;
+    } else {
+        free(split.data);
+    }
+    if (costs.len <= UINT32_MAX && best < stored_size(pairs, old)) {
         fb_put_bytes(&trial, filtered->data, field->cost);
-        trial.data[field->mode - 1] = FMODE_COST_SCRIPT;
+        trial.data[field->mode - 1] = mode;
         fb_put32(&trial, (uint32_t)costs.len);
         fb_put_bytes(&trial, costs.data, costs.len);
         fb_put_bytes(&trial, filtered->data + field->length, filtered->len - field->length);
