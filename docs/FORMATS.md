@@ -1092,7 +1092,10 @@ byte from the instruction. An unsigned LEB128 operand follows as before.
 The compiler sets aside the 104 most frequent eligible comparisons
 and selects up to seven features per operator from the rest. It then
 ranks all eligible comparisons by the bytes saved with this assignment,
-including the cost of a feature escape. It retains format 9 if the new
+including the cost of a feature escape. For formats 10–12 it assigns
+the winners by feature, then operator, then encoded operand. This
+keeps related opcodes close in the compressed stream. The reader
+uses the recorded dictionary order. It retains format 9 if the new
 instructions save at most 312 bytes, the extra cost of the maps and
 dictionary. The set order, comparison order and entry numbers stay fixed.
 

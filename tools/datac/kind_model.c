@@ -2326,6 +2326,16 @@ static bool read_comparison(const uint8_t *code, uint32_t size, uint32_t *pos, c
     return true;
 }
 
+/* Give related comparisons nearby opcodes. Keep the original key
+   order for ties when choosing the most frequent comparisons. */
+static int by_feature(const void *a, const void *b)
+{
+    int32_t x = *(const int32_t *)a, y = *(const int32_t *)b;
+    int fx = (x / 128) % 256, fy = (y / 128) % 256;
+
+    return fx != fy ? fx - fy : x - y;
+}
+
 /* Pick whole comparisons first. Then give each operator's most
    frequent remaining features their own tags. Re-score comparisons
    once using the cost of a literal feature in the new assignment. */
@@ -2380,6 +2390,8 @@ static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table,
     }
     if (most_frequent(freq, SHORT_KEYS, winners, count) < count)
         return false;
+    if (map)
+        qsort(winners, count, sizeof *winners, by_feature);
     memset(freq, 0, SHORT_KEYS * sizeof *freq);
     for (unsigned i = 0; i < count; i++)
         freq[winners[i]] = 256u - count + i;

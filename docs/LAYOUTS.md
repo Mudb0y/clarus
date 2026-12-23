@@ -107,6 +107,14 @@ were unchanged.
 
 #### Common comparisons and feature slots
 
+The 104 common comparisons are numbered by feature, then operator,
+then operand. Compared with ordering by operator first at `79b02d9`,
+this cut the separate streams by 1,921 bytes to 3,099,014 and reduced
+the library by 1,232 bytes to 9,036,312. The instruction counts and
+expanded sizes were unchanged. Repeating the selection of comparison
+and feature slots up to six times produced exactly the same sections
+as one pass. The compiler keeps the single pass.
+
 In 43 of 45 sections, [format 10](FORMATS.md#59-compiled-clm-layout)
 raises the number of one-byte comparisons from 32 to 104 per section.
 The other two use format 8. Across all sections, **961,303** guards
