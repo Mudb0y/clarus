@@ -439,6 +439,27 @@ ten warm repeats gave 2,114 to 2,108 ms summed first-use CPU and
 86.75 to 87.07 ms warm CPU under concurrent load. All 302 unpacked
 sections matched byte for byte, as did 576 voices and 150 traces.
 
+#### Discounting open guards
+
+Among 1,629,285 guards we found 4,756 occurrences of a short
+comparison already open in the same condition. Making those
+comparisons impossible would lose information. The family writer
+instead [discounts their recent frequency](FORMATS.md#59-compiled-clm-layout)
+when estimating the next opcode. This affects storage and opening
+only. A single opcode can still be open all 256 times allowed by
+the format. Both the old and new decoder paths use the same amount
+of temporary storage.
+
+Against `6e0ba74`, 35 of 45 sections took the new encoding. The
+compressed instruction streams fell from 3,074,293 to 3,039,741
+bytes, family data from 7,506,113 to 7,470,915 and the Linux
+library from 8,510,040 to 8,476,424. Six paired rounds pinned to
+one CPU, with 16 repeats, gave 1,827 to 1,937 ms summed first-use
+CPU and 74.54 to 75.05 ms warm. All 302 sections, 15 diagnostic
+dumps, 576 voice cases, 150 stage traces and five kernel speech
+hashes matched. The decoder tests include nested repeats, the
+maximum depth and every truncated prefix of both new tags.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

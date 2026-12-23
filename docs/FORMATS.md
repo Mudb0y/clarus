@@ -760,9 +760,11 @@ a longer leaf, misses are literal. A byte with bit 7 set before the rANS state g
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
 branch prediction. Bit 6 enables shared predictions. Setting bit 6
 with bit 4 clear selects depth groups in guard-indexed sections and
-is invalid elsewhere. Bit 5 enables feature-specific argument
-continuations and requires bit 6 and a format 4–15 model. An ordinary
-rANS state always has bit 7
+is invalid elsewhere. With bit 6 set, bit 5 enables feature-specific
+argument continuations on formats 4–15. With bit 6 clear, bit 5
+selects open-guard discounts on dense guard-indexed sections. In
+that case bit 4 selects feature-specific continuations. All other
+uses of bit 5 are invalid. An ordinary rANS state always has bit 7
 of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
@@ -849,6 +851,38 @@ by the number of immediately preceding consecutive answers modulo
 128, starting at zero and resetting on every guard. This run can
 cross output boundaries. Either choice of argument continuation
 remains available.
+
+**Open-guard discounts.** Start with the depth groups. Change only
+the seven bits of each opcode. The low 24 tags have explicit
+operands. The other 104 represent whole conditions. Once one of
+these is open, discount that tag until both sides finish. Track
+nested occurrences so a repeat remains legal. Keep these counts
+in the existing temporary branch workspace.
+
+Each tag starts with mass one. Before adding the 33rd tag and every
+32 thereafter, replace each mass `m` with `1 | (m >> 1)`. Add two
+to the observed tag. For each bit prefix, sum both the total mass
+and the available mass (excluding open short tags). Both sums fit
+in a byte because the total cannot exceed 254.
+
+The [integer coder](../src/pack/tree.c) tabulates log odds in
+1/32 bits. For opcode counts only, halve at 14 observations instead
+of 30. Let `L` denote the log table and `R(z,o) = L(2z+1) - L(2o+1)`.
+For each bit, use the following terms in sixteenths of a log unit.
+
+* Take eight times the log odds of the depth-group split.
+* Add twice the shared R for an uninterrupted run, zero otherwise.
+* Add three times R for the depth group and three times R for the
+  parent and side. For an uninterrupted run use four instead of three.
+* For each next bit let `M = 10 L(total) + 16 (L(available) - L(total))`.
+  Use −192 for the difference when no mass is available. Add M
+  for bit zero and subtract M for bit one.
+
+Round the magnitude to the nearest unit, ties up, capped at 352.
+Use the tabulated lower tail for negative scores and its complement
+otherwise. The exact rounding of both tables is in `start_history`.
+An empty side still has a positive frequency. These estimates affect
+compression only.
 
 **Direct masks.** For formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use

@@ -999,6 +999,45 @@ static void test_short_guards(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
 }
 
+static void test_guard_discount(void)
+{
+    /* 256 simultaneously open copies of the final short opcode. A
+       repeat stays possible, including over eight count periods.
+       The final close restores the whole mass exactly once. */
+    uint8_t encoded[] = {
+        0xA0, 0x00, 0x9A, 0x13, 0xFE, 0x92, 0x81, 0x3B, 0x31, 0xD6, 0x36, 0xD1,
+        0x2D, 0x45, 0xF5, 0x6F, 0x85, 0xA4, 0xCB, 0xA9, 0xAE, 0x22, 0x28, 0x5D,
+        0x39, 0x95, 0x5B, 0x8A, 0xB1, 0x2D, 0x31, 0x70, 0xB5, 0xF6, 0x6A, 0x70
+    };
+    uint8_t shape[65], op[256], leaf[257];
+    clarus_tree_streams streams = {
+        .nodes = 513, .compact = true, .indexed = true, .dense = true,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.guard_index = true;
+    for (unsigned mode = 0; mode < 2; mode++) {
+        encoded[0] = (uint8_t)(0xA0 + mode * 16);
+        memset(op, 0, sizeof op);
+        memset(leaf, 1, sizeof leaf);
+        CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+        for (unsigned i = 0; i < sizeof shape; i++)
+            CHECK_EQ(shape[i], i < 32 ? 0 : i < 64 ? 255 : 128);
+        for (unsigned i = 0; i < sizeof op; i++)
+            CHECK_EQ(op[i], 255);
+        for (unsigned i = 0; i < sizeof leaf; i++)
+            CHECK_EQ(leaf[i], 0);
+        for (size_t cut = 0; cut < sizeof encoded; cut++)
+            CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+        encoded[sizeof encoded - 1] ^= 1;
+        CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+        encoded[sizeof encoded - 1] ^= 1;
+    }
+    streams.dense = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
    Feature 251 uses an extended opcode and the counts cross the
    adaptation threshold several times. */
@@ -2393,6 +2432,7 @@ int main(void)
     test_bit_rows(false);
     test_bit_rows(true);
     test_short_guards();
+    test_guard_discount();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();

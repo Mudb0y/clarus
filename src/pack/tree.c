@@ -28,6 +28,20 @@ enum {
 enum { SCALE = 4096, BASE = 1u << 23 };
 typedef uint16_t counts;
 
+/* A complete short guard rarely occurs twice in the same condition.
+   Discount its recent frequency while that guard is open. Retain a
+   small probability for repeats, including redundant and nested guards.
+   Ordinary tags can take many arguments and always keep their weight. */
+enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT };
+typedef struct guard_history {
+    uint16_t open[128], all[256], available[256];
+    unsigned clock;
+    uint16_t log2[256], split[BOUND + 1];
+    int16_t odds[SCALE];
+    int16_t bias[1024], local[1024];
+    counts next[2][1024];
+} guard_history;
+
 typedef struct prediction {
     uint16_t split[64 * 64];
     counts next[2][64 * 64];
@@ -41,7 +55,15 @@ typedef struct prediction {
     /* The parent byte retains bit 7 on the yes path. The child's
        opcode, chance of ending here and typical leaf step can differ
        substantially on either side of the same acoustic test. */
-    counts right[128][128];
+    /* In discount mode both sides fit in the two halves of byte[id].
+       Reuse the old right-side storage for the depth groups and counts. */
+    union {
+        counts right[128][128];
+        struct {
+            counts group[DEPTH / 8][128];
+            guard_history history;
+        } short_op;
+    } extra;
     counts end[256][16];
     counts reuse[128][32];
     counts delta[256][32];
@@ -50,13 +72,16 @@ typedef struct prediction {
     uint8_t recent[RECENT][5];      /* longest CLM leaf is five bytes */
 } prediction;
 
+_Static_assert(sizeof(((prediction *)0)->extra.short_op) <= sizeof(((prediction *)0)->extra.right),
+               "short guard counts must fit in the existing decoder workspace");
+
 typedef struct coder {
     uint32_t state;
     const uint8_t *src;
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact, by_depth;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -80,6 +105,81 @@ static counts updated(unsigned z, unsigned o, unsigned value, bool pooled, unsig
         o >>= 1;
     }
     return (counts)(((z + o + 1u) << 6) | (z + 1u - value));
+}
+
+/* Fixed point log odds in 1/32 bits. Starting at 1.0 in Q16, multiply
+   by about 2^(1/32) at each step. The largest value is under 2^28.
+   Neither the tables nor the frequency counts are stored in the pack. */
+static void start_history(guard_history *g)
+{
+    uint32_t ratio = 65536;
+    unsigned n = 1, k = SCALE / 2;
+
+    for (unsigned j = 0; j <= BOUND; j++) {
+        uint32_t den = 65536 + ratio;
+        unsigned tail = ((SCALE << 16) + den / 2) / den;
+        g->split[j] = (uint16_t)tail;
+        while (k >= tail) {
+            g->odds[k] = (int16_t)-(int)j;
+            g->odds[SCALE - k] = (int16_t)j;
+            k--;
+        }
+        while (n < 256 && (n << 16) <= ratio)
+            g->log2[n++] = (uint16_t)j;
+        ratio += ((ratio >> 8) * 1435u + 128u) >> 8;
+    }
+    for (unsigned i = 0; i < 1024; i++) {
+        unsigned z = i & 63u, total = i >> 6;
+        if (z > total || total > OP_LIMIT)
+            continue;
+        unsigned o = total - z;
+        int odds = g->log2[2 * z + 1] - g->log2[2 * o + 1];
+        g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
+        g->local[i] = (int16_t)((z && o ? 3 : 4) * odds);
+        g->next[0][i] = updated(z, o, 0, true, OP_LIMIT, 6);
+        g->next[1][i] = updated(z, o, 1, true, OP_LIMIT, 6);
+    }
+    for (unsigned width = 1; width <= 128; width *= 2)
+        for (unsigned i = width; i < 2 * width; i++)
+            g->available[i] = g->all[i] = (uint16_t)(128u / width);
+}
+
+/* Start each opcode at one unit and add two per occurrence. Every
+   PERIOD guards, halve the observed counts before adding the next
+   one. Even the combined mass fits in 128 + 2 * (2 * PERIOD - 1). */
+static void open_guard(guard_history *g, unsigned op)
+{
+    unsigned id = op & 127u;
+    if (g->clock == PERIOD) {
+        for (unsigned i = 128; i < 256; i++) {
+            g->all[i] = (uint16_t)(1u | (g->all[i] >> 1));
+            if (g->available[i])
+                g->available[i] = g->all[i];
+        }
+        for (unsigned i = 127; i; i--) {
+            g->all[i] = (uint16_t)(g->all[2 * i] + g->all[2 * i + 1]);
+            g->available[i] = (uint16_t)(g->available[2 * i] + g->available[2 * i + 1]);
+        }
+        g->clock = 0;
+    }
+    g->clock++;
+    int change = 2;
+    if (id >= SHORT_TAG)
+        change = g->open[id]++ ? 0 : -(int)g->all[op];
+    for (unsigned j = op; j; j >>= 1) {
+        g->all[j] += 2;
+        g->available[j] = (uint16_t)(g->available[j] + change);
+    }
+}
+
+static void close_guard(guard_history *g, unsigned op)
+{
+    unsigned id = op & 127u;
+    if (id >= SHORT_TAG && !--g->open[id]) {
+        unsigned mass = g->all[128 + id];
+        for (unsigned j = 128 + id; j; j >>= 1)
+            g->available[j] = (uint16_t)(g->available[j] + mass);
+    }
 }
 
 static prediction *new_model(coder *c)
@@ -108,6 +208,8 @@ static prediction *new_model(coder *c)
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
+        if (c->discount)
+            start_history(&p->extra.short_op.history);
         c->model = p;
     }
     return p;
@@ -133,29 +235,8 @@ static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsign
     return split;
 }
 
-/* Specialize the loop for the contexts available at each call site
-   even in size-optimized builds. */
-#if defined(__GNUC__) || defined(__clang__)
-__attribute__((__always_inline__))
-#endif
-static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
-                           unsigned weight, unsigned local_weight, unsigned value)
+static inline unsigned code_bit(coder *c, uint32_t split, unsigned value)
 {
-    const prediction *m = c->model;
-    counts context = *p, shared = prior ? *prior : 0, side = local ? *local : 0;
-    uint32_t split = prior ? mix(m, m->split[shared], context, weight) : m->split[context];
-
-    if (local) {
-        if (c->compact) {
-            /* The parent context has fewer observations. Shrink its
-               estimate toward the shared one until it has evidence. */
-            split = mix(m, split, side, local_weight);
-        } else {
-            unsigned zeros = side & 63u, total = side >> 6;
-            split = (split * (128u - total) + SCALE * zeros + 64u) >> 7;
-        }
-    }
-
 #ifdef CLARUS_HOST_TOOL
     if (!c->src) {
         if (c->pos == c->size) {
@@ -180,6 +261,33 @@ static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
         }
         c->state = x;
     }
+    return value;
+}
+
+/* Specialize the loop for the contexts available at each call site
+   even in size-optimized builds. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((__always_inline__))
+#endif
+static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
+                           unsigned weight, unsigned local_weight, unsigned value)
+{
+    const prediction *m = c->model;
+    counts context = *p, shared = prior ? *prior : 0, side = local ? *local : 0;
+    uint32_t split = prior ? mix(m, m->split[shared], context, weight) : m->split[context];
+
+    if (local) {
+        if (c->compact) {
+            /* The parent context has fewer observations. Shrink its
+               estimate toward the shared one until it has evidence. */
+            split = mix(m, split, side, local_weight);
+        } else {
+            unsigned zeros = side & 63u, total = side >> 6;
+            split = (split * (128u - total) + SCALE * zeros + 64u) >> 7;
+        }
+    }
+
+    value = code_bit(c, split, value);
     const counts *next = m->next[value];
 
     *p = next[context];
@@ -226,6 +334,37 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
     return !c->failed;
 }
 
+/* Combine the usual depth and side estimate with the recent opcode
+   distribution. Compare the available fraction on the two sides of
+   this bit. A wholly discounted side keeps 1/64 of its usual weight. */
+static int mass_score(const guard_history *g, unsigned i)
+{
+    int total = g->log2[g->all[i]];
+    int available = g->available[i] ? g->log2[g->available[i]] : total - 6 * UNIT;
+    return 10 * total + 16 * (available - total);
+}
+
+static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, unsigned value)
+{
+    guard_history *g = &p->extra.short_op.history;
+    unsigned prefix = 1;
+    for (unsigned i = 7; i-- > 0;) {
+        counts a = p->op[prefix], b = group[prefix], d = side[prefix];
+        unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
+        int score = 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d] +
+                    mass_score(g, 2 * prefix) - mass_score(g, 2 * prefix + 1);
+        unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
+        unsigned tail = g->split[magnitude < BOUND ? magnitude : BOUND];
+        unsigned split = score < 0 ? tail : SCALE - tail;
+        unsigned v = code_bit(c, split, (value >> i) & 1u);
+        p->op[prefix] = g->next[v][a];
+        group[prefix] = g->next[v][b];
+        side[prefix] = g->next[v][d];
+        prefix = 2 * prefix + v;
+    }
+    return (uint8_t)prefix;
+}
+
 /* All test opcodes have the high bit set. In branch mode only the
    remaining seven bits need coding. The unused half of the byte table
    holds the yes-side counts. Keep a second half-table for the no side. */
@@ -240,17 +379,20 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
     if (!s->size[TREE_OP])
         return false;
     uint8_t *v = s->data[TREE_OP]++;
-    counts *side = parent & 128u ? base + 128 : p->right[id];
+    counts *side = parent & 128u ? base + 128 : c->discount ? base : p->extra.right[id];
 
     /* Keep side specific to this condition. Pool the base counts for
        guards at similar depths, which often test the same features. */
     if (c->by_depth)
-        base = p->byte[OP + (depth >> 3)];
+        base = c->discount ? p->extra.short_op.group[depth >> 3] : p->byte[OP + (depth >> 3)];
     s->size[TREE_OP]--;
     if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
-    *op = (uint8_t)(128u | symbol(c, base, side, c->pooled ? p->op : NULL,
-                                  7, c->src ? 0 : *v));
+    if (c->discount)
+        *op = guard_bits(c, p, base, side, c->src ? 0 : *v);
+    else
+        *op = (uint8_t)(128u | symbol(c, base, side, c->pooled ? p->op : NULL,
+                                      7, c->src ? 0 : *v));
     if (c->src)
         *v = *op;
     return !c->failed && (s->compact || *op < 224);
@@ -481,8 +623,11 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
                pattern from the answers that follow it. */
             if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++))
                 return false;
-            while (depth && !(p->parent[depth - 1] & 128u))
+            while (depth && !(p->parent[depth - 1] & 128u)) {
                 depth--;
+                if (c->discount)
+                    close_guard(&p->extra.short_op.history, p->parent[depth]);
+            }
             if (depth)
                 p->parent[depth - 1] &= 127u;
         } else {
@@ -491,6 +636,8 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             if (depth == DEPTH || !opcode(c, p, s, parent, depth, &op))
                 return false;
             run = 0;
+            if (c->discount)
+                open_guard(&p->extra.short_op.history, op);
             p->parent[depth++] = op;
             unsigned shift_op = s->dense ? 3u : 5u;
             unsigned type = (op - 128u) >> shift_op;
@@ -552,6 +699,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.use_rules = true;
         c.branch = rules->branch;
         c.by_depth = rules->by_depth;
+        c.discount = rules->discount;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -598,8 +746,11 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         return 0;
     memmove(dst + header, dst + pos, capacity - pos);
     if (rules) {
-        dst[0] = (uint8_t)(128u | (c.branch && !c.by_depth ? BRANCH : 0u) |
-                           (c.pooled ? POOLED : 0u) | (c.feature_tail ? FEATURE_TAIL : 0u) | c.nstep);
+        unsigned mode = (c.branch && !c.by_depth ? BRANCH : 0u) |
+                        (c.pooled ? POOLED : 0u) | (c.feature_tail ? FEATURE_TAIL : 0u);
+        if (c.discount)
+            mode = FEATURE_TAIL | (c.feature_tail ? BRANCH : 0u);
+        dst[0] = (uint8_t)(128u | mode | c.nstep);
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[1 + i * 2] = (uint8_t)c.step[i];
             dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
@@ -642,6 +793,8 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
     rules->count = 0;
     unsigned modes = streams.guard_index ? 6u : streams.indexed ? 4u : 3u;
 
+    if (streams.guard_index && streams.dense && streams.compact && streams.indexed)
+        modes += 2;
     for (unsigned mode = 0; candidate && mode < modes; mode++) {
         clarus_tree_rules trial = *rules;
 
@@ -649,7 +802,8 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
         trial.branch = mode != 0;
         trial.pooled = mode >= 2;
         trial.by_depth = mode >= 4;
-        trial.feature_tail = mode == 3 || mode == 5;
+        trial.discount = mode >= 6;
+        trial.feature_tail = mode >= 3 && (mode & 1u);
         trial.before_branch = size;
         size_t n = encode(streams, candidate, size, NULL, &trial);
 
@@ -677,7 +831,13 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.feature_tail = (src[0] & FEATURE_TAIL) != 0;
         /* In guard-indexed sections the unused pooled-only tag selects
            branch prediction with depth groups. Older tags are unchanged. */
-        if (streams.guard_index && c.pooled && !c.branch) {
+        if (streams.guard_index && streams.dense && streams.compact && streams.indexed &&
+            c.feature_tail && !c.pooled) {
+            /* The two formerly invalid tags select short-guard discounts
+               with and without feature-specific continuations. */
+            c.feature_tail = c.branch;
+            c.discount = c.by_depth = c.branch = c.pooled = true;
+        } else if (streams.guard_index && c.pooled && !c.branch) {
             c.by_depth = true;
             c.branch = true;
         }

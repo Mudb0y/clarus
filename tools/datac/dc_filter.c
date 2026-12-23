@@ -3920,7 +3920,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         if (stats->direct)
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
-        if (r->by_depth)
+        if (r->discount)
+            fprintf(fp, "  discounting open guards saved %zu bytes\n", r->before_branch - tree_len);
+        else if (r->by_depth)
             fprintf(fp, "  grouping predictions by condition depth saved %zu bytes\n",
                     r->before_branch - tree_len);
         else if (r->feature_tail)
