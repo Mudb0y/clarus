@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from bench_branches import expand_guards
+from bench_branches import expand_guards, expand_masks
 
 
 def section(short):
@@ -37,6 +37,21 @@ def section(short):
 
 
 class ShortGuards(unittest.TestCase):
+    def test_direct_masks(self):
+        data = section(True)
+        data[4] = 7
+        sets, _, bits, _ = struct.unpack_from('<IIII', data, 16 + 8 * 3)
+        struct.pack_into('<Q', data, sets, (63 << 58) | (1 << 32) | 1)
+        legacy = expand_masks(data)
+        self.assertEqual(struct.unpack_from('<II', legacy, 4), (6, len(data) + 28))
+        self.assertEqual(struct.unpack_from('<HHI', legacy, sets), (59, 5, 0))
+        self.assertEqual(struct.unpack_from('<7i', legacy, bits),
+                         (1, (1 << 26) + 1, -2, -1, 65533, 65534, 65535))
+        self.assertEqual(expand_guards(data), expand_guards(legacy))
+        data[20 + 8 * 4] = 1
+        with self.assertRaisesRegex(ValueError, 'direct mask'):
+            expand_masks(data)
+
     def test_expansion(self):
         expected = section(False)
         self.assertEqual(expand_guards(section(True)), expected)

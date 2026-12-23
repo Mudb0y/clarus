@@ -2348,6 +2348,37 @@ static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table)
     return true;
 }
 
+/* Keep the set numbering and the short codes fixed. Use the existing
+   eight bytes of each descriptor for the mask itself if every member
+   has a direct bit. Otherwise keep the general representation intact. */
+static bool pack_masks(clarus_datac *dc, blob *b)
+{
+    uint32_t count = b->n[CLM_T_SET];
+    if (!count || !b->n[CLM_T_BITS])
+        return false;
+    const clm_set_v2 *sets = (const clm_set_v2 *)(const void *)b->tab[CLM_T_SET];
+    const uint32_t *bits = (const uint32_t *)(const void *)b->tab[CLM_T_BITS];
+    uint32_t *masks = clarus_datac_alloc(dc, (size_t)count * sizeof *sets);
+    for (uint32_t i = 0; i < count; i++) {
+        const clm_set_v2 *s = sets + i;
+        if (s->nbits > CLM_MASK_LIMIT)
+            return false;
+        uint32_t *mask = masks + i * 2u;
+        unsigned words = (s->nbits + 31u) / 32u;
+        const uint32_t *p = bits + s->bits;
+        memcpy(mask, p, words * sizeof *mask);
+        for (unsigned j = 0; j < s->nloose; j++) {
+            unsigned bit = clm_mask_bit((int32_t)p[words + j]);
+            if (bit == CLM_MASK_BITS)
+                return false;
+            mask[bit / 32u] |= UINT32_C(1) << (bit % 32u);
+        }
+    }
+    memcpy(b->tab[CLM_T_SET], masks, (size_t)count * sizeof *sets);
+    b->n[CLM_T_BITS] = 0;
+    return true;
+}
+
 static uint8_t *write_model(model *m, size_t *size)
 {
     clarus_datac *dc = m->dc;
@@ -2735,6 +2766,9 @@ static uint8_t *write_model(model *m, size_t *size)
         }
     }
 
+    uint32_t format = rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
+    if (compact)
+        format = pack_masks(dc, &b) ? CLARUS_CLM_FORMAT_MASKS : CLARUS_CLM_FORMAT_SHORT;
     for (int t = 0; t < CLM_T_N; t++)
         at += ((size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
@@ -2745,7 +2779,7 @@ static uint8_t *write_model(model *m, size_t *size)
     out = clarus_datac_alloc(dc, at);
     h = (clm_hdr *)(void *)out;
     memcpy(h->magic, CLM_MAGIC, 4);
-    h->format = compact ? CLARUS_CLM_FORMAT_SHORT : rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
+    h->format = format;
     h->size = (uint32_t)at;
     h->bound = bound;
     at = sizeof *h;
@@ -3475,7 +3509,16 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     }
     for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
         printf("set %u", (unsigned)i);
-        if (clm_is_code(h->format)) {
+        if (h->format == CLARUS_CLM_FORMAT_MASKS) {
+            const uint32_t *masks = TABP(h, CLM_T_SET, uint32_t);
+            static const int32_t extra[] = { -2, -1, 65533, 65534, 65535 };
+            for (int32_t v = 0; v < CLM_MASK_LIMIT; v++)
+                if (clm_mask_has(masks, i, v))
+                    printf(" %d", (int)v);
+            for (unsigned k = 0; k < CLARUS_COUNT(extra); k++)
+                if (clm_mask_has(masks, i, extra[k]))
+                    printf(" %d", (int)extra[k]);
+        } else if (clm_is_code(h->format)) {
             const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + i;
             const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
             const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;

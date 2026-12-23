@@ -183,6 +183,8 @@ static bool check_uses(checker *k, clarus_clm_schema schema, void *ctx)
 
 static bool check_sets(const clm_hdr *h)
 {
+    if (h->format == CLARUS_CLM_FORMAT_MASKS)
+        return COUNT(h, CLM_T_BITS) == 0;
     if (clm_is_code(h->format)) {
         const clm_set_v2 *set = TAB(h, CLM_T_SET, clm_set_v2);
 
@@ -893,7 +895,7 @@ static bool check_outputs(const checker *k)
     bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
     uint32_t code_end = 0, ordinal = 0;
 
-    if (h->format == CLARUS_CLM_FORMAT_SHORT) {
+    if (clm_short_format(h->format)) {
         uint32_t n = COUNT(h, CLM_T_INT);
         if (n < CLM_SHORT_COUNT)
             return false;
@@ -1214,6 +1216,8 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 
 static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
 {
+    if (h->format == CLARUS_CLM_FORMAT_MASKS)
+        return clm_mask_has(TAB(h, CLM_T_SET, uint32_t), set, v);
     if (clm_is_code(h->format)) {
         const clm_set_v2 *s = TAB(h, CLM_T_SET, clm_set_v2) + set;
         const uint32_t *words = TAB(h, CLM_T_BITS, uint32_t) + s->bits;

@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Six formats are defined (pack/clm.h):
+ * Seven formats are defined (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
@@ -21,6 +21,7 @@
  *   4  the same tables, with a checkpoint per 64 NODE bytes in place of per-test counts.
  *   5  NODE holds ordered rows with no jump operands. YES indexes groups of instructions.
  *   6  same as 5, with a dictionary of frequent conditions at the end of INT.
+ *   7  same as 6, with two direct bit words per SET and an empty BITS table.
  *
  * Layer 1.
  */
@@ -45,12 +46,12 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_STEP,             /* clm_step       the steps of the forms                              */
     CLM_T_TABLE,            /* clm_table      tables                                              */
     CLM_T_INT,              /* int32_t        the sets' loose values; table keys and cells; the
-                                              checks and the format 6 guard dictionary            */
+                                              checks and the short guard dictionary               */
     CLM_T_CHECK,            /* clm_check      check vectors                                       */
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
                                               format 4: bytecode checkpoints
-                                              formats 5, 6: ordered row index                   */
+                                              formats 5-7: ordered row index                    */
     CLM_T_N
 };
 
@@ -79,7 +80,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 6) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 7) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -107,9 +108,37 @@ static inline bool clm_rows(unsigned type)
    no following jump. See docs/FORMATS.md. */
 enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127, CLM_SHORT_BASE = 224, CLM_SHORT_COUNT = 256 - CLM_SHORT_BASE };
 
+static inline bool clm_short_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_SHORT || format == CLARUS_CLM_FORMAT_MASKS;
+}
+
 static inline bool clm_row_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_ROWS || format == CLARUS_CLM_FORMAT_SHORT;
+    return format == CLARUS_CLM_FORMAT_ROWS || clm_short_format(format);
+}
+
+/* The five high bits represent the two negative categories and three
+   feature sentinels. An arbitrary signed input must never alias one of
+   these bits, even when it happens to have the same low six bits. */
+enum { CLM_MASK_LIMIT = 59, CLM_MASK_BITS = 64 };
+
+static inline unsigned clm_mask_bit(int32_t value)
+{
+    uint32_t v = (uint32_t)value;
+    if (v < CLM_MASK_LIMIT)
+        return v;
+    if (v - 65533u <= 2u)
+        return v & 63u;
+    if (v + 2u < 2u)
+        return v + 2u + CLM_MASK_LIMIT;
+    return CLM_MASK_BITS;
+}
+
+static inline bool clm_mask_has(const uint32_t *masks, uint32_t set, int32_t value)
+{
+    unsigned bit = clm_mask_bit(value);
+    return bit < CLM_MASK_BITS && ((masks[2u * set + bit / 32u] >> (bit % 32u)) & 1u);
 }
 
 typedef struct clm_row_block {
@@ -695,7 +724,7 @@ static inline bool clm_read_row(const clm_hdr *h, uint32_t *pos, uint8_t *op, ui
         return false;
     if (*op == CLM_N_SHORT) {
         const clm_span *ints = &h->tab[CLM_T_INT];
-        if (h->format != CLARUS_CLM_FORMAT_SHORT || ints->n < CLM_SHORT_COUNT)
+        if (!clm_short_format(h->format) || ints->n < CLM_SHORT_COUNT)
             return false;
         const clm_guard *table = (const clm_guard *)(const void *)(base + ints->off);
         const clm_guard *g = table + (ints->n - CLM_SHORT_COUNT) + *feat;

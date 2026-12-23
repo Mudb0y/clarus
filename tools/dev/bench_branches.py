@@ -51,7 +51,7 @@ def leaf(x):
 
 def guard_table(model):
     """Expand the last 32 INT words into ordinary format 5 comparisons."""
-    if struct.unpack_from('<I', model, 4)[0] != 6:
+    if struct.unpack_from('<I', model, 4)[0] not in (6, 7):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     if count < 32:
@@ -68,8 +68,37 @@ def guard_table(model):
     return table
 
 
+def expand_masks(model):
+    """Recreate format 6 descriptors, bit words and signed exceptions."""
+    if struct.unpack_from('<I', model, 4)[0] != 7:
+        return model
+    sets, count, bits, words = struct.unpack_from('<IIII', model, 16 + 8 * 3)
+    if words or bits != sets + 8 * count or bits > len(model):
+        raise ValueError('inconsistent direct mask tables')
+    result = bytearray(model[:bits])
+    for i in range(count):
+        mask, = struct.unpack_from('<Q', model, sets + 8 * i)
+        regular = mask & ((1 << 59) - 1)
+        width = regular.bit_length()
+        extra = [v for j, v in enumerate((-2, -1, 65533, 65534, 65535), 59) if mask & (1 << j)]
+        struct.pack_into('<HHI', result, sets + 8 * i, width, len(extra), (len(result) - bits) // 4)
+        result.extend(regular.to_bytes(4 * ((width + 31) // 32), 'little'))
+        for value in extra:
+            result.extend(struct.pack('<i', value))
+    added = len(result) - bits
+    result.extend(model[bits:])
+    struct.pack_into('<II', result, 4, 6, len(result))
+    struct.pack_into('<I', result, 20 + 8 * 4, added // 4)
+    for i in range(5, 15):
+        pos = 16 + 8 * i
+        start, = struct.unpack_from('<I', result, pos)
+        struct.pack_into('<I', result, pos, start + added)
+    return bytes(result)
+
+
 def expand_guards(model):
     """Recreate format 5, including output and block offsets, from a trusted local pack."""
+    model = expand_masks(model)
     table = guard_table(model)
     if not table:
         return model

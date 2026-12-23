@@ -250,6 +250,8 @@ static const char *where(const asked *a, int out, bool node, uint32_t index, cha
 
 bool dc_set_test(const clm_hdr *h, unsigned set, int32_t v)
 {
+    if (h->format == CLARUS_CLM_FORMAT_MASKS)
+        return clm_mask_has(TABP(h, CLM_T_SET, uint32_t), set, v);
     const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + set;
     const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
 

@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_SHORT + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_MASKS + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1708,7 +1708,8 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
         clm_step st;
 
         v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], &s0, (uint32_t)sizeof s0);
-        v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], words, (uint32_t)sizeof words);
+        if (format != CLARUS_CLM_FORMAT_MASKS)
+            v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], words, (uint32_t)sizeof words);
         memset(&st, 0, sizeof st);
         st.op = CLM_F_ADD;
         st.o[0] = tb_const(5);
@@ -1736,7 +1737,7 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
             uint32_t start = n[CLM_T_NODE];
             if (t->op[k] == CLM_N_LEAF) {
                 v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->arg[k]);
-            } else if (format == CLARUS_CLM_FORMAT_SHORT && used < CLM_SHORT_COUNT &&
+            } else if (clm_short_format(format) && used < CLM_SHORT_COUNT &&
                        t->arg[k] >= -63 && t->arg[k] <= 63) {
                 /* Assign in reverse order, independently of the compiler.
                    Include 255 at the first opportunity. */
@@ -1765,7 +1766,7 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &o, (uint32_t)sizeof o);
         }
     }
-    if (format == CLARUS_CLM_FORMAT_SHORT)
+    if (clm_short_format(format))
         v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
     if (clm_row_format(format)) {
         uint32_t words = clm_row_words(ordinal);
@@ -1794,12 +1795,56 @@ static int r_out(int i)
     return i == 0 ? 0 : i + 1;
 }
 
+/* Exercise every bit through an actual dictionary reference. Check the
+   answers and diagnostic identities for aliases outside the domain too. */
+static void test_masks(rtree *tr)
+{
+    static const int32_t extra[] = {
+        -2, -1, 65533, 65534, 65535,
+        59, 60, 61, 62, 63, 64, 65532, 65536, -3, -64, INT32_MIN, INT32_MAX
+    };
+    int32_t feat[CLARUS_CLM_POS_MAX] = { 0 };
+    clarus_clm m;
+    size_t size;
+
+    for (int i = 0; i < R_TREES; i++) {
+        tr[i].n = 3;
+        tr[i].leaves = 2;
+        tr[i].op[0] = CLM_N_IN;
+        tr[i].op[1] = tr[i].op[2] = CLM_N_LEAF;
+        tr[i].arg[1] = 7;
+        tr[i].arg[2] = 9;
+    }
+    uint8_t *b = r_build(tr, CLARUS_CLM_FORMAT_SHORT, &size);
+    TB_HDR(b)->format = CLARUS_CLM_FORMAT_MASKS;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    free(b);
+
+    b = r_build(tr, CLARUS_CLM_FORMAT_MASKS, &size);
+    uint32_t *mask = TB_TAB(b, CLM_T_SET, uint32_t);
+    for (unsigned bit = 0; bit < 64; bit++) {
+        mask[0] = mask[1] = 0;
+        mask[bit / 32] = UINT32_C(1) << (bit % 32);
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+        for (unsigned i = 0; i < 59 + sizeof extra / sizeof extra[0]; i++) {
+            int32_t value = 0;
+            uint32_t entry = 2;
+            feat[0] = i < 59 ? (int32_t)i : extra[i - 59];
+            CHECK_EQ(clarus_clm_int(&m, 0, feat, &value, &entry), CLARUS_E_OK);
+            CHECK_EQ(value, i == bit ? 7 : 9);
+            CHECK_EQ(entry, i == bit ? 0u : 1u);
+        }
+    }
+    free(b);
+}
+
 static void test_ranks(void)
 {
     static rtree tr[R_TREES];
     int32_t feat[CLARUS_CLM_POS_MAX];
     int bad_rank = 0, bad_damage = 0, leaves_seen = 0;
 
+    test_masks(tr);
     for (int round = 0; round < 60; round++) {
         size_t s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0;
         uint8_t *b2, *b3, *b4, *b5, *b6;

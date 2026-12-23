@@ -548,7 +548,7 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
     return true;
 }
 
-/* Model formats 2 through 6 (src/pack/clm_int.h). The decoder rebuilds
+/* Model formats 2 through 7 (src/pack/clm_int.h). The decoder rebuilds
    CLM_T_YES from the instruction columns. verify_section_codec
    checks that the reconstructed table is identical. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
@@ -587,7 +587,11 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             return false;
     }
 
-    if (tn[CLM_T_SET] > 0) {
+    bool masks = format == CLARUS_CLM_FORMAT_MASKS;
+    if (masks) {
+        if (tn[CLM_T_BITS])
+            goto done;
+    } else if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
         uint64_t wacc = 0;
 
@@ -635,7 +639,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                 fb_put_bytes(&lf, np + (p - 1u), ll);
                 p = (p - 1u) + ll;
             } else if (b0 >= CLM_SHORT_BASE) {
-                if (format != CLARUS_CLM_FORMAT_SHORT)
+                if (!clm_short_format(format))
                     goto done;
                 n_int++;
                 bit_acc = (uint8_t)(bit_acc << 1);
@@ -697,7 +701,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         clarus_tree_streams streams = {
             .nodes = n_nodes,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
-            .compact = format == CLARUS_CLM_FORMAT_SHORT,
+            .compact = clm_short_format(format),
             .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
             .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
         };
@@ -749,7 +753,12 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         fb_put_bytes(out, lf.data, lf.len);
     }
 
-    if (tn[CLM_T_SET] > 0) {
+    if (masks) {
+        const uint8_t *sp = sec + toff[CLM_T_SET];
+        for (unsigned j = 0; j < 8; j++)
+            for (uint32_t i = 0; i < tn[CLM_T_SET]; i++)
+                fb_put(out, sp[(size_t)i * 8u + j]);
+    } else if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
 
         for (uint32_t i = 0; i < tn[CLM_T_SET]; i++)

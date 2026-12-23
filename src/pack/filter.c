@@ -980,7 +980,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     /* All fields except the shape bits come from NODE. Tree tests
        include jumps while ordered rows store just the operands. */
     bool rows = clm_row_format(format);
-    bool compact = format == CLARUS_CLM_FORMAT_SHORT;
+    bool compact = clm_short_format(format);
     uint64_t payload = (uint64_t)len_op + len_in + len_lt + len_eq + len_lf;
 #ifndef CLARUS_LEGACY_TREES
     if (!rows && tn[CLM_T_NODE])
@@ -1000,7 +1000,15 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         pos += bytes;
     }
 
-    if (tn[CLM_T_SET] > 0) {
+    if (format == CLARUS_CLM_FORMAT_MASKS) {
+        if (tn[CLM_T_BITS] || tbytes[CLM_T_SET] > enc_len - pos ||
+            (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS)
+            return CLARUS_E_DATA;
+        uint8_t *sp = dst + toff[CLM_T_SET];
+        for (unsigned j = 0; j < 8; j++)
+            for (uint32_t i = 0; i < tn[CLM_T_SET]; i++)
+                sp[(size_t)i * 8u + j] = src[pos++];
+    } else if (tn[CLM_T_SET] > 0) {
         uint8_t *sp = dst + toff[CLM_T_SET];
         uint64_t wacc = 0;
 

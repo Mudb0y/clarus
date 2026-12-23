@@ -38,6 +38,7 @@
 #define CLARUS_CLM_FORMAT_INDEXED 4u /* fused rules with bytecode checkpoints                       */
 #define CLARUS_CLM_FORMAT_ROWS 5u    /* ordered guard and answer lists with a sparse block index     */
 #define CLARUS_CLM_FORMAT_SHORT 6u   /* ordered rows with one-byte references to common guards      */
+#define CLARUS_CLM_FORMAT_MASKS 7u   /* short guards with two-word membership masks                 */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

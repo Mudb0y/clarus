@@ -37,6 +37,17 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+[Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership
+bits in the eight bytes previously used to locate each mask. All 142,781
+sets in the 45 ordered sections fit. Compared with `45a46fb`, expanded
+size fell from 11,203,300 to 10,282,480 bytes. The Linux library went
+from 9,497,480 to 9,468,456 bytes. To check every member and instruction
+against format 6, run `tools/dev/compare_packs.py --expand-masks` with
+the two build logs. It reconstructs the descriptors, signed exceptions
+and table offsets before comparing bytes.
+
+#### Earlier guard compression
+
 These all-language x86-64 Linux builds used Zig 0.17.1 and
 `-Doptimize=ReleaseSmall -Dwerror`. In [format 6](FORMATS.md#59-compiled-clm-layout)
 the compiler assigns one-byte codes to 32 common conditions in each
@@ -200,7 +211,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–6.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–7.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides
