@@ -47,28 +47,69 @@ pub fn main(init: std.process.Init) !void {
         \\otherwise -> 1ms -1ms if stress!=none
         \\
     ;
-    try t.write(edit, t.fmt("{s}{s}", .{ header, choices }));
-    const choice_pack = try t.run(&compile, .{});
-    if (choice_pack.status != 0) t.report("cannot build duration adjustments {s}", .{choice_pack.stderr});
-    for ([_][3][]const u8{
-        .{ "stress=1", "w_nsyl=2", "31.1ms" },
-        .{ "stress=1", "w_nsyl=3", "32.5ms" },
-        .{ "stress=1", "w_nsyl=5", "32.5ms" },
-        .{ "stress=1", "w_nsyl=6", "31.1ms" },
-        .{ "stress=0", "w_nsyl=3", "1.0ms" },
-        .{ "stress=2", "w_nsyl=3", "0.0ms" },
-    }) |probe| {
-        const args = [_][]const u8{ dc, "--explain", "timing/nucleus", probe[0], probe[1] };
-        const src = try t.run(&(args ++ inputs), .{});
-        const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
-        const expected = t.fmt("duration {s}", .{probe[2]});
-        for ([_]@TypeOf(src){ src, packed_result }) |r| {
-            if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null)
-                t.report("wrong conditional length for {s} {s} {s} {s}", .{ probe[0], probe[1], r.stdout, r.stderr });
+    const shared =
+        \\nucleus
+        \\adjustment short-word +1.4ms if word-size=3..5
+        \\adjustment unstressed *5/6 if stress=none
+        \\length mid 31.2ms
+        \\when stress=primary -> mid-0.1ms with short-word
+        \\when word-size=under-3 -> 17ms with unstressed
+        \\when word-size=3 -> mid+0.3ms with unstressed
+        \\otherwise -> 1.1ms *3/2 if stress!=none
+        \\
+    ;
+    const Case = struct { program: []const u8, probes: []const [3][]const u8 };
+    for ([_]Case{
+        .{ .program = choices, .probes = &.{
+            .{ "stress=1", "w_nsyl=2", "31.1ms" },
+            .{ "stress=1", "w_nsyl=3", "32.5ms" },
+            .{ "stress=1", "w_nsyl=5", "32.5ms" },
+            .{ "stress=1", "w_nsyl=6", "31.1ms" },
+            .{ "stress=0", "w_nsyl=3", "1.0ms" },
+            .{ "stress=2", "w_nsyl=3", "0.0ms" },
+        } },
+        .{ .program = shared, .probes = &.{
+            .{ "stress=1", "w_nsyl=2", "31.1ms" },
+            .{ "stress=1", "w_nsyl=3", "32.5ms" },
+            .{ "stress=1", "w_nsyl=5", "32.5ms" },
+            .{ "stress=1", "w_nsyl=6", "31.1ms" },
+            .{ "stress=0", "w_nsyl=2", "14.2ms" },
+            .{ "stress=2", "w_nsyl=2", "17.0ms" },
+            .{ "stress=0", "w_nsyl=3", "26.3ms" },
+            .{ "stress=2", "w_nsyl=3", "31.5ms" },
+            .{ "stress=2", "w_nsyl=4", "1.7ms" },
+            .{ "stress=0", "w_nsyl=4", "1.1ms" },
+        } },
+    }) |case| {
+        try t.write(edit, t.fmt("{s}{s}", .{ header, case.program }));
+        const choice_pack = try t.run(&compile, .{});
+        if (choice_pack.status != 0) t.report("cannot build duration adjustments {s}", .{choice_pack.stderr});
+        for (case.probes) |probe| {
+            const args = [_][]const u8{ dc, "--explain", "timing/nucleus", probe[0], probe[1] };
+            const src = try t.run(&(args ++ inputs), .{});
+            const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+            const expected = t.fmt("duration {s}", .{probe[2]});
+            for ([_]@TypeOf(src){ src, packed_result }) |r| {
+                if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null)
+                    t.report("wrong conditional length for {s} {s} {s} {s}", .{ probe[0], probe[1], r.stdout, r.stderr });
+            }
         }
     }
 
     const bad = [_][]const u8{
+        start ++ "31ms with missing",
+        start ++ "31ms *0/2 if stress=none",
+        start ++ "31ms *2/0 if stress=none",
+        start ++ "31ms *-3/2 if stress=none",
+        start ++ "31ms *2/3/4 if stress=none",
+        start ++ "31ms *1 if stress=none",
+        start ++ "214748364.7ms *2/1 if stress=none",
+        "nucleus\nadjustment a *5/6 if stress=none\nadjustment a +2ms if stress=none\notherwise -> 1ms",
+        "nucleus\nlength a 1ms\nadjustment a *5/6 if stress=none\notherwise -> 1ms",
+        "nucleus\nadjustment a -1ms if stress=none\nlength a 1ms\notherwise -> 1ms",
+        "nucleus\nadjustment a -2ms if stress=none\notherwise -> 1ms with a",
+        "nucleus\nadjustment a -2ms if stress=unknown\notherwise -> 1ms",
+        "nucleus\nwhen stress=none -> 2ms\nadjustment a -1ms if stress=none\notherwise -> 1ms",
         start ++ "short-_a-31.3ms",
         start ++ "short-_a+214748364.7ms",
         start ++ "short-_a+1.12ms",

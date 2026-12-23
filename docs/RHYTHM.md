@@ -229,6 +229,56 @@ Changing only `+5ms` to `+45ms` on this line and rebuilding makes it
 last 96 ms. The other 24 segments retain their durations. Restore
 `+5ms` and rebuild to reproduce the original speech.
 
+## Sharing a timing adjustment
+
+The [Japanese vowel program](../lang/jajp/data/nucleus.rules) has
+several pairs of lengths that differ by the same proportion. For
+example, the following answer applies in one context for `e`
+between `r` and `a`.
+
+```text
+adjustment unstressed *5/6 if stress=none
+
+within before=a
+  # Earlier exceptions omitted here.
+  otherwise -> 170ms with unstressed
+end
+```
+
+Declare the adjustment at the start of the program. The answer
+uses 170 ms as its base. With no stress, multiply by five and divide
+by six to get 142 ms after rounding. The same adjustment takes a
+182 ms base to 152 ms elsewhere. Only answers that explicitly use
+`with unstressed` share this behaviour.
+
+```sh
+python3 tools/dev/rule_view.py jajp nucleus --uses unstressed
+python3 tools/dev/rule_view.py jajp nucleus --scope unstressed
+python3 tools/dev/rule_view.py jajp nucleus --entry 33503
+python3 tools/dev/rule_view.py jajp nucleus --try 'unstressed=*4/5'
+```
+
+The 30 uses cover 60 diagnostic entries. The preview changes 30
+of 95,143 samples. Entry 33503 goes from 142 to 136 ms. The
+stressed length stays at 170 ms. To vary just the base on that
+answer, try `--try entry:33503=180ms`.
+
+We compared adjacent duration choices with a single extra test at
+`eb2792f`. Of 69 Japanese pairs testing `stress=none` with literal
+lengths, 30 agreed with this ratio across ten different bases.
+The other pairs keep their own values. This is a local expression
+of those measurements. The ratio need not hold for other vowels
+or even for the same vowel in a different context.
+
+An adjustment can also specify a fixed amount. In [Brazilian
+Portuguese transitions](../lang/ptbr/data/transition.rules),
+`adjustment trim-fricative -5ms if sound=fricatives` shortens six
+selected answers by the same amount. The [Finnish vowel
+program](../lang/fifi/data/nucleus.rules) adds 7 ms to eleven
+answers outside the first word. Across seven languages, 183
+answers use 18 shared adjustments. The compiler expands them
+before comparing the duration rules with the diagnostic layouts.
+
 ## Writing a program
 
 Keep the measured source header. Use [shared sound groups](GROUPS.md)
@@ -288,6 +338,16 @@ otherwise -> 80ms
   surrounding `within` block. Use the same tests as in `when`, including
   sound groups, exclusions and ranges. Both values must fit exactly
   in the allowed ticks. Use separate rules for independent values.
+- Write `BASE *NUM/DEN if TEST` to scale a duration. Both terms are
+  positive decimal integers up to 2,147,483,647. Start with the
+  base in ticks including any named offset. Round the result once
+  to the nearest tick, rounding halves up.
+- To reuse an adjustment, declare `adjustment NAME AMOUNT if TEST`
+  alongside the lengths and write `BASE with NAME` in each answer.
+  The amount can be a signed offset or a ratio. Use lowercase letters
+  and hyphens, beginning with a letter. Names must be distinct from
+  lengths. A named adjustment and its inline form produce the same
+  two choices.
 - `by-head(small,large)` chooses the first expression for a head size
   below 65 and the second for 65 or above. Either argument can be a
   literal, name or name with offset. Keep the arguments together

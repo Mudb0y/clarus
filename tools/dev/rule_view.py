@@ -87,7 +87,7 @@ def height_source(base, heading):
 
 
 def length_names(line):
-    """Match complete names in a duration expression, preserving sound symbols."""
+    """Find both the base and any adjustment in a duration expression."""
     answer = line.partition("#")[0].partition("->")[2].split()
     if not answer:
         return
@@ -97,6 +97,14 @@ def length_names(line):
     for part in action.split(","):
         if part and part[0].islower():
             yield re.split(r"[+-](?=[0-9])", part, maxsplit=1)[0]
+    if len(answer) == 3 and answer[1] == "with":
+        yield answer[2]
+
+
+def duration_uses(lines, name):
+    if not any(line.split()[:2] in (["length", name], ["adjustment", name]) for line in lines):
+        raise ValueError(f"unknown length or adjustment {name!r}")
+    return {i for i, line in enumerate(lines, 1) if name in length_names(line)}
 
 
 SOUND_TEST = re.compile(r"(?<!\S)(?:sound|after|before|two-back|two-ahead|three-ahead)!?=(\S+)")
@@ -237,9 +245,7 @@ def scope_lines(lines, track, name):
             if not 1 <= number <= len(lines) or "->" not in lines[number - 1].partition("#")[0].split():
                 raise ValueError(f"line {number} is not a duration answer")
             return {number}
-        if not any(line.split()[:2] == ["length", name] for line in lines):
-            raise ValueError(f"unknown length {name!r}")
-        return {i for i, line in enumerate(lines, 1) if name in length_names(line)}
+        return duration_uses(lines, name)
     levels, references = level_names(lines, track)
     if name.isdecimal():
         number = int(name)
@@ -298,10 +304,7 @@ def level_scope(prefix, inputs, lines, track, name):
 
 
 def uses(lines, name, limit, base):
-    if not any(line.split()[:2] == ["length", name] for line in lines):
-        raise ValueError(f"unknown length {name!r}")
-    refs = [i for i, line in enumerate(lines, 1)
-            if not line.lstrip().startswith("#") and name in length_names(line)]
+    refs = sorted(duration_uses(lines, name))
     print(f"{len(refs)} source lines use {name}, showing {min(limit, len(refs))}")
     source_view(lines, set(refs[:limit]), base)
 
@@ -325,7 +328,7 @@ def source_view(lines, selected, base, track=None):
             continue
         if words[0] == "frequency":
             frequencies[words[1]] = i
-        elif words[0] == "length":
+        elif words[0] in ("length", "adjustment"):
             lengths[words[1]] = i
         elif words[0] == "group":
             groups[words[1]] = i
@@ -380,7 +383,11 @@ def source_view(lines, selected, base, track=None):
             elif name in shared:
                 referenced.add(shared[name])
         if lengths:
-            shown.update(lengths[name] for name in length_names(line) if name in lengths)
+            for name in length_names(line):
+                number = lengths.get(name)
+                if number is not None and number not in shown:
+                    shown.add(number)
+                    pending.append(number)
             continue
         if line.startswith("frequency "):
             operand = line.split()[2]
@@ -544,20 +551,35 @@ def duration_text(ticks, units):
     return f"{ticks} ticks" if extra else f"{whole}.{fraction}ms"
 
 
-def duration_edit(lines, change, units):
-    """Unsigned values edit a literal base. A sign selects the contextual adjustment."""
-    m = re.fullmatch(r"([1-9][0-9]*)=([+-]?)([0-9]+)(?:\.([0-9]))?ms", change)
-    if not m or int(m[1]) > len(lines):
-        raise ValueError("use LINE=NUMBERms or LINE=+NUMBERms or LINE=-NUMBERms")
-    ticks, remainder = divmod((int(m[3]) * 10 + int(m[4] or "0")) * units, 10)
+def duration_amount(value, units):
+    """Return whether this changes an adjustment instead of the base."""
+    ratio = re.fullmatch(r"\*([0-9]+)/([0-9]+)", value)
+    if ratio:
+        if not all(1 <= int(part) <= 2147483647 for part in ratio.groups()):
+            raise ValueError("use positive ratio terms up to 2147483647")
+        return True
+    m = re.fullmatch(r"([+-]?)([0-9]+)(?:\.([0-9]))?ms", value)
+    if not m:
+        raise ValueError("use NUMBERms, +NUMBERms, -NUMBERms or *NUM/DEN")
+    ticks, remainder = divmod((int(m[2]) * 10 + int(m[3] or "0")) * units, 10)
     if remainder or ticks > 2147483647:
         raise ValueError(f"use an exact duration in whole ticks at {units} ticks/ms")
-    number = int(m[1])
+    return bool(m[1])
+
+
+def duration_edit(lines, change, units):
+    """Edit a literal base or an inline adjustment. Shared adjustments have their own names."""
+    target, _, value = change.partition("=")
+    if not re.fullmatch(r"[1-9][0-9]*", target) or int(target) > len(lines):
+        raise ValueError("use LINE=VALUE for a duration answer")
+    number = int(target)
     line = lines[number - 1]
-    answer = re.search(r"->\s+(\S+)(?:\s+([+-]\S+)\s+if\s+\S+)?\s*$", line.partition("#")[0])
+    answer = re.search(r"->\s+(\S+)(?:\s+([+*-]\S+)\s+if\s+\S+|\s+with\s+(\S+))?\s*$", line.partition("#")[0])
     if not answer:
         raise ValueError(f"line {number} is not a duration answer")
-    if m[2]:
+    if duration_amount(value, units):
+        if answer[3]:
+            raise ValueError(f"edit the shared adjustment with --try '{answer[3]}={value}'")
         if not answer[2]:
             raise ValueError(f"line {number} has no conditional adjustment")
         start, end = answer.span(2)
@@ -565,7 +587,6 @@ def duration_edit(lines, change, units):
         if not re.fullmatch(r"[0-9]+(?:\.[0-9])?ms", answer[1]):
             raise ValueError(f"line {number} has no literal base, edit the named length or the adjustment")
         start, end = answer.span(1)
-    value = change.split("=")[1]
     lines[number - 1] = line[:start] + value + line[end:]
     return f"line {number}  {line.strip()} -> {lines[number - 1].strip()}"
 
@@ -716,6 +737,13 @@ def named_edit(source, lines, change, group, timing, units):
         lines = source.read_text(encoding="utf-8").splitlines()
         value = "where " + value.strip()
     elif timing:
+        for i, line in enumerate(lines):
+            if line.split()[:2] == ["adjustment", name]:
+                if not duration_amount(value, units):
+                    raise ValueError("use a signed duration or *NUM/DEN for an adjustment")
+                field = list(re.finditer(r"\S+", line))[2]
+                lines[i] = line[:field.start()] + value + line[field.end():]
+                return source, lines, f"line {i + 1}  {name}  {field.group()} -> {value}"
         if not sep or not re.fullmatch(r"[0-9]+(?:\.[0-9])?ms", value):
             raise ValueError("use NAME=NUMBERms with at most one decimal place")
         whole, _, fraction = value[:-2].partition(".")
@@ -952,11 +980,12 @@ def main():
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
-                           "duration LINE=[+|-]NUMBERms, pitch LINE=NUMBER%% or LINE=+SHIFTpp, "
+                           "duration LINE=[+|-]NUMBERms, adjustment NAME=*NUM/DEN or NAME=+NUMBERms, "
+                           "pitch LINE=NUMBER%% or LINE=+SHIFTpp, "
                            "contour LINE=H or decline NAME=START,END. Use entry:NUMBER in place of LINE "
                            "to select the answer for one matching input")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
-    mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
+    mode.add_argument("--uses", metavar="NAME", help="show references to a level, length, adjustment or shared group")
     mode.add_argument("--scope", metavar="NAME_OR_LINE",
                       help="show possible sounds and stresses for a level, duration, answer line or entry:NUMBER")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")

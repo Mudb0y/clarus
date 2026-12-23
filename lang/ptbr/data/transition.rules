@@ -9,6 +9,8 @@ group nasal-group N m n
 
 # Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 transition
+adjustment trim-fricative -5ms if sound=fricatives
+adjustment trim-before-unvoiced-or-pause -10ms if before=unvoiced-or-pause
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
 length short-E 40ms
@@ -2319,10 +2321,7 @@ within after=pause,d,s,M
       when next-join=none two-back=voiced -> 80ms
       within next-join!=none
         within after=unvoiced-or-pause
-          within sound=a
-            when before=unvoiced-or-pause -> 80ms
-            otherwise -> 90ms
-          end
+          when sound=a -> 90ms with trim-before-unvoiced-or-pause
           when before!=f,l -> 50ms
         end
         within after!=unvoiced-or-pause
@@ -21703,10 +21702,7 @@ within after=E,R,S,Y,Z,a,a~,e,e~,f,i,i~,l,m,o~,p,y
                 otherwise -> 39ms
               end
               within before!=b,s,v
-                within two-back=p,z three-ahead=d,n
-                  when before=unvoiced-or-pause -> 30ms
-                  otherwise -> 40ms
-                end
+                when two-back=p,z three-ahead=d,n -> 40ms with trim-before-unvoiced-or-pause
                 within two-back!=g,k,p,z
                   when next-stress=none -> 30ms
                   when before=unvoiced-or-pause -> 86ms
@@ -21945,10 +21941,7 @@ within after=E,R,S,Y,Z,a,a~,e,e~,f,i,i~,l,m,o~,p,y
             end
           end
           within three-ahead!=E,S,a,c,d,e,e~,f,i,k,l,o,p,r,s,u,v
-            within two-back=t
-              when before=unvoiced-or-pause -> 40ms
-              otherwise -> 50ms
-            end
+            when two-back=t -> 50ms with trim-before-unvoiced-or-pause
             within before=e,i,k,t,u three-ahead!=m,z,M
               when syllables-left=under-8 phrase-type!=wh-question -> 50ms -3ms if sound=fricatives
               within syllables-left=at-least-8
@@ -25409,7 +25402,7 @@ within after=E,R,S,Y,Z,a,a~,e,e~,f,i,i~,l,m,o~,p,y
           within three-ahead=unlisted,N,R,W,Y,d,f,g,i,l,o~,p,u~,v,y,M,edge
             when before=a~,c,o~,w three-ahead!=velars next-stress!=secondary -> 30ms
             within before!=a~,c,o~,w
-              when two-ahead=l before!=e -> 30ms -5ms if sound=fricatives
+              when two-ahead=l before!=e -> 30ms with trim-fricative
               within two-ahead!=l
                 when before=e sound!=alveolars or sound=velars word-size=at-least-4 -> 30ms
               end
@@ -25902,7 +25895,7 @@ within after=E,R,S,Y,Z,a,a~,e,e~,f,i,i~,l,m,o~,p,y
         within two-ahead=W,i,i~,k,s
           within three-ahead!=N,a,d,i,o,w,M
             when before=S,e -> 36ms
-            otherwise -> 65ms -5ms if sound=fricatives
+            otherwise -> 65ms with trim-fricative
           end
           within word-type=plain,rise
             when before=i two-back!=unvoiced-or-pause -> 65ms
@@ -27855,7 +27848,7 @@ within after=E,R,S,Y,Z,a,a~,e,e~,f,i,i~,l,m,o~,p,y
   within stress=primary
     when three-ahead=u~ sound!=fricatives syllables-left=at-least-10 -> 45ms
     within three-ahead!=u~
-      when two-ahead=W three-ahead!=k,l -> 50ms -5ms if sound=fricatives
+      when two-ahead=W three-ahead!=k,l -> 50ms with trim-fricative
       within two-ahead!=W
         within before=e
           when three-ahead=unlisted,N,W,Y,a~,b,e~,g,ly,o~,v,w,y,z,M -> 45ms
@@ -35014,8 +35007,7 @@ within after=velars
             within three-ahead!=E,Z,a,b,n,o,o~,u~
               within three-ahead!=g,r,t
                 when before!=postalveolars -> 25.2ms
-                when before=unvoiced-or-pause -> 22ms
-                otherwise -> 32ms
+                otherwise -> 32ms with trim-before-unvoiced-or-pause
               end
               within two-back=a,i,w
                 within two-ahead=c,o
@@ -47664,10 +47656,7 @@ within sound!=Z,a,a~,c,e,g,k,o,o~,s,t,u~
           end
         end
         within previous-stress!=none
-          within before!=l,z
-            when before=unvoiced-or-pause -> 53ms
-            otherwise -> 63ms
-          end
+          when before!=l,z -> 63ms with trim-before-unvoiced-or-pause
           within three-ahead!=nasals
             when three-ahead=f,s two-ahead=a or three-ahead!=pause,f,i,r,s,t two-back=vowels -> 56ms
             otherwise -> 48ms
@@ -59034,7 +59023,7 @@ within two-back=unlisted,S,Y,Z,a~,b,d,g,i~,k,l,m,n,p,r,s,t,v,w
           within syllables-left=under-25
             within three-ahead=o two-ahead!=labiodentals
               when two-ahead=oral-stops -> 42ms
-              otherwise -> 60ms -5ms if sound=fricatives
+              otherwise -> 60ms with trim-fricative
             end
             within three-ahead!=o
               when three-ahead=r syllables-left=at-least-12 next-stress=none -> 90ms
@@ -59118,7 +59107,7 @@ within two-back=unlisted,S,Y,Z,a~,b,d,g,i~,k,l,m,n,p,r,s,t,v,w
       when word-type=step-low -> 28ms
     end
     within before!=a,a~,e,i
-      when two-ahead!=a,a~,b,g,i,l,m,r,M -> 58ms -5ms if sound=fricatives
+      when two-ahead!=a,a~,b,g,i,l,m,r,M -> 58ms with trim-fricative
       within three-ahead=i
         when word-type=4 -> 85ms
         otherwise -> 49ms
@@ -60214,7 +60203,7 @@ within three-ahead!=E,a,d
     within two-back=E,R,W,a,ly
       within previous-stress=none
         within two-back=a,ly
-          when after=vowels-and-M,pause -> 30ms -5ms if sound=fricatives
+          when after=vowels-and-M,pause -> 30ms with trim-fricative
           when sound=fricatives two-ahead!=N,m,s -> short-s-3ms
           within sound!=fricatives
             within two-ahead=i,k,l,m,M

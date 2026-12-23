@@ -1332,13 +1332,56 @@ static bool height_run(dc_select *s, unsigned r, int line, char **answer, int n,
     return true;
 }
 
+/* Share a measured timing contrast across different base lengths. The
+   predicate is interned at the use site, just like an inline condition. */
+typedef struct duration_change {
+    struct duration_change *next;
+    const char *name;
+    dc_predicate test;
+    int upper;
+    bool yes;
+    int32_t shift;
+    uint32_t num, den;
+} duration_change;
+
+static duration_change *find_change(duration_change *changes, const char *name)
+{
+    for (; changes; changes = changes->next)
+        if (!strcmp(changes->name, name))
+            return changes;
+    return NULL;
+}
+
+static bool read_change(dc_select *s, duration_change *change, char *amount, char *test, dc_group *groups)
+{
+    if (*amount == '*') {
+        char *slash = strchr(++amount, '/');
+        if (!slash)
+            return false;
+        *slash++ = 0;
+        long long num, den;
+        if (amount[strspn(amount, "0123456789")] || slash[strspn(slash, "0123456789")] ||
+            !clarus_datac_int(amount, 1, INT32_MAX, &num) || !clarus_datac_int(slash, 1, INT32_MAX, &den))
+            return false;
+        change->num = (uint32_t)num;
+        change->den = (uint32_t)den;
+    } else {
+        uint32_t ticks;
+        if ((*amount != '+' && *amount != '-') || !piece_length(s, amount + 1, &ticks))
+            return false;
+        change->shift = *amount == '-' ? -(int32_t)ticks : (int32_t)ticks;
+    }
+    change->upper = INT32_MIN;
+    return condition(s->dc, groups, test, &change->test, &change->yes, &change->upper, DC_RHYTHM);
+}
+
 /* A contextual adjustment supplies both outcomes. Keep the unmodified
    duration in the second row, which wins if the extra test fails. */
 static bool duration_action(dc_select *s, length_name *names, unsigned r, int line,
-                            char **answer, bool adjusted, dc_group *groups)
+                            char **answer, const duration_change *change)
 {
     char *token = answer[0];
-    if (!adjusted && strncmp(token, "by-head(", 8))
+    if (!change && strncmp(token, "by-head(", 8))
         return duration_value(s, names, token, &s->rules[r].result);
     if (r + 1 >= UINT16_MAX)
         return false;
@@ -1347,13 +1390,20 @@ static bool duration_action(dc_select *s, length_name *names, unsigned r, int li
     dc_predicate cut = { 0 };
     bool yes = true;
     int upper = INT32_MIN;
-    if (adjusted) {
-        char *op = answer[1];
-        if ((*op != '+' && *op != '-') ||
-            !duration_value(s, names, token, &row[1].result) ||
-            !shifted_length(s, row[1].result, *op == '-', op + 1, &row->result) ||
-            !condition(s->dc, groups, answer[3], &cut, &yes, &upper, DC_RHYTHM))
+    if (change) {
+        if (!duration_value(s, names, token, &row[1].result))
             return false;
+        /* Operands are at most INT32_MAX. Round once to a language tick,
+           with halves going to the longer duration. */
+        int64_t base = row[1].result;
+        int64_t result = change->den ? (base * change->num + change->den / 2) / change->den
+                                     : base + change->shift;
+        if (result < 0 || result > INT32_MAX)
+            return false;
+        row->result = (uint32_t)result;
+        cut = change->test;
+        yes = change->yes;
+        upper = change->upper;
     } else {
         char *small = token + 8;
         char *large = strchr(small, ',');
@@ -1594,6 +1644,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_group *groups = NULL;
     dc_span *spans = NULL;
     length_name *lengths = NULL;
+    duration_change *changes = NULL;
     scope *current = NULL;
     pattern *patterns = NULL;
     bool defining = false, started = false;
@@ -1772,8 +1823,22 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             continue;
         }
+        if (section == DC_RHYTHM && !strcmp(w[0], "adjustment")) {
+            if (n != 5 || current || r || strcmp(w[3], "if") || find_length(lengths, w[1]) ||
+                find_change(changes, w[1]) || *w[1] < 'a' || *w[1] > 'z' ||
+                w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz-")])
+                goto bad;
+            duration_change *c = clarus_datac_alloc(dc, sizeof *c);
+            if (!read_change(tracks[0], c, w[2], w[4], groups))
+                goto bad;
+            c->name = w[1];
+            c->next = changes;
+            changes = c;
+            continue;
+        }
         if ((tracks[0]->result == DC_LENGTH || section == DC_RHYTHM) && !strcmp(w[0], "length")) {
-            if (n != 3 || current || r || find_length(lengths, w[1]) || !strcmp(w[1], "punctuation") ||
+            if (n != 3 || current || r || find_length(lengths, w[1]) || find_change(changes, w[1]) ||
+                !strcmp(w[1], "punctuation") ||
                 !strcmp(w[1], "none") ||
                 *w[1] < 'a' || *w[1] > 'z' ||
                 w[1][strspn(w[1], section == DC_RHYTHM ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_@~:"
@@ -1843,7 +1908,17 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         int arrow = 1;
         while (arrow < n && strcmp(w[arrow], "->"))
             arrow++;
-        bool adjusted = section == DC_RHYTHM && n == arrow + 5 && !strcmp(w[arrow + 3], "if");
+        duration_change local = { 0 };
+        const duration_change *change = NULL;
+        if (section == DC_RHYTHM && n == arrow + 5 && !strcmp(w[arrow + 3], "if")) {
+            if (!read_change(tracks[0], &local, w[arrow + 2], w[arrow + 4], groups))
+                goto bad;
+            change = &local;
+        } else if (section == DC_RHYTHM && n == arrow + 4 && !strcmp(w[arrow + 2], "with")) {
+            change = find_change(changes, w[arrow + 3]);
+            if (!change)
+                goto bad;
+        }
         if (alternate) {
             const char *name = tracks[0]->name;
             if (section != DC_BANDS || band_span || count != 1 || r + 1 >= UINT16_MAX ||
@@ -1865,7 +1940,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             if (arrow < 2 || (arrow != n && (scalar || arrow + 2 != n || count != 1 || tracks[0]->shaped)))
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
-                   (!adjusted && section != DC_PLACEMENT && section != DC_HEIGHTS && !tracks[0]->shaped &&
+                   (!change && section != DC_PLACEMENT && section != DC_HEIGHTS && !tracks[0]->shaped &&
                     n - arrow - 1 != (section == DC_BANDS ? (band_span ? 1 : count) : scalar ? 1 : count))) {
             goto bad;
         }
@@ -2002,7 +2077,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                     goto bad;
                 }
             } else if (section == DC_RHYTHM) {
-                if (!duration_action(s, lengths, r, line, w + arrow + 1, adjusted, groups))
+                if (!duration_action(s, lengths, r, line, w + arrow + 1, change))
                     goto bad;
             } else if (scalar && !s->timed) {
                 length_name *l = find_length(lengths, w[arrow + 1]);

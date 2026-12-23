@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 from layout import Layout, compare_maps
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, entry_context, entry_line,
-                       explain, formant_edit, length_names,
+                       explain, formant_edit, length_names, named_edit,
                        level_edit, level_names, percent_edit, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
 from phone_view import edit, local_action, query, read_phones, show_source
@@ -451,6 +451,35 @@ class AcousticViewer(unittest.TestCase):
         for change in ("0=3ms", "2=3ms", "3=3ms", "4=+5ms", "5=1.1ms", "5=+2.01ms", "6=0ms"):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 duration_edit(lines, change, 1)
+
+    def test_shared_duration_adjustments(self):
+        lines = [
+            "nucleus",
+            "length long-e 98ms",
+            "adjustment trim *5/6 if after=nasals # local",
+            "when sound=e -> long-e-1ms with trim",
+            "when sound=i -> 117ms *5/6 if stress=none",
+            "otherwise -> 93ms with trim",
+        ]
+        self.assertEqual(list(length_names(lines[3])), ["long-e", "trim"])
+        self.assertEqual(scope_lines(lines, "nucleus", "trim"), {4, 6})
+        with patch("rule_view.definitions", return_value={"nasals": (1, "group nasals m n")}), \
+                redirect_stdout(StringIO()) as output:
+            source_view(lines, {4}, ROOT, "nucleus")
+        for part in ("group nasals", "length long-e", "adjustment trim"):
+            self.assertIn(part, output.getvalue())
+        duration_edit(lines, "5=*3/4", 1)
+        duration_edit(lines, "6=100ms", 1)
+        self.assertEqual(lines[4], "when sound=i -> 117ms *3/4 if stress=none")
+        self.assertEqual(lines[5], "otherwise -> 100ms with trim")
+        with self.assertRaisesRegex(ValueError, "shared adjustment"):
+            duration_edit(lines, "6=-1ms", 1)
+        for value in ("*4/5", "-1ms"):
+            named_edit(ROOT, lines, f"trim={value}", False, True, 1)
+            self.assertEqual(lines[2], f"adjustment trim {value} if after=nasals # local")
+        for value in ("1ms", "*-5/6", "*0/2", "*3/0", "*2147483648/1", "+0.1ms"):
+            with self.assertRaises(ValueError):
+                named_edit(ROOT, lines, f"trim={value}", False, True, 1)
 
     def test_level_scope(self):
         lines = [
