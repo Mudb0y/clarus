@@ -11,6 +11,16 @@ pub fn main(init: std.process.Init) !void {
     const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.layout", "tests/expected/dede/targets.expected" };
     const source = try t.read(dir ++ "formant-2.rules");
     const changed = try std.mem.replaceOwned(u8, t.arena, source, "frequency lip-stop-low 600Hz", "frequency lip-stop-low 616Hz");
+    try t.write(edit, source);
+    const coverage = try t.run(&([_][]const u8{ dc, "--coverage", "F2/snd" } ++ inputs), .{});
+    const at = std.mem.find(u8, source, "when before=r -> glide(lip-stop-low,lip-stop-high,76ms)") orelse return error.MissingGlide;
+    const line = 1 + std.mem.count(u8, source[0..at], "\n");
+    // Both the short mean and the full glide come from this level, regardless of span.
+    for ([_]usize{ 2421, 2422 }) |entry| {
+        const row = t.fmt("\n{d} {d} 17 17\n", .{ line, entry });
+        if (coverage.status != 0 or std.mem.find(u8, coverage.stdout, row) == null)
+            t.report("missing F2 coverage for entry {d} {s}", .{ entry, coverage.stderr });
+    }
     const queries = [_][5][]const u8{
         .{ "snd_next=33", "interior=75", "entry 2421 of 3830", "700Hz", "708Hz" },
         .{ "snd_next=33", "interior=76", "entry 2422 of 3830", "600Hz,800Hz", "616Hz,800Hz" },

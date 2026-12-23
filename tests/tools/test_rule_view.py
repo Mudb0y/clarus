@@ -563,6 +563,10 @@ class AcousticViewer(unittest.TestCase):
             "when sound=a -> alt(low),alt(mid)",
             "alternate last glide(high,mid,17ms) when formants=reduced",
         ]
+        self.assertEqual(scope_lines(lines, "F3", "low"), {6, 7})
+        self.assertEqual(scope_lines(lines, "F3", "high"), {6, 7})
+        self.assertEqual(scope_lines(lines, "F3", "unused"), set())
+        self.assertEqual(scope_lines(lines, "F3", "7"), {7})
         for number in (6, 7):
             with self.subTest(line=number):
                 output = StringIO()
@@ -571,6 +575,31 @@ class AcousticViewer(unittest.TestCase):
                 for i in (0, 1, 2, 4, number - 1):
                     self.assertIn(lines[i], output.getvalue())
                 self.assertNotIn(lines[3], output.getvalue())
+
+    def test_formant_scope_excludes_placements_and_other_columns(self):
+        lines = [
+            "frequency last 1100Hz",
+            "frequency release 1250Hz",
+            "frequency ms 1500Hz",
+            "frequency glide 1300Hz",
+            "span F2 F3",
+            "otherwise -> release",
+            "level F2 F3",
+            "otherwise -> last@release release",
+            "level F4",
+            "when sound=a -> glide(1100Hz,release,16ms) # last",
+            "alternate last unless rate=8k",
+        ]
+        self.assertEqual(scope_lines(lines, "F2", "last"), {8})
+        self.assertEqual(scope_lines(lines, "F2", "release"), set())
+        self.assertEqual(scope_lines(lines, "F3", "release"), {8})
+        self.assertEqual(scope_lines(lines, "F4", "release"), {10})
+        self.assertEqual(scope_lines(lines, "F4", "last"), {11})
+        for key in ("ms", "glide"):
+            self.assertEqual(scope_lines(lines, "F4", key), set())
+        for key in ("1", "6", "11"):
+            with self.assertRaises(ValueError):
+                scope_lines(lines, "F2", key)
 
     def test_glottal_columns(self):
         lines = ["glottal DI OQ", "level modal 0 56", "level catch 100 third(modal)", "level open - 56"]

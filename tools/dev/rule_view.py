@@ -204,10 +204,38 @@ def level_columns(lines, track):
             yield i, words, column
 
 
+def formant_operands(lines, track):
+    """Yield the declarations and level results for one formant, excluding span decisions."""
+    column = None
+    for i, line in enumerate(lines, 1):
+        words = line.partition("#")[0].split()
+        if not words:
+            continue
+        if words[0] == "frequency":
+            yield i, words[1], words[2]
+        elif words[0] in ("level", "span"):
+            column = words.index(track) if words[0] == "level" and track in words else None
+        elif column is not None:
+            if words[0] == "alternate":
+                # 'first' and 'last' can themselves be the name of the frequency.
+                index = 2 if words[1] in ("first", "last") and words[2] not in ("when", "unless") else 1
+                yield i, None, words[index]
+            elif "->" in words:
+                yield i, None, words[words.index("->") + column].partition("@")[0]
+
+
 def level_names(lines, track):
     """Find a level's definition and direct dependencies, scoped to one track."""
     levels = {}
     references = {}
+    if track in FORMANTS:
+        for i, name, token in formant_operands(lines, track):
+            names = {key for key in re.findall(r"(?:^|[(,])([a-z][a-z0-9-]*)(?=[,)]|$)", token) if key in levels}
+            if names:
+                references[i] = names
+            if name is not None:
+                levels[name] = (i, 2)
+        return levels, references
     for i, words, column in level_columns(lines, track):
         if words[0] == "level":
             if column >= len(words):
@@ -246,12 +274,16 @@ def scope_lines(lines, track, name):
                 raise ValueError(f"line {number} is not a duration answer")
             return {number}
         return duration_uses(lines, name)
-    levels, references = level_names(lines, track)
     if name.isdecimal():
         number = int(name)
-        if not any(i == number and "->" in words for i, words, _ in level_columns(lines, track)):
+        if track in FORMANTS:
+            answers = (i for i, key, _ in formant_operands(lines, track) if key is None)
+        else:
+            answers = (i for i, words, _ in level_columns(lines, track) if "->" in words)
+        if number not in answers:
             raise ValueError(f"line {number} is not an answer for {track}")
         return {number}
+    levels, references = level_names(lines, track)
     if name not in levels:
         raise ValueError(f"unknown level {name!r} for {track}")
     number, column = levels[name]
@@ -311,14 +343,13 @@ def uses(lines, name, limit, base):
 
 def source_view(lines, selected, base, track=None):
     """Show the enclosing conditions and the definitions used by these lines."""
-    levels, dependencies = level_names(lines, track) if track in LEVELS else ({}, {})
+    levels, dependencies = level_names(lines, track) if track in LEVELS or track in FORMANTS else ({}, {})
     scopes = []
     shown = set()
     groups = {}
     accent = track is not None and track.startswith("law-")
     shared = {} if accent or track in HEIGHTS.values() else definitions(base)
     referenced = set()
-    frequencies = {}
     lengths = {}
     section = None
     patterns = set()
@@ -327,7 +358,7 @@ def source_view(lines, selected, base, track=None):
         if not words or words[0].startswith("#"):
             continue
         if words[0] == "frequency":
-            frequencies[words[1]] = i
+            section = None
         elif words[0] in ("length", "adjustment"):
             lengths[words[1]] = i
         elif words[0] == "group":
@@ -388,19 +419,6 @@ def source_view(lines, selected, base, track=None):
                 if number is not None and number not in shown:
                     shown.add(number)
                     pending.append(number)
-            continue
-        if line.startswith("frequency "):
-            operand = line.split()[2]
-        elif line.startswith("alternate "):
-            words = line.split()
-            operand = words[2] if words[1] in ("first", "last") and words[2] not in ("when", "unless") else words[1]
-        else:
-            operand = line.partition("->")[2].split("@")[0]
-        for name in re.findall(r"\b[a-z][a-z0-9-]*\b(?!\()", operand):
-            number = frequencies.get(name)
-            if number is not None and number not in shown:
-                shown.add(number)
-                pending.append(number)
     for number, line in sorted(referenced):
         print(f"  groups.rules:{number}  {line}")
     for i in sorted(shown):
@@ -981,9 +999,9 @@ def main():
                            "contour LINE=H or decline NAME=START,END. Use entry:NUMBER in place of LINE "
                            "to select the answer for one matching input")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
-    mode.add_argument("--uses", metavar="NAME", help="show references to a level, length, adjustment or shared group")
+    mode.add_argument("--uses", metavar="NAME", help="show references to a level, frequency, length, adjustment or shared group")
     mode.add_argument("--scope", metavar="NAME_OR_LINE",
-                      help="show possible sounds and stresses for a level, duration, answer line or entry:NUMBER")
+                      help="show possible sounds and stresses for a level, frequency, duration, answer line or entry:NUMBER")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
@@ -1000,8 +1018,8 @@ def main():
         parser.error("--try-time requires AV or AH with an entry, spoken segment or feature context")
     if args.members and args.track != "groups":
         parser.error("--members applies to groups")
-    if args.scope is not None and args.track not in LEVELS and args.track not in DURATIONS:
-        parser.error("--scope requires a timed acoustic track or duration")
+    if args.scope is not None and args.track not in LEVELS and args.track not in FORMANTS and args.track not in DURATIONS:
+        parser.error("--scope requires a timed acoustic track, formant or duration")
     if args.context and any(x is not None for x in (args.text, args.entry, args.change, args.try_group, args.uses, args.scope)):
         parser.error("a feature context cannot be combined with --text, --entry, --try, --try-group, --uses or --scope")
     if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):
@@ -1067,8 +1085,8 @@ def main():
         if source is None:
             parser.error(f"{args.language} has no {args.track} program")
         stage = "targets"
-        if args.uses is not None and args.track not in LEVELS:
-            parser.error("--uses applies to groups, sound lengths and named acoustic levels")
+        if args.uses is not None and args.track not in LEVELS and args.track not in FORMANTS:
+            parser.error("--uses applies to groups, sound lengths, frequencies and named acoustic levels")
         if args.change is not None and args.track not in LEVELS and args.track not in FORMANTS:
             parser.error("--try requires a named level, frequency, duration or pitch setting")
     inputs.extend(path for path in stage_rules(base, stage) if path != source)
@@ -1080,7 +1098,7 @@ def main():
             level_scope(args.prefix, inputs, lines, args.track, selector)
             return
         if args.uses is not None:
-            if args.track in LEVELS:
+            if args.track in LEVELS or args.track in FORMANTS:
                 level_uses(lines, args.track, args.uses, args.limit, base)
             else:
                 uses(lines, args.uses, args.limit, base)

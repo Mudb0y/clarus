@@ -884,7 +884,7 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     q.matches = clarus_datac_alloc(dc, (size_t)s->header.total * sizeof *q.matches);
     q.used = clarus_datac_alloc(dc, (size_t)s->header.rules * sizeof *q.used);
     q.report.pos = -1;
-    if (!model && (s->timed || s->result == DC_DURATION) && dc->coverage) {
+    if (!model && (s->timed || s->band || s->result == DC_DURATION) && dc->coverage) {
         const char *slash = strchr(dc->coverage, '/');
         if (slash && (size_t)(slash - dc->coverage) == strlen(s->name) &&
             !strncmp(dc->coverage, s->name, strlen(s->name))) {

@@ -696,6 +696,8 @@ matched byte for byte.
 | `ptbr transition --try trim-fricative=-4ms` | 16.87 s | 2.36 s |
 | `fifi F3 --try entry:4.1=2550Hz` | 23.23 s | 6.74 s |
 | `eses nucleus --try entry:11577=95ms` | 2.70 s | 1.38 s |
+| `jajp nucleus --try 'unstressed=*4/5'` | 61.65 s | 4.01 s |
+| `jajp nucleus --try-group 'unvoiced-or-pause=!voiced except pause'` | 61.81 s | 36.61 s |
 
 ## Compile and verify a single stage
 

@@ -205,6 +205,24 @@ toward zero. The answer `a-center,a-up` means 625 Hz followed by
 662 Hz. The answer `a-down,a-up` uses the two means, 602 and 662 Hz.
 The separate `capital-a-center` setting belongs to the sound `A`.
 
+To see the direct uses of a setting or find everything an edit can
+affect, run these commands after `zig build host -Doptimize=ReleaseSmall`.
+
+```sh
+python3 tools/dev/rule_view.py fifi F1 --uses a-high
+python3 tools/dev/rule_view.py fifi F1 --scope a-high
+python3 tools/dev/rule_view.py fifi F1 --scope entry:5433
+python3 tools/dev/rule_view.py fifi F2 --scope vowel-mid
+```
+
+`--uses` includes the definition of `a-up`. The [coverage report](ADJUSTMENTS.md)
+from `--scope` follows that definition to the answers that use it, as
+well as the answers using `a-high` directly. These 599 lines cover
+1,441 entries, all on `a`. In F2 the midpoint `vowel-mid` is shared
+between `A` and `O`. A line number or `entry:NUMBER` selects a whole
+level answer, including both endpoints of a glide. The span decision
+controls placement and is excluded from this report.
+
 Try these commands from the repository root in Bash. The queries
 set individual inputs directly. Unspecified inputs default to zero.
 
