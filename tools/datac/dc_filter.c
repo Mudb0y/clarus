@@ -1323,15 +1323,93 @@ static int by_frequency(const void *a, const void *b)
     return (int)x->code - (int)y->code;
 }
 
+/* Gaps after a shared prefix can cross thousands of rarely used
+   characters. Give the most frequent changes a small alphabet of their
+   own. Inside each band, only characters above the previous one are
+   candidates. A literal difference always remains possible. */
+static int by_code(const void *a, const void *b)
+{
+    const letter_frequency *x = a, *y = b;
+    return (int)x->code - (int)y->code;
+}
+
+static bool rank_gaps(const fbuf *pairs, const fbuf *initial, size_t limit, fbuf *out)
+{
+    if (pairs->len / 4u < 16u * GAP_LETTERS)
+        return false;
+    letter_frequency *hist = calloc(65536, sizeof *hist);
+    uint16_t *rank = dc_grow(NULL, 65536u * sizeof *rank);
+    if (!hist) {
+        free(rank);
+        return false;
+    }
+    memset(rank, 255, 65536u * sizeof *rank);
+    for (size_t j = 0; j < pairs->len; j += 4)
+        hist[dcf_rd16(pairs->data + j + 2)].count++;
+    unsigned n = 0;
+    for (unsigned i = 0; i <= UINT16_MAX; i++) {
+        if (hist[i].count)
+            hist[n++] = (letter_frequency){ hist[i].count, (uint16_t)i };
+    }
+    if (n < GAP_LETTERS) {
+        free(hist);
+        free(rank);
+        return false;
+    }
+    qsort(hist, n, sizeof *hist, by_frequency);
+
+    fbuf body = { 0 };
+    for (unsigned first = 0; first < GAP_LETTERS;) {
+        unsigned end = gap_end(first), prev = 0;
+        qsort(hist + first, end - first, sizeof *hist, by_code);
+        for (unsigned j = first; j < end; j++) {
+            unsigned c = hist[j].code;
+            rank[c] = (uint16_t)j;
+            fb_put_uleb(&body, c - prev);
+            prev = c;
+        }
+        first = end;
+    }
+    for (size_t j = 0; j < pairs->len; j += 4) {
+        unsigned x = dcf_rd16(pairs->data + j), y = dcf_rd16(pairs->data + j + 2);
+        unsigned id = rank[y];
+        if (id == UINT16_MAX) {
+            fb_put_uleb(&body, GAP_LETTERS - 1u + y - x);
+        } else {
+            unsigned first = gap_start(id), lo = first, hi = id;
+            while (lo < hi) {
+                unsigned mid = (lo + hi) / 2;
+                if (hist[mid].code <= x)
+                    lo = mid + 1;
+                else
+                    hi = mid;
+            }
+            fb_put_uleb(&body, first + id - lo);
+        }
+    }
+    bool fits = 4u + body.len + initial->len < limit;
+    if (fits) {
+        fb_put32(out, (uint32_t)body.len);
+        fb_put_bytes(out, body.data, body.len);
+        fb_put_bytes(out, initial->data, initial->len);
+    }
+    free(body.data);
+    free(hist);
+    free(rank);
+    return fits;
+}
+
 /* Neighbours in a sorted UTF-8 column often share only *part* of a
    multibyte character. At the first differing scalar we can predict the
    direction of the change, then code the remaining letters by frequency.
    Keep the byte-based front coding for other columns. */
-static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t limit, fbuf *out)
+static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t limit,
+                          fbuf *out, uint8_t *mode)
 {
     uint16_t prev[SORTED_MAX], word[SORTED_MAX];
     unsigned last = 0, distinct = 0;
     fbuf spans = { 0 }, gaps = { 0 }, tail = { 0 }, ranks = { 0 };
+    fbuf pairs = { 0 }, initial = { 0 }, ranked = { 0 };
     size_t pos = 0, scalars = 0;
     bool ok = false;
     letter_frequency *hist = calloc(65536, sizeof *hist);
@@ -1369,7 +1447,14 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
         if (i < last) {
             if (word[i] <= prev[i])
                 goto done;
-            fb_put_uleb(&gaps, (uint32_t)(word[i] - prev[i]));
+            unsigned gap = word[i] - prev[i];
+            fb_put_uleb(&gaps, gap);
+            if (i) {
+                fb_put16(&pairs, prev[i]);
+                fb_put16(&pairs, word[i]);
+            } else {
+                fb_put_uleb(&initial, gap - 1u);
+            }
             i++;
         }
         for (; i < n; i++) {
@@ -1394,14 +1479,17 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
         hist[hist[i].code].count = i;
     for (size_t i = 0; i < tail.len; i += 2)
         fb_put_uleb(&ranks, hist[dcf_rd16(tail.data + i)].count);
-    if (10u + spans.len + gaps.len + 2u * distinct + ranks.len >= limit)
+    size_t fixed = 10u + spans.len + 2u * distinct + ranks.len;
+    if (fixed + gaps.len >= limit)
         goto done;
-
+    bool use_rank = rank_gaps(&pairs, &initial, limit - fixed, &ranked);
+    const fbuf *codes = use_rank ? &ranked : &gaps;
+    *mode = use_rank ? TCOL_BLOCKED_RANKED : TCOL_BLOCKED_SORTED;
     fb_put32(out, (uint32_t)spans.len);
-    fb_put32(out, (uint32_t)gaps.len);
+    fb_put32(out, (uint32_t)codes->len);
     fb_put16(out, (uint16_t)distinct);
     fb_put_bytes(out, spans.data, spans.len);
-    fb_put_bytes(out, gaps.data, gaps.len);
+    fb_put_bytes(out, codes->data, codes->len);
     for (unsigned i = 0; i < distinct; i++)
         fb_put16(out, hist[i].code);
     fb_put_bytes(out, ranks.data, ranks.len);
@@ -1410,6 +1498,9 @@ done:
     free(hist);
     free(spans.data);
     free(gaps.data);
+    free(pairs.data);
+    free(initial.data);
+    free(ranked.data);
     free(tail.data);
     free(ranks.data);
     return ok;
@@ -1638,9 +1729,7 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                         prev_n = sl;
                         spos += sl;
                     }
-                    if (nrow >= 4096 && encode_sorted(stream, cd.pool_off, nrow, fc.len, &pay)) {
-                        cmodes[c] = TCOL_BLOCKED_SORTED;
-                    } else {
+                    if (nrow < 4096 || !encode_sorted(stream, cd.pool_off, nrow, fc.len, &pay, &cmodes[c])) {
                         cmodes[c] = TCOL_BLOCKED_FC;
                         fb_put32(&pay, (uint32_t)fc.len);
                         fb_put_bytes(&pay, fc.data, fc.len);

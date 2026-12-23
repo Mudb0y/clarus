@@ -265,6 +265,32 @@ little-endian alphabet and ULEB128 ranks starting at zero. Each word has at most
 byte. The compiled table retains its original bytes and block offsets. Other columns
 continue to use the ordinary byte-oriented filters.
 
+**Ranked character differences.** In large sorted columns the next
+character after a shared prefix can skip thousands of rarely used
+characters. Mode `TCOL_BLOCKED_RANKED` (8) changes just the differences
+in mode 7. Spans, suffix letters and the reconstructed UTF-8 table are
+the same. The compiler counts the first changed character on rows
+that share at least one scalar with the preceding word. It splits the
+4,096 most frequent choices into bands of 512, 1,536 and 2,048, breaking
+frequency ties by scalar value. Within each band sort by scalar value.
+
+The differences start with a little-endian 32-bit length for the
+following body. The body contains the three bands and one code per
+non-initial change. Each band is a sequence of positive ULEB128
+differences starting from zero. For a change after a prefix, let
+`x` be the old scalar. Codes below 4,096 select the band containing
+that index. Skip letters at or below `x` in the band, then advance
+by the code minus the band's starting index. For a code of 4,096
+or more, use `x + 1 + code - 4096`. Reject out-of-range indices or
+scalars. The remaining bytes after the body store first-character
+changes in row order as the positive difference minus one. Both
+sequences of change codes use ULEB128. A row extending the previous
+word has no change code.
+
+The loader creates a temporary 32 KiB index including the three
+bands. Each band has a starting position per block of 16 scalar
+values. This bounds the search for the first eligible letter.
+
 **Grouped dictionary entries.** In a table cell that lists analyses
 separated by `;`, each analysis can have several fields separated by
 `|`. The Japanese dictionary often repeats the same three accent

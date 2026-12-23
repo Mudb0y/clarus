@@ -1548,11 +1548,69 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
     return CLARUS_E_OK;
 }
 
+/* Limit the search for the first eligible letter to its block of
+   16 code points. This 32 KiB index exists only while decoding one
+   column. It includes the three sorted alphabets. */
+typedef struct gap_index {
+    uint16_t letters[GAP_LETTERS];
+    uint16_t start[3][4096];
+} gap_index;
+
+static unsigned gap_band(unsigned code)
+{
+    return code < GAP_COMMON ? 0u : code < GAP_MIDDLE ? 1u : 2u;
+}
+
+static bool gap_alphabet(const uint8_t *src, size_t size, size_t *pos, gap_index *index)
+{
+    for (unsigned first = 0; first < GAP_LETTERS;) {
+        unsigned end = gap_end(first), prev = 0;
+        for (unsigned i = first; i < end; i++) {
+            uint32_t delta;
+            if (!fl_rd_uleb(src, size, pos, &delta) || !delta || delta > 65535u - prev)
+                return false;
+            prev += delta;
+            index->letters[i] = (uint16_t)prev;
+        }
+        unsigned j = first, band = gap_band(first);
+        for (unsigned k = 0; k < 4096; k++) {
+            while (j < end && index->letters[j] < (k << 4))
+                j++;
+            index->start[band][k] = (uint16_t)j;
+        }
+        first = end;
+    }
+    return true;
+}
+
+/* Return the numbered character strictly after prev in the same
+   frequency band. Codes beyond the last band are literal gaps. */
+static bool next_letter(const gap_index *index, uint32_t code, uint16_t *prev)
+{
+    if (code >= GAP_LETTERS) {
+        uint32_t gap = code - GAP_LETTERS + 1u;
+        if (gap > 65535u - *prev)
+            return false;
+        *prev = (uint16_t)(*prev + gap);
+    } else {
+        unsigned first = gap_start(code), end = gap_end(code);
+        unsigned lo = index->start[gap_band(code)][*prev >> 4];
+        while (lo < end && index->letters[lo] <= *prev)
+            lo++;
+        unsigned j = lo + code - first;
+        if (j >= end)
+            return false;
+        *prev = index->letters[j];
+    }
+    return true;
+}
+
 /* Prefix and length are in Unicode scalars. The first changed scalar is
    strictly greater than its predecessor. Extensions have no such gap.
    At most 42 BMP scalars fit in a one-byte length-prefixed output row. */
 CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_t *pos,
-                                          uint8_t *dst, const clarus_pk_col *cd, uint32_t rows)
+                                          uint8_t *dst, const clarus_pk_col *cd, uint32_t rows,
+                                          gap_index *letters)
 {
     uint16_t word[SORTED_MAX];
     unsigned last = 0;
@@ -1568,6 +1626,15 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         return false;
     size_t g = p + spans, end = g + gaps, stop = g;
     const uint8_t *alphabet = src + end;
+    size_t mid = end, initial = end;
+    if (letters) {
+        if (gaps < 4u || fl_rd32(src + g) > gaps - 4u)
+            return false;
+        mid = initial = g + 4u + fl_rd32(src + g);
+        g += 4u;
+        if (!gap_alphabet(src, mid, &g, letters))
+            return false;
+    }
 
     if (2u * distinct > size - end)
         return false;
@@ -1588,9 +1655,17 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         if (i < last) {
             uint32_t gap;
 
-            if (!fl_rd_uleb(src, end, &g, &gap) || !gap || gap > 65535u - word[i])
+            if (!letters) {
+                if (!fl_rd_uleb(src, end, &g, &gap) || !gap || gap > 65535u - word[i])
+                    return false;
+                word[i] = (uint16_t)(word[i] + gap);
+            } else if (i == 0) {
+                if (!fl_rd_uleb(src, end, &initial, &gap) || gap >= 65535u - word[i])
+                    return false;
+                word[0] = (uint16_t)(word[0] + gap + 1u);
+            } else if (!fl_rd_uleb(src, mid, &g, &gap) || !next_letter(letters, gap, &word[i])) {
                 return false;
-            word[i] = (uint16_t)(word[i] + gap);
+            }
             i++;
         }
         for (; i < n; i++) {
@@ -1609,21 +1684,17 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         uint8_t *data = dst + cd->data_off;
 
         for (i = 0; i < n; i++) {
-            uint8_t bytes[4];
             unsigned cp = word[i];
-
+            size_t room = cd->pool_off - used;
             if (cp >= 0xD800 && cp <= 0xDFFF)
                 return false;
-            size_t len = clarus_utf8_put(cp, bytes);
-
-            if (len > cd->pool_off - used)
+            if (room < 3u && room < (cp < 128 ? 1u : cp < 2048 ? 2u : 3u))
                 return false;
-            memcpy(data + used, bytes, len);
-            used += len;
+            used += clarus_utf8_put(cp, data + used);
         }
         data[start] = (uint8_t)(used - start - 1u);
     }
-    return p == stop && g == end && used == cd->pool_off;
+    return p == stop && g == mid && initial == end && used == cd->pool_off;
 }
 
 CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
@@ -1754,7 +1825,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             }
             if (spos != cd.pool_off)
                 return CLARUS_E_DATA;
-        } else if (cm == TCOL_BLOCKED_FC || cm == TCOL_BLOCKED_SORTED) {
+        } else if (cm == TCOL_BLOCKED_FC || cm == TCOL_BLOCKED_SORTED || cm == TCOL_BLOCKED_RANKED) {
             uint32_t shift = cd.param, bsize, fc_len;
             uint64_t nblocks;
             size_t fc_end, out_pos = 0;
@@ -1769,8 +1840,16 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
                 cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
                 return CLARUS_E_DATA;
-            if (cm == TCOL_BLOCKED_SORTED) {
-                if (!decode_sorted(src, enc_len, &pos, dst, &cd, nrow))
+            if (cm == TCOL_BLOCKED_SORTED || cm == TCOL_BLOCKED_RANKED) {
+                gap_index *letters = NULL;
+                if (cm == TCOL_BLOCKED_RANKED) {
+                    letters = malloc(sizeof *letters);
+                    if (!letters)
+                        return CLARUS_E_NOMEM;
+                }
+                bool valid = decode_sorted(src, enc_len, &pos, dst, &cd, nrow, letters);
+                free(letters);
+                if (!valid)
                     return CLARUS_E_DATA;
                 continue;
             }

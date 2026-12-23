@@ -792,6 +792,27 @@ all 15 languages under QEMU. In a separate build, adding one
 reading of *bass clarinet* in both dialects. The fish sentence and
 *bass player* retained their original audio.
 
+### Sorted Chinese and Japanese dictionaries
+
+The [ranked differences](FORMATS.md#31-embedded-language-families)
+take advantage of the small number of characters that follow most
+shared prefixes. In the Chinese dictionary, compressing ordinary
+differences alone took 400,666 bytes. Counting only characters in
+one list of 2,048 common letters took 314,523. Three frequency bands
+and a separate sequence for first-character changes took 295,897.
+The same trials took 172,495, 151,817 and 147,608 bytes in Japanese.
+The family build saved 104,691 and 24,753 bytes respectively, relative
+to `9c08afb`. The library shrank by 128,416 bytes to 9,282,744.
+
+Binary search on each change slowed loading. Indexing the sorted
+characters by blocks of 16 and writing UTF-8 directly dropped the
+two-column replay from 51.82 to 31.54 ms. A full table with three
+positions per scalar took 24.57 ms but required 392 KiB of scratch
+space instead of 32 KiB. In seven interleaved rounds, first use of
+Japanese went from 397.7 to 392.5 ms. The two Chinese locales went
+from 178.2 to 171.0 and 176.1 to 170.2 ms. Anonymous memory after
+loading stayed the same.
+
 ### Japanese connection costs
 
 The [connection cost matrix](FORMATS.md#31-embedded-language-families)

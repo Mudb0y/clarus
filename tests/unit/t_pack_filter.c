@@ -1089,6 +1089,65 @@ static void test_sorted(void)
 
 /* Three rows of CODE64 costs. The last row refers to row zero, the last
    column to column one. Include negative residuals and wrap in both directions. */
+static void test_ranked(void)
+{
+    /* The three alphabets contain 1..512, 513..2048, 2049..4096.
+       The first code in each band picks the first *eligible* letter.
+       Finally use a literal difference and an initial change. */
+    static const uint8_t words[] =
+        "\002aA" "\002aB" "\003a\xc8\x81" "\004a\xe0\xa0\x81" "\004a\xe0\xa0\x82" "\001b";
+    static const uint8_t spans[] = { 2, 0x12, 0x12, 0x12, 0x12, 1 };
+    static const uint8_t codes[] = { 0, 0x80, 4, 0x80, 16, 0x80, 32, 0 };
+    enum { BODY = 4098 + 7, GAPS = 4 + BODY + 1, LEN = 50 + 10 + 6 + GAPS + 6 };
+    uint8_t raw[72] = { 0 }, out[72], *cf = calloc(LEN, 1);
+    CHECK(cf != NULL);
+    put32(raw, 6);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 1;
+    put32(raw + 20, 32);
+    put32(raw + 24, 44);
+    put32(raw + 28, sizeof words - 1);
+    put32(raw + 36, 6);
+    put32(raw + 40, 15);
+    memcpy(raw + 44, words, sizeof words - 1);
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 44 + sizeof words - 1);
+    put32(cf + 13, LEN - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_RANKED;
+    put32(cf + 50, 6);
+    put32(cf + 54, GAPS);
+    put16(cf + 58, 2);
+    memcpy(cf + 60, spans, sizeof spans);
+    put32(cf + 66, BODY);
+    uint8_t *letters = cf + 70;
+    memset(letters, 1, 4098);
+    letters[512] = 0x81;
+    letters[513] = 4;
+    letters[2049] = 0x81;
+    letters[2050] = 16;
+    memcpy(letters + 4098, codes, sizeof codes);
+    memcpy(cf + LEN - 6, "a\0A\0\0\1", 6);
+    fuzz_cf01(cf, LEN, raw, sizeof raw, 500);
+    /* A band overflow, zero delta, gap count mismatch, extra initial
+       change, and truncated band boundary must all fail. */
+    const unsigned offsets[] = { 70 + 4098 + 6, 70 + 2048, 66, 54, 70 + 512 };
+    const uint8_t bad[] = { 4, 0, 0, 255, 0 };
+    for (unsigned i = 0; i < sizeof bad; i++) {
+        uint8_t saved = cf[offsets[i]];
+        cf[offsets[i]] = bad[i];
+        CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+        cf[offsets[i]] = saved;
+    }
+    free(cf);
+}
+
 static void test_matrix(void)
 {
     uint8_t raw[80] = { 0 }, cf[17 + 32 + 1 + 10 + 6 + 18 + 3] = { 0 }, out[80];
@@ -1335,6 +1394,7 @@ int main(void)
     test_table_v2();
     test_grouped_tail();
     test_sorted();
+    test_ranked();
     test_matrix();
     test_lex_v2();
     test_weights();

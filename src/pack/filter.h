@@ -91,11 +91,26 @@ enum {
     TCOL_DICT_COMPACT     = 4,
     TCOL_BLOCKED_SEMIPIPE = 5,
     TCOL_DICT_MATRIX      = 6,
-    TCOL_BLOCKED_SORTED   = 7
+    TCOL_BLOCKED_SORTED   = 7,
+    TCOL_BLOCKED_RANKED   = 8
 };
 
 /* A row of BMP scalars always fits a single-byte ULEB length. */
 enum { SORTED_MAX = 127 / 3 };
+
+/* Sorted lists of commonly changed characters, most frequent first.
+   A code counts forward within one list, skipping the earlier letters. */
+enum { GAP_COMMON = 512, GAP_MIDDLE = 2048, GAP_LETTERS = 4096 };
+
+static inline unsigned gap_start(unsigned id)
+{
+    return id < GAP_COMMON ? 0u : id < GAP_MIDDLE ? GAP_COMMON : GAP_MIDDLE;
+}
+
+static inline unsigned gap_end(unsigned id)
+{
+    return id < GAP_COMMON ? GAP_COMMON : id < GAP_MIDDLE ? GAP_MIDDLE : GAP_LETTERS;
+}
 
 /* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
 enum {
