@@ -1052,6 +1052,10 @@ and rejects all binary trees, including previously fused programs.
 | 14 | 136 bytes | 15 (0–14) | Format 8 with shared check inputs |
 | 15 | 136 bytes | 15 (0–14) | Format 13 with a section-specific number of bits per set |
 
+Only formats 13, 14 and 15 admit an additional flag in the format
+word. Bit 8 (`0x100`) selects the six-byte `YES` blocks described
+below. No other flags are defined.
+
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
 [fused a rule program with its diagnostic map](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
@@ -1457,7 +1461,7 @@ end in its only zero mask.
 | 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results, ordered record, length, flag, pitch count, height or placement programs and the guard dictionary in formats 6–15 |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in formats 5–7, two words per block plus page bases in formats 8–15 |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in formats 5–7, paged index in formats 8–15 |
 
 **`YES` (formats 5–7).** Blocks span 32 instructions and can cross output
 boundaries. Each holds a 32-bit start byte, a 32-bit mask of guards that
@@ -1471,7 +1475,7 @@ matched prefix length, then scan within the destination block. A guard
 that expires locally requires only a local scan. The loader checks the
 entire index against the instructions. The filtered payload omits it.
 
-**`YES` (formats 8–15).** A page covers 16 consecutive blocks of 32
+**`YES` (formats 8–15 without bit 8).** A page covers 16 consecutive blocks of 32
 instructions. Store all blocks first, each as two little-endian words,
 then one 32-bit absolute byte offset into `NODE` per page. The first
 word of a block is the same active-guard mask as in format 7. The
@@ -1491,6 +1495,30 @@ if either is too large or any block has no drop. A saturated skip can
 land on another block that needs skipping. The evaluator checks the
 minimum again before resuming the local scan. Page bases and blocks
 are regenerated from the instructions and checked on open.
+
+**`YES` (formats 13–15 with bit 8).** For instruction ordinal `k` and
+the prefix length `d` just before the instruction, use `p = k + d`.
+A guard advances `p` by two. An answer drops the last guard and
+leaves `p` unchanged, except for the final answer in each output,
+which advances `p` by one. The final instruction of the section has
+depth zero, so the number of blocks is still the instruction count
+divided by 32, rounded up.
+
+Block `p / 32` contains at most sixteen guards. Store a little-endian
+16-bit mask with bit `15 - ((p / 2) % 16)` set for each guard that is
+still active at the end of the block. The following four bytes hold
+the same position, prefix lengths and skip distance as above. Write
+the six-byte blocks consecutively, two zero bytes if the block count
+is odd, then the absolute page offsets. A page has up to 16 blocks.
+The compiler tries this layout only if it saves space and every block
+satisfies the existing depth and offset limits.
+
+A skip remains inside the current output, where the low bit of `p`
+equals the low bit of the output's starting ordinal `b`. When landing
+in block `i` with starting depth `d`, restore the instruction ordinal
+as `32 * i + (b & 1) - d`. Instruction and answer IDs retain their
+original numbering. The loader reconstructs the full index even for
+blocks that share several short outputs.
 
 **`YES` (format 4).** Branch programs fill `NODE` in output order with
 no gaps. For every byte position `b = 0, 64, 128, ...` less than the

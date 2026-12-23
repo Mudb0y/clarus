@@ -1848,7 +1848,10 @@ static void test_masks(rtree *tr)
    The answer after the final inner comparison sits on a new page. */
 static void test_pages(uint32_t format)
 {
-    enum { PAIRS = 16 * 1024, SIZE = 2 * PAIRS + 3, BLOCKS = 1025, WORDS = 2 * BLOCKS + 65 };
+    enum { PAIRS = 16 * 1024, SIZE = 2 * PAIRS + 3, BLOCKS = 1025 };
+    bool guards = clm_guard_index(format);
+    uint32_t data = guards ? (3u * BLOCKS + 1u) / 2u : 2u * BLOCKS;
+    uint32_t words = data + 65u;
     uint8_t *tab[CLM_T_N] = { NULL };
     uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
     clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
@@ -1873,23 +1876,25 @@ static void test_pages(uint32_t format)
     code[SIZE - 2] = 5;
     code[SIZE - 1] = 7;
     n[CLM_T_NODE] = SIZE;
-    n[CLM_T_YES] = WORDS * 4;
-    tab[CLM_T_YES] = calloc(WORDS, 4);
-    if (format == CLARUS_CLM_FORMAT_PAGE_CHECKS) {
+    n[CLM_T_YES] = words * 4;
+    tab[CLM_T_YES] = calloc(words, 4);
+    if (clm_shared_checks(format)) {
         /* First an empty input, then the same list of zero keys. */
         const uint8_t checks[] = { 2, 0, 0, 6, 1, 1, 6, 1 };
         v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], checks, sizeof checks);
     }
-    CHECK_EQ(clm_row_words(format, SIZE), WORDS);
-    CHECK(clarus_clm_row_index(format, code, SIZE, tab[CLM_T_YES], WORDS));
+    CHECK_EQ(clm_row_words(format, SIZE), words);
+    CHECK(clarus_clm_row_index(format, code, SIZE, tab[CLM_T_YES], words));
     uint8_t *b = v2_finish(tab, n, format, &size);
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     uint32_t total = 0;
     CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
-    CHECK_EQ(total, format == CLARUS_CLM_FORMAT_PAGE_CHECKS ? 2u : 0u);
+    CHECK_EQ(total, clm_shared_checks(format) ? 2u : 0u);
     uint32_t *index = TB_TAB(b, CLM_T_YES, uint32_t);
-    CHECK_EQ(index[1] >> 22, 1023u);
-    CHECK_EQ(index[WORDS - 1], 32768u);
+    uint32_t first;
+    memcpy(&first, (uint8_t *)index + (guards ? 2 : 4), 4);
+    CHECK_EQ(first >> 22, 1023u);
+    CHECK_EQ(index[words - 1], guards ? 32766u : 32768u);
     for (int i = 0; i < 3; i++) {
         int32_t result = -1;
         uint32_t entry = UINT32_MAX;
@@ -1899,7 +1904,7 @@ static void test_pages(uint32_t format)
         CHECK_EQ(result, 3 + 2 * i);
         CHECK_EQ(entry, i == 0 ? 0u : (unsigned)(PAIRS + i - 1));
     }
-    const unsigned fields[] = { 0, 1, 2 * BLOCKS - 1, 2 * BLOCKS, WORDS - 1 };
+    const unsigned fields[] = { 0, 1, data - 1, data, words - 1 };
     for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         uint32_t *word = &index[fields[i]];
         for (unsigned shift = 0; shift < 32; shift += 5) {
@@ -1914,12 +1919,64 @@ static void test_pages(uint32_t format)
     memset(deep, 224, 32);
     CHECK(!clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, deep, sizeof deep, wide, 7));
     CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_MASKS, deep, sizeof deep, wide, 9));
+    if (guards)
+        CHECK(!clarus_clm_row_index(format, deep, sizeof deep, wide, 6));
     /* A peak of 32 between boundaries still fits if the stored
        depths are smaller, as in the Portuguese targets. */
     uint8_t peak[67] = { 0 };
     memset(peak, 224, 31);
     peak[32] = peak[33] = 224;
     CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, peak, sizeof peak, wide, 7));
+}
+
+/* The second output starts at an odd ordinal. Its sixteenth guard
+   is the last in block zero and its answer starts block one. */
+static void test_guard_index(void)
+{
+    uint32_t format = CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_GUARD_INDEX;
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
+    clm_out outs[] = {
+        { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = 1 },
+        { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .a = 1, .b = 1, .c = 17, .name = 2 }
+    };
+    clm_guard dict[32];
+    uint8_t code[34] = { 4, 224 };
+    for (unsigned i = 0; i < 32; i++)
+        dict[i] = (clm_guard){ i == 1, CLM_N_EQ, 0 };
+    for (unsigned i = 0; i < 15; i++) {
+        code[2 + 2 * i] = 225;
+        code[3 + 2 * i] = (uint8_t)i;
+    }
+    code[32] = 15;
+    code[33] = 16;
+    const uint16_t index[] = { 0x8001, 0, 128, 0, 0x201f, 64, 0, 0 };
+    uint32_t actual[4];
+    CHECK_EQ(clm_row_words(format, sizeof code), 4u);
+    CHECK(clarus_clm_row_index(format, code, sizeof code, (uint8_t *)actual, 4));
+    CHECK(memcmp(actual, index, sizeof index) == 0);
+    CHECK(!clarus_clm_row_index(format, code, sizeof code, (uint8_t *)actual, 3));
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], outs, sizeof outs);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+    v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], index, sizeof index);
+    clarus_clm m;
+    size_t size;
+    uint8_t *b = v2_finish(tab, n, format, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    for (unsigned i = 0; i < 3; i++) {
+        int32_t feat[CLARUS_CLM_POS_MAX] = { i == 2, i == 1 }, result = -1;
+        uint32_t entry = UINT32_MAX;
+        CHECK_EQ(clarus_clm_int(&m, 1, feat, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(entry, i == 0 ? 0u : 14u + i);
+        CHECK_EQ(result, (int32_t)entry);
+    }
+    TB_HDR(b)->format = CLARUS_CLM_FORMAT_PAGES | CLARUS_CLM_GUARD_INDEX;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    free(b);
 }
 
 /* Hand-encode the boundary cases independently of the compiler and
@@ -2504,6 +2561,8 @@ int main(void)
     test_v2(CLARUS_CLM_FORMAT);
     test_pages(CLARUS_CLM_FORMAT_PAGES);
     test_pages(CLARUS_CLM_FORMAT_PAGE_CHECKS);
+    test_pages(CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_GUARD_INDEX);
+    test_guard_index();
     test_answers();
     test_dense(CLARUS_CLM_FORMAT_DENSE);
     test_dense(CLARUS_CLM_FORMAT_SLIM);

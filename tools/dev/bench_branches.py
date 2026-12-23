@@ -49,13 +49,25 @@ def leaf(x):
     return b'\x7f' + struct.pack('<i', x)
 
 
+GUARD_INDEX = 0x100
+
+
+def layout(model):
+    version, = struct.unpack_from('<I', model, 4)
+    if version & GUARD_INDEX:
+        version ^= GUARD_INDEX
+        if version not in (13, 14, 15):
+            raise ValueError('unsupported guard index layout')
+    return version
+
+
 class Guards(list):
     features = ()
 
 
 def guard_table(model):
     """Expand the INT dictionary into ordinary format 5 comparisons."""
-    version, = struct.unpack_from('<I', model, 4)
+    version = layout(model)
     if version == 14:
         version = 8
     if version not in (6, 7, 8, 9, 10, 11, 12, 13, 15):
@@ -83,7 +95,7 @@ def guard_table(model):
 
 def answer_groups(model):
     """Read signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12, 13, 15):
+    if layout(model) not in (9, 10, 11, 12, 13, 15):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -103,8 +115,65 @@ def answer_groups(model):
     return groups
 
 
+def page_index(blocks, guards):
+    """Derive carry bits and the next strictly smaller depth for each block."""
+    size = 6 if guards else 8
+    bases = [block[0] for block in blocks[::16]]
+    result = bytearray((size * len(blocks) + 3) & ~3)
+    later = []
+    for i in reversed(range(len(blocks))):
+        start, depth, minimum, pending = blocks[i]
+        while later and blocks[later[-1]][2] >= minimum:
+            later.pop()
+        skip = (later[-1] if later else len(blocks)) - i
+        later.append(i)
+        relative = start - bases[i // 16]
+        if depth > 31 or minimum > 31 or relative > 4095:
+            raise ValueError('block exceeds page limits')
+        info = relative | (depth << 12) | (minimum << 17) | (min(1023, skip) << 22)
+        carry = sum(1 << bit for bit in pending)
+        struct.pack_into('<HI' if guards else '<II', result, size * i, carry, info)
+    return result + struct.pack(f'<{len(bases)}I', *bases)
+
+
+def expand_guard_index(model):
+    """Check all six-byte blocks and reproduce the old eight-byte blocks."""
+    version, = struct.unpack_from('<I', model, 4)
+    if not version & GUARD_INDEX:
+        return model
+    nodes, size = struct.unpack_from('<II', model, 16 + 8 * 2)
+    index, words = struct.unpack_from('<II', model, 16 + 8 * 14)
+    reader = Reader(memoryview(model)[nodes:nodes+size], guard_table(model), answer_groups(model))
+    plain, compact = [], []
+    ordinal = depth = 0
+    while reader.pos < size:
+        start = reader.pos
+        answer = isinstance(reader.operand(), int)
+        after = max(0, depth - 1) if answer else depth + 1
+        for blocks, at, bits in ((plain, ordinal, 32), (compact, (ordinal + depth) // 2, 16)):
+            if at // bits == len(blocks):
+                blocks.append([start, depth, 255, []])
+            block = blocks[-1]
+            if answer:
+                block[2] = min(block[2], after)
+                if block[3]:
+                    block[3].pop()
+            else:
+                block[3].append(bits - 1 - at % bits)
+        ordinal += 1
+        depth = after
+    if (depth or reader.pos != size or index + 4 * words != len(model)
+            or model[index:] != page_index(compact, True)):
+        raise ValueError('incorrect guard index')
+    result = bytearray(model[:index]) + page_index(plain, False)
+    struct.pack_into('<II', result, 4, layout(model), len(result))
+    struct.pack_into('<I', result, 20 + 8 * 14, (len(result) - index) // 4)
+    return bytes(result)
+
+
 def expand_sounds(model):
     """Restore the six-byte masks and high category slots of format 13."""
+    model = expand_guard_index(model)
     if struct.unpack_from('<I', model, 4)[0] != 15:
         return model
     spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]

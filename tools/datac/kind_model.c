@@ -3118,10 +3118,6 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = row_off[i];
                 eo->b = row_start[i];
                 eo->c = (uint32_t)o->nleaf;
-                if (o->select) {
-                    uint32_t end = eo->b + 2u * eo->c - 1u;
-                    o->select->program_bytes += 4u * (clm_row_words(format, end) - clm_row_words(format, eo->b));
-                }
                 if (!o->select && m->f->expected)
                     eo->source = CLM_SOURCE_EXPECTED;
                 else if (!o->select && !m->inline_rows && !m->layout)
@@ -3160,6 +3156,34 @@ static uint8_t *write_model(model *m, size_t *size)
                 }
             }
             free(cases.tab[CLM_T_CHECK]);
+        }
+    }
+
+    if (rows) {
+        const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];
+        if (clm_shared_checks(format)) {
+            uint32_t tokens = 0, candidate = format | CLARUS_CLM_GUARD_INDEX;
+            for (int i = 0; i < m->nout; i++)
+                if (clm_rows(outs[i].type))
+                    tokens += 2u * outs[i].c - 1u;
+            uint32_t words = clm_row_words(candidate, tokens);
+            /* A block starts at a different depth in this layout.
+               Keep the old index if any position or depth is too wide. */
+            if (words < b.n[CLM_T_YES]) {
+                uint8_t *index = clarus_datac_alloc(dc, words * sizeof(uint32_t));
+                if (clarus_clm_row_index(candidate, b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words)) {
+                    memcpy(b.tab[CLM_T_YES], index, words * sizeof(uint32_t));
+                    b.n[CLM_T_YES] = words;
+                    format = candidate;
+                }
+            }
+        }
+        for (int i = 0; i < m->nout; i++) {
+            const clm_out *o = &outs[i];
+            if (clm_rows(o->type) && m->out[i].select) {
+                uint32_t end = o->b + 2u * o->c - 1u;
+                m->out[i].select->program_bytes += 4u * (clm_row_words(format, end) - clm_row_words(format, o->b));
+            }
         }
     }
 

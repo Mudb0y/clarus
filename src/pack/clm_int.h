@@ -124,24 +124,34 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
+/* Only the three shared-check layouts admit this independent flag.
+   Leave all other format checks exact, including unknown flag bits. */
+static inline bool clm_guard_index(uint32_t format)
+{
+    return (format & CLARUS_CLM_GUARD_INDEX) != 0;
+}
+
 static inline bool clm_sound_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SOUNDS;
+    return (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_shared_checks(uint32_t format)
 {
-    return clm_sound_format(format) || format == CLARUS_CLM_FORMAT_CHECKS || format == CLARUS_CLM_FORMAT_PAGE_CHECKS;
+    uint32_t layout = format & ~CLARUS_CLM_GUARD_INDEX;
+    return layout >= CLARUS_CLM_FORMAT_CHECKS && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_offset16(uint32_t format)
 {
-    return clm_sound_format(format) || format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
+    return format == CLARUS_CLM_FORMAT_OFF16 || clm_sound_format(format) ||
+           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline bool clm_slim_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
+    return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16 ||
+           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
@@ -177,7 +187,8 @@ static inline bool clm_answer_format(uint32_t format)
 
 static inline bool clm_paged_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_PAGES || format == CLARUS_CLM_FORMAT_PAGE_CHECKS || clm_answer_format(format);
+    return format == CLARUS_CLM_FORMAT_PAGES || clm_answer_format(format) ||
+           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_PAGE_CHECKS;
 }
 
 static inline bool clm_mask_format(uint32_t format)
@@ -287,17 +298,22 @@ enum {
 };
 _Static_assert(sizeof(clm_page_block) == 8, "paged row index");
 
-static inline uint32_t clm_page_count(uint32_t words)
+/* A guard-indexed block has sixteen carry bits and the same info
+   word. Only the end of the array is rounded up to a word boundary. */
+enum { CLM_GUARD_BYTES = 6 };
+
+static inline uint32_t clm_page_count(uint32_t words, bool guards)
 {
-    /* Two words per block followed by one word per page. */
-    return (words + 2u * CLM_PAGE_BLOCKS) / (2u * CLM_PAGE_BLOCKS + 1u);
+    /* A page holds 16 blocks (24 or 32 words) and one base word. */
+    return guards ? (words + 24u) / 25u : (words + 32u) / 33u;
 }
 
 static inline uint32_t clm_index_words(uint32_t format, uint32_t blocks)
 {
-    if (clm_paged_format(format))
-        return 2u * blocks + (blocks + CLM_PAGE_BLOCKS - 1u) / CLM_PAGE_BLOCKS;
-    return 3u * blocks;
+    if (!clm_paged_format(format))
+        return 3u * blocks;
+    uint32_t words = clm_guard_index(format) ? (3u * blocks + 1u) / 2u : 2u * blocks;
+    return words + (blocks + CLM_PAGE_BLOCKS - 1u) / CLM_PAGE_BLOCKS;
 }
 
 static inline uint32_t clm_row_words(uint32_t format, uint32_t instructions)

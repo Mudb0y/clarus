@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import struct
 
-from bench_branches import Reader, answer_groups, guard_table
+from bench_branches import Reader, answer_groups, guard_table, layout
 from compare_packs import packs, sections
 
 
@@ -39,7 +39,7 @@ def visit(reader, counts, ordered):
 
 def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
-    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+    if model[:4] != b"CLMB" or layout(model) not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
         raise ValueError("expected a format 3 through 15 model")
     guards = guard_table(model)
     groups = answer_groups(model)

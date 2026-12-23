@@ -906,33 +906,35 @@ static bool check_guards(const checker *k, const clm_out *o)
 }
 #endif
 
-static clm_row_block row_block(const uint8_t *index, uint32_t i, bool paged)
+static clm_row_block row_block(const uint8_t *index, uint32_t i, unsigned stride)
 {
     clm_row_block b;
-    if (paged) {
-        clm_page_block p;
-        memcpy(&p, index + (size_t)i * sizeof p, sizeof p);
-        b.start = p.info & CLM_PAGE_OFFSET;
-        b.open = p.open;
-        b.depth = (uint8_t)((p.info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH);
-        b.minimum = (uint8_t)((p.info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH);
-        b.skip = (uint16_t)(p.info >> CLM_SKIP_SHIFT);
+    const uint8_t *p = index + (size_t)i * stride;
+    if (stride == sizeof b) {
+        memcpy(&b, p, sizeof b);
     } else {
-        memcpy(&b, index + (size_t)i * sizeof b, sizeof b);
+        uint32_t info;
+        b.open = 0;
+        memcpy(&b.open, p, stride - 4u);
+        memcpy(&info, p + stride - 4u, 4);
+        b.start = info & CLM_PAGE_OFFSET;
+        b.depth = (uint8_t)((info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH);
+        b.minimum = (uint8_t)((info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH);
+        b.skip = (uint16_t)(info >> CLM_SKIP_SHIFT);
     }
     return b;
 }
 
-static void put_block(uint8_t *index, uint32_t i, bool paged, const clm_row_block *b)
+static void put_block(uint8_t *index, uint32_t i, unsigned stride, const clm_row_block *b)
 {
-    if (paged) {
-        clm_page_block p = {
-            b->open, b->start | ((uint32_t)b->depth << CLM_DEPTH_SHIFT) |
-            ((uint32_t)b->minimum << CLM_MIN_SHIFT) | ((uint32_t)b->skip << CLM_SKIP_SHIFT)
-        };
-        memcpy(index + (size_t)i * sizeof p, &p, sizeof p);
+    uint8_t *p = index + (size_t)i * stride;
+    if (stride == sizeof *b) {
+        memcpy(p, b, sizeof *b);
     } else {
-        memcpy(index + (size_t)i * sizeof *b, b, sizeof *b);
+        uint32_t info = b->start | ((uint32_t)b->depth << CLM_DEPTH_SHIFT) |
+                        ((uint32_t)b->minimum << CLM_MIN_SHIFT) | ((uint32_t)b->skip << CLM_SKIP_SHIFT);
+        memcpy(p, &b->open, stride - 4u);
+        memcpy(p + stride - 4u, &info, 4);
     }
 }
 
@@ -943,8 +945,13 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
                       const uint8_t *index, uint8_t *dst, uint32_t words)
 {
     bool paged = clm_paged_format(format);
-    uint32_t pos = 0, depth = 0, n = 0, base = 0;
-    uint32_t blocks = paged ? (words - clm_page_count(words)) / 2u : words / 3u;
+    bool guards = clm_guard_index(format);
+    unsigned stride = guards ? CLM_GUARD_BYTES : paged ? sizeof(clm_page_block) : sizeof(clm_row_block);
+    uint32_t pos = 0, depth = 0, n = 0, base = 0, ordinal = 0;
+    if (words > UINT32_MAX / 4u || len > UINT32_MAX - CLM_STREAM)
+        return false;
+    uint32_t data = paged ? words - clm_page_count(words, guards) : words;
+    uint32_t blocks = guards ? (2u * data) / 3u : paged ? data / 2u : data / 3u;
     if (blocks > UINT32_MAX / CLM_ROW_STRIDE + 1u || clm_index_words(format, blocks) != words)
         return false;
     while (pos < len) {
@@ -953,7 +960,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             return false;
         if (paged) {
             if (n % CLM_PAGE_BLOCKS == 0) {
-                size_t off = (size_t)blocks * sizeof(clm_page_block) + (n / CLM_PAGE_BLOCKS) * 4u;
+                size_t off = (size_t)(data + n / CLM_PAGE_BLOCKS) * 4u;
                 base = pos;
                 if (dst)
                     memcpy(dst + off, &base, sizeof base);
@@ -964,14 +971,22 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             if (b.start > CLM_PAGE_OFFSET)
                 return false;
         }
-        for (unsigned j = 0; j < CLM_ROW_STRIDE && pos < len; j++) {
+        /* Within one output ordinal + depth advances by two on a
+           guard and stays put on an answer, except for the final
+           answer which advances it by one. Thus a 32-position block
+           contains at most sixteen guards, even across outputs. */
+        while (pos < len) {
+            uint32_t at = guards ? ordinal + depth : ordinal;
+            if (at / CLM_ROW_STRIDE != n)
+                break;
+            ordinal++;
             uint8_t op;
             uint16_t feat;
             int32_t arg;
             if (!clm_row_token(format, code, len, &pos, &op, &feat, &arg))
                 return false;
             if (op != CLM_N_LEAF) {
-                b.open |= UINT32_C(1) << (31u - j);
+                b.open |= UINT32_C(1) << ((31u - at % CLM_ROW_STRIDE) >> guards);
                 if (++depth > CLM_STREAM)
                     return false;
             } else {
@@ -988,9 +1003,9 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
         if (paged && (b.depth > CLM_PAGE_DEPTH || b.minimum > CLM_PAGE_DEPTH))
             return false;
         if (dst)
-            put_block(dst, n, paged, &b);
+            put_block(dst, n, stride, &b);
         else {
-            clm_row_block got = row_block(index, n, paged);
+            clm_row_block got = row_block(index, n, stride);
             if (memcmp(&got, &b, offsetof(clm_row_block, skip)))
                 return false;
         }
@@ -998,15 +1013,23 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
     }
     if (n != blocks || depth)
         return false;
+    if (guards && (n & 1u)) {
+        uint16_t pad = 0;
+        size_t off = (size_t)n * stride;
+        if (dst)
+            memcpy(dst + off, &pad, 2);
+        else if (memcmp(index + off, &pad, 2))
+            return false;
+    }
 
     /* Each later skip has already been checked when we use it. Saturate
        long distances so even a very large program fits the same index. */
     uint32_t limit = paged ? UINT32_MAX >> CLM_SKIP_SHIFT : UINT16_MAX;
     for (uint32_t i = n; i-- > 0;) {
-        clm_row_block b = row_block(index, i, paged);
+        clm_row_block b = row_block(index, i, stride);
         uint32_t j = i + 1;
         while (j < n && j - i < limit) {
-            clm_row_block next = row_block(index, j, paged);
+            clm_row_block next = row_block(index, j, stride);
             if (next.minimum < b.minimum)
                 break;
             j += next.skip;
@@ -1014,7 +1037,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
         uint16_t skip = (uint16_t)(j - i < limit ? j - i : limit);
         if (dst) {
             b.skip = skip;
-            put_block(dst, i, paged, &b);
+            put_block(dst, i, stride, &b);
         } else if (b.skip != skip)
             return false;
     }
@@ -1499,7 +1522,9 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
 {
     const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
     const clm_row_block *blocks = TAB(h, CLM_T_YES, clm_row_block);
-    const clm_page_block *small = TAB(h, CLM_T_YES, clm_page_block);
+    const uint8_t *index = TAB(h, CLM_T_YES, uint8_t);
+    bool guards = clm_guard_index(h->format);
+    unsigned stride = guards ? CLM_GUARD_BYTES : sizeof(clm_page_block);
     bool paged = clm_paged_format(h->format);
     bool pooled = clm_answer_format(h->format);
     bool dense = clm_dense_format(h->format);
@@ -1569,19 +1594,25 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
             continue;
         /* A guard either expires in this block, or its entire
            remaining block shares the failed prefix. */
-        uint32_t at = ordinal - 1u;
+        uint32_t at = ordinal - 1u + (guards ? matched : 0u);
         uint32_t i = at / CLM_ROW_STRIDE;
-        uint32_t open = paged ? small[i].open : blocks[i].open;
-        if ((open >> (31u - at % CLM_ROW_STRIDE)) & 1u) {
+        uint32_t open;
+        if (guards)
+            open = TAB(h, CLM_T_YES, uint16_t)[3u * i];
+        else
+            open = paged ? TAB(h, CLM_T_YES, clm_page_block)[i].open : blocks[i].open;
+        if ((open >> ((31u - at % CLM_ROW_STRIDE) >> guards)) & 1u) {
             i++;
             if (paged) {
-                uint32_t info = small[i].info;
-                while (((info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH) > matched) {
+                uint32_t info;
+                for (;;) {
+                    memcpy(&info, index + (size_t)(i + 1u) * stride - 4u, 4);
+                    if (((info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH) <= matched)
+                        break;
                     i += info >> CLM_SKIP_SHIFT;
-                    info = small[i].info;
                 }
                 uint32_t words = COUNT(h, CLM_T_YES);
-                const uint32_t *bases = TAB(h, CLM_T_YES, uint32_t) + (words - clm_page_count(words));
+                const uint32_t *bases = TAB(h, CLM_T_YES, uint32_t) + (words - clm_page_count(words, guards));
                 pos = bases[i / CLM_PAGE_BLOCKS] + (info & CLM_PAGE_OFFSET);
                 depth = (info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH;
             } else {
@@ -1591,6 +1622,10 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                 depth = blocks[i].depth;
             }
             ordinal = i * CLM_ROW_STRIDE;
+            /* No skip crosses the output's last answer. The low bit
+               of ordinal + depth is constant throughout that output. */
+            if (guards)
+                ordinal += (o->b & 1u) - depth;
         }
         do {
             tag = code[pos++];

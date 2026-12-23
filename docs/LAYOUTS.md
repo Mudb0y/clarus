@@ -388,6 +388,38 @@ from 360 to 288 ns per call. Six interleaved rounds with 15 warm
 repeats gave 74.91 to 73.53 ms of summed warm CPU, with no change
 in the 9,108,104-byte library size.
 
+#### One skip bit per guard
+
+An answer never needs a skip bit. The
+[guard index](FORMATS.md#59-compiled-clm-layout) uses the instruction
+position plus the number of active conditions to locate each block.
+This gives a unique bit to every guard within a sixteen-bit mask.
+It works when an output starts halfway through a block. All 45 sections
+chose this option. The index fell from 840,680 to 636,936 bytes and
+the sections from 7,636,196 to 7,432,452 bytes against `cca7e88`.
+The library grew by 3,504 bytes to 8,976,328. This includes 1,338 bytes
+of extra family data. The index itself is reconstructed on load.
+
+The tradeoff is a longer scan inside some blocks. On 155,039 lookups
+from the sample sentences in every voice, the evaluator scanned
+6,536,159 instructions after mismatches, up from 5,934,333. Median
+CPU time in a pinned replay went from 334 to 381 ns per lookup.
+Omitting the masks entirely took at least 484 ns in a separate trial.
+Larger blocks of 24 or 32 guards also slowed down the replay.
+
+Five interleaved rounds with 15 warm repeats on the sample sentences
+gave 1,847 to 1,869 ms summed first-use CPU and 74.57 to 75.43 ms
+summed warm CPU. Warm anonymous memory across independent locale
+processes fell from 69,100 to 68,880 KiB. Specialising the evaluator
+for the common combination of guard index and local features took
+75.05 ms warm and 1,886 ms on first use. We kept the smaller reader,
+which saved 608 library bytes.
+
+Use `tools/dev/compare_packs.py --expand-guard-index OLD.log NEW.log`
+to check every packed block against its instructions and reconstruct
+the previous eight-byte blocks. All 302 sections and 15 diagnostic
+dumps matched, as did 576 voice cases and 150 stage traces.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

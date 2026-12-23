@@ -11,7 +11,8 @@ from pathlib import Path
 import re
 import struct
 
-from bench_branches import (Reader, answer_groups, expand_answers, expand_checks, expand_dense, expand_guards,
+from bench_branches import (Reader, answer_groups, expand_answers, expand_checks, expand_dense, expand_guard_index,
+                            expand_guards,
                             expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, guard_table)
 from compare_speech import SAMPLES
 from compare_stages import language_code
@@ -247,6 +248,8 @@ def main():
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
                        help="expand direct masks to format 6 before byte comparison")
+    group.add_argument("--expand-guard-index", dest="expand", action="store_const", const=expand_guard_index,
+                       help="verify the compact skip masks and reconstruct eight-byte index blocks")
     group.add_argument("--expand-sounds", dest="expand", action="store_const", const=expand_sounds,
                        help="reconstruct six-byte sound sets before byte comparison")
     group.add_argument("--expand-checks", dest="expand", action="store_const", const=expand_checks,

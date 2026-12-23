@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import check_vectors, ordered_rows, other_output
-from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guards,
+from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guard_index, expand_guards,
                             expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, varint)
 
 
@@ -125,6 +125,27 @@ class ShortGuards(unittest.TestCase):
         for bad in ([1, 65535], [0, 2, 1, 65535], [0, 65534]):
             with self.assertRaisesRegex(ValueError, 'record offsets'):
                 expand_offsets(model(12, bad))
+
+    def test_guard_index(self):
+        # The second output begins at token one. The index jumps to
+        # token 31 while two of the sixteen guards are still active.
+        code = bytes([4, 224]) + bytes([225, 3]) * 15 + bytes([5, 7])
+        dictionary = bytes([0, 3, 0, 0]) * 32
+
+        def model(version, index):
+            return assemble({2: (code, len(code)), 11: (dictionary, 32),
+                             14: (index, len(index) // 4)}, version)
+
+        compact = struct.pack('<HIHII', 0x8001, 2 << 22, 0, (1 << 22) | 0x201f, 0)
+        plain = struct.pack('<5I', 1 << 30, 2 << 22, 0, (1 << 22) | 0x1020, 0)
+        self.assertEqual(expand_guard_index(model(0x10e, compact)), model(14, plain))
+        for i in range(len(compact)):
+            damaged = bytearray(compact)
+            damaged[i] ^= 1
+            with self.assertRaisesRegex(ValueError, 'guard index'):
+                expand_guard_index(model(0x10e, damaged))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            expand_guard_index(model(0x108, compact))
 
     def test_sound_masks(self):
         def model(version, shape, masks, slots):

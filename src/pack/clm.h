@@ -47,6 +47,7 @@
 #define CLARUS_CLM_FORMAT_CHECKS 13u /* shared feature lists and inputs in embedded checks          */
 #define CLARUS_CLM_FORMAT_PAGE_CHECKS 14u /* shared checks with literal answers                    */
 #define CLARUS_CLM_FORMAT_SOUNDS 15u      /* variable-width category masks                           */
+#define CLARUS_CLM_GUARD_INDEX 0x100u    /* index by guard position in formats 13 to 15             */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {
