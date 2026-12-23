@@ -48,6 +48,16 @@ logs to check every offset, guard, answer and skip distance. The
 index itself stays out of the compressed data. Compared with
 `9ffc764`, the shared library grew by 912 bytes to 9,423,592 bytes.
 
+The evaluator uses a 256-byte table to skip instructions after a
+mismatch. Each entry gives the minimum width and indicates whether
+the operand may continue. Validation still reads and checks every
+operand before execution. On 16,842 captured calls the median time per
+lookup fell from 445 to 339 ns in a pinned, size-optimized replay.
+The whole-engine test used five interleaved rounds and 15 warm repeats
+per sentence. The sum of median warm CPU times fell from 79.75 to
+76.35 ms. The library grew by 960 bytes. All 576 voice comparisons
+gave identical audio and events.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

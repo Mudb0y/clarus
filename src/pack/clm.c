@@ -1299,6 +1299,22 @@ static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
     }
 }
 
+/* Width of an answer or short guard. For ordinary guards include the
+   first operand byte and set bit 7 to check it for a continuation.
+   The last feature in each group of 32 has an extension byte. */
+#define EIGHT(x) x, x, x, x, x, x, x, x
+#define GUARDS EIGHT(130), EIGHT(130), EIGHT(130), 130, 130, 130, 130, 130, 130, 130, 131
+static const uint8_t row_width[] = {
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),          /* 0..47 */
+    EIGHT(2), EIGHT(2), EIGHT(2), EIGHT(2), EIGHT(2), EIGHT(2),
+    EIGHT(2), EIGHT(2), EIGHT(2), 2, 2, 2, 2, 2, 3, 3, 5,             /* 48..127 */
+    GUARDS, GUARDS, GUARDS,                                             /* 128..223 */
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1)                             /* 224..255 */
+};
+#undef GUARDS
+#undef EIGHT
+_Static_assert(sizeof row_width == 256, "width for every ordered tag");
+
 /* Return the first row whose conditions all hold. A mismatch rules
    out every row sharing that prefix. No condition has a jump operand.
    The sparse index can skip whole blocks of disqualified rows without
@@ -1311,20 +1327,55 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     bool paged = h->format == CLARUS_CLM_FORMAT_PAGES;
     uint32_t pos = o->a, ordinal = o->b, depth = 0;
     for (;;) {
-        uint8_t op = 0;
-        uint16_t f = 0;
-        int32_t arg = 0;
-        (void)clm_read_row(h, &pos, &op, &f, &arg);
-        if (op == CLM_N_LEAF) {
+        /* check_rows has already checked each feature, dictionary
+           reference and operand, including the final ULEB byte. */
+        uint8_t tag = code[pos++];
+        if (tag < 128) {
+            uint8_t kind;
+            uint16_t unused;
+            uint32_t next, jump;
+            int32_t result = 0;
             /* Consumed instructions = guards + answers, and the active
                prefix length = guards - answers. */
             if (entry)
                 *entry = (ordinal - o->b - depth) / 2;
-            return arg;
+            (void)clm_v2_decode_node(code, COUNT(h, CLM_T_NODE), pos - 1u, &kind, &unused, &result, &next, &jump);
+            return result;
         }
         ordinal++;
+        unsigned op, f;
+        int32_t arg;
+        if (tag >= CLM_SHORT_BASE) {
+            const clm_guard *table = TAB(h, CLM_T_INT, clm_guard) + (COUNT(h, CLM_T_INT) - CLM_SHORT_COUNT);
+            const clm_guard *g = table + (tag - CLM_SHORT_BASE);
+            op = g->op;
+            f = g->feat;
+            arg = (int16_t)g->arg;  /* Short set IDs also fit a signed operand. */
+        } else {
+            op = 1u + ((tag >> 5) & 3u);
+            f = tag & 31u;
+            if (f == 31)
+                f = code[pos++];
+            uint32_t u = code[pos++];
+            if (u >= 128) {
+                u &= 127;
+                for (unsigned shift = 7; ; shift += 7) {
+                    uint32_t byte = code[pos++];
+                    u |= (byte & 127u) << shift;
+                    if (byte < 128)
+                        break;
+                }
+            }
+            arg = op == CLM_N_IN ? (int32_t)u : clm_zz_decode(u);
+        }
         int32_t v = feat[f];
-        bool hit = op == CLM_N_IN ? set_has(h, (uint32_t)arg, v) : op == CLM_N_LT ? v < arg : v == arg;
+        bool hit;
+        if (op == CLM_N_IN) {
+            hit = paged ? clm_mask_has(TAB(h, CLM_T_SET, uint32_t), (uint32_t)arg, v)
+                        : set_has(h, (uint32_t)arg, v);
+        } else {
+            hit = op == CLM_N_LT ? v < arg : v == arg;
+        }
         unsigned matched = depth++;
         if (hit)
             continue;
@@ -1354,18 +1405,13 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
             ordinal = i * CLM_ROW_STRIDE;
         }
         do {
-            uint8_t tag = code[pos++];
-            if (tag < 128) {
-                pos += tag < 48 ? 0u : tag < 125 ? 1u : tag < 127 ? 2u : 4u;
-                depth--;
-            } else {
-                if (tag < CLM_SHORT_BASE) {
-                    pos += (tag & 31u) == 31u;
-                    while (code[pos++] & 128u)
-                        ;
-                }
-                depth++;
-            }
+            tag = code[pos];
+            unsigned width = row_width[tag];
+            depth += 2u * (tag >> 7) - 1u;
+            pos += width & 7u;
+            if (width & code[pos - 1u] & 128u)
+                while (code[pos++] & 128u)
+                    ;
             ordinal++;
         } while (depth > matched);
     }

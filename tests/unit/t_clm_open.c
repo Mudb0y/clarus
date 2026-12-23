@@ -1618,6 +1618,12 @@ static void r_grow(rtree *t, int want)
 
             t->op[k] = c == 0 ? CLM_N_IN : c == 1 ? CLM_N_LT : CLM_N_EQ;
             t->arg[k] = c == 0 ? 0 : (int32_t)(rng() % 2001) - 1000;
+            /* Exercise all operand widths on both taken and skipped
+               paths. Leave room for the neighboring values in r_path. */
+            if (c && k % 5 == 0) {
+                static const int32_t wide[] = { -8193, 1048576, -134217729, INT32_MAX - 1 };
+                t->arg[k] = wide[(unsigned)k % 4];
+            }
             stack[sp] = d + 1; from[sp] = k; yes_side[sp] = false; sp++;    /* the "no" side */
             stack[sp] = d + 1; from[sp] = k; yes_side[sp] = true;  sp++;    /* the "yes", next */
         } else {
