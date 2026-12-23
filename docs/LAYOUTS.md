@@ -1476,6 +1476,16 @@ compiler and keeps the existing decoder. It saved 7,313 bytes across
 the stored family compared with `70087c2`. The library shrank by 7,312
 bytes to 9,411,160.
 
+Keeping the [numeric costs](FORMATS.md#31-embedded-language-families)
+in the embedded table removes a formatting pass and a binary search
+per transition. Comparing every one of the 1,139 × 1,139 pairs with
+the standalone pack gave identical costs, including the duplicate
+rows. The decoded section went from 3,866,913 to 2,582,121 bytes.
+Against `7f6d8c7`, the shared library grew by 192 bytes. Over nine
+interleaved rounds with 14 warm utterances each, Japanese median first
+use fell from 381.3 to 365.9 ms and warm speech from 5.76 to 5.14 ms.
+Anonymous memory after opening fell from 21,052 to 19,796 KiB.
+
 ### Sharing Japanese accent fields
 
 For each dictionary cost, subtract the most common cost of its class.

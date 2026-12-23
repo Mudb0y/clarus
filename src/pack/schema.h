@@ -288,7 +288,10 @@ typedef struct clarus_pk_cell { uint32_t off, len; } clarus_pk_cell;
 enum {
     CLARUS_PK_COL_BLOCKED = 0,
     CLARUS_PK_COL_DICT    = 1,
-    CLARUS_PK_COL_FIXED   = 2
+    CLARUS_PK_COL_FIXED   = 2,
+    /* Embedded cost matrix. Dense zero-based decimal keys and DICT
+       rows of little-endian 16-bit cells, biased by 32768. */
+    CLARUS_PK_COL_COSTS   = 3
 };
 
 typedef struct clarus_pk_col {

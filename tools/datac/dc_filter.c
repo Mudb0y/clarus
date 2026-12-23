@@ -1451,18 +1451,78 @@ static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
     free(slopes);
 }
 
+static int read_cost(const uint8_t *s)
+{
+    int a = b64_val(s[0]), b = b64_val(s[1]), c = b64_val(s[2]);
+    return a < 0 || a >= 16 || b < 0 || c < 0 ? -1 : (a << 12) | (b << 6) | c;
+}
+
+/* The lattice uses right and left context numbers. Verify that every
+   right context is its own row number before allowing direct lookup.
+   Only the last, deduplicated pool shrinks. All indices stay in place. */
+uint8_t *dc_compact_table(const uint8_t *data, uint32_t *bytes)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+    const size_t header = sizeof *t + 2 * sizeof(clarus_pk_col);
+    if (*bytes < header || t->cells != CLARUS_PK_TABLE_V2 || t->pool != sizeof *t ||
+        t->ncol != 2 || !t->nrow || t->nrow > 100000)
+        return NULL;
+    const clarus_pk_col *col = (const clarus_pk_col *)(data + t->pool);
+    const clarus_pk_col *m = &col[1];
+    if (col[0].mode != CLARUS_PK_COL_FIXED || col[0].nuniq != 5 || col[0].data_off != header ||
+        m->mode != CLARUS_PK_COL_DICT || m->param != 16 || !m->nuniq ||
+        m->index_off != header + 5u * t->nrow || m->data_off != m->index_off + 2u * t->nrow ||
+        m->pool_off != m->data_off + 4u * (m->nuniq + 1u) || m->pool_off > *bytes)
+        return NULL;
+    uint32_t stride = dcf_rd32(data + m->data_off + 4u);
+    if (!stride || stride % 3 || (uint64_t)m->nuniq * stride != *bytes - m->pool_off)
+        return NULL;
+    for (uint32_t i = 0; i < t->nrow; i++) {
+        const uint8_t *key = data + col[0].data_off + 5u * i;
+        if (dcf_rd16(data + m->index_off + 2u * i) >= m->nuniq)
+            return NULL;
+        for (unsigned j = 5, n = i; j; n /= 10)
+            if (key[--j] != '0' + n % 10)
+                return NULL;
+    }
+    for (uint32_t i = 0; i <= m->nuniq; i++)
+        if (dcf_rd32(data + m->data_off + 4u * i) != i * stride)
+            return NULL;
+
+    uint32_t cells = (*bytes - m->pool_off) / 3;
+    uint8_t *out = dc_grow(NULL, m->pool_off + 2u * cells);
+    memcpy(out, data, m->pool_off);
+    out[t->pool + sizeof *m] = CLARUS_PK_COL_COSTS;
+    for (uint32_t i = 0; i <= m->nuniq; i++) {
+        uint32_t off = i * (stride / 3) * 2;
+        memcpy(out + m->data_off + 4u * i, &off, sizeof off);
+    }
+    for (uint32_t i = 0; i < cells; i++) {
+        int value = read_cost(data + m->pool_off + 3u * i);
+        if (value < 0) {
+            free(out);
+            return NULL;
+        }
+        out[m->pool_off + 2u * i] = (uint8_t)value;
+        out[m->pool_off + 2u * i + 1] = (uint8_t)(value >> 8);
+    }
+    *bytes = m->pool_off + 2u * cells;
+    return out;
+}
+
 /* Emit parent lists and the exact second differences, folded about zero
    and split into byte planes. A bad prediction only costs more bytes. */
 static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
-                          uint32_t rows, uint32_t len, fbuf *out)
+                          uint32_t rows, uint32_t len, bool binary, fbuf *out)
 {
-    uint32_t bytes = dcf_rd32(offsets + 4u), cols = bytes / 3u;
+    unsigned width = binary ? 2 : 3;
+    uint32_t bytes = dcf_rd32(offsets + 4u), cols = bytes / width;
     uint16_t *v, *rp, *cp;
     size_t cells = (size_t)rows * cols;
 
     /* Bound the quadratic host search even for unrelated large dictionaries. */
     if (rows < 32 || rows > 4096 || cols < 32 || cols > 4096 ||
-        bytes % 3u != 0 || cells * 3u != len)
+        bytes % width != 0 || cells * width != len)
         return false;
     for (uint32_t i = 0; i < rows; i++)
         if (dcf_rd32(offsets + 4u * i) != i * bytes)
@@ -1470,14 +1530,14 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
     v = dc_grow(NULL, (cells + rows + cols) * sizeof *v);
     rp = v + cells;
     cp = rp + rows;
-    for (size_t k = 0; k < cells; k++, pool += 3) {
-        int a = b64_val(pool[0]), b = b64_val(pool[1]), c = b64_val(pool[2]);
+    for (size_t k = 0; k < cells; k++, pool += width) {
+        int value = binary ? (int)dcf_rd16(pool) : read_cost(pool);
 
-        if (a < 0 || a >= 16 || b < 0 || c < 0) {
+        if (value < 0) {
             free(v);
             return false;
         }
-        v[k] = (uint16_t)((a << 12) | (b << 6) | c);
+        v[k] = (uint16_t)value;
     }
     matrix_parents(v, cols, rows, 1, cols, cp, NULL);
     matrix_parents(v, rows, cols, cols, 1, rp, cp);
@@ -1821,7 +1881,7 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                 cmodes[c] = TCOL_RAW;
                 fb_put_bytes(&pay, sec + cd.data_off, (size_t)tot);
             }
-        } else if (cd.mode == CLARUS_PK_COL_DICT) {
+        } else if (cd.mode == CLARUS_PK_COL_DICT || cd.mode == CLARUS_PK_COL_COSTS) {
             uint32_t bits = cd.param, nuniq = cd.nuniq, pool_len;
             uint64_t idx_bytes, off_bytes;
 
@@ -1857,7 +1917,8 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                     prev = cur;
                 }
                 if (mono) {
-                    if (encode_matrix(sec + cd.data_off, sec + cd.pool_off, nuniq, pool_len, &pay)) {
+                    if (encode_matrix(sec + cd.data_off, sec + cd.pool_off, nuniq, pool_len,
+                                      cd.mode == CLARUS_PK_COL_COSTS, &pay)) {
                         cmodes[c] = TCOL_DICT_MATRIX;
                     } else {
                         cmodes[c] = TCOL_DICT_COMPACT;

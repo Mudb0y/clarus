@@ -1517,6 +1517,20 @@ static void test_matrix(void)
     put16(m + 4, 0);
     put16(m + 6, 2);  /* forward reference */
     CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+
+    /* The same differences feed the lattice directly in embedded packs. */
+    put16(m + 6, 0);
+    put32(cf + 9, 69);
+    cf[17 + 16] = raw[16] = CLARUS_PK_COL_COSTS;
+    for (unsigned i = 0; i <= 3; i++)
+        put32(raw + 35 + 4 * i, 6 * i);
+    static const uint16_t costs[] = { 1, 2, 65535, 3, 5, 0, 65535, 0, 32768 };
+    for (unsigned i = 0; i < 9; i++)
+        put16(raw + 51 + 2 * i, costs[i]);
+    memset(raw + 69, 0, 3);
+    fuzz_cf01(cf, sizeof cf, raw, 72, 400);
+    put32(cf + 9, 68);
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, 72), CLARUS_E_DATA);
 }
 
 static void test_lex_v2(void)

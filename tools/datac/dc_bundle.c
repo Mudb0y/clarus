@@ -123,7 +123,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 {
     sec_ref *refs = NULL;
     size_t nref = 0, cap_ref = 0;
-    uint8_t *pool = NULL, *trees = NULL;
+    uint8_t *pool = NULL, *trees = NULL, *compact = NULL;
     size_t pool_len = 0, pool_cap = 0;
     dc_pool_ent *ents = NULL;
     uint32_t nent = 0, cap_ent = 0;
@@ -162,24 +162,35 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         const clarus_pk_dirent *src = clarus_pack_at(&lp->p, s);
         const uint8_t *sdata = clarus_pack_data(&lp->p, src);
         clarus_pk_dirent dst = *src;
-        uint32_t fnv = clarus_pack_hash(sdata, src->size, CLARUS_FNV_SEED ^ src->size);
+        /* Only the runtime bundle uses typed columns. Standalone packs
+           and diagnostic tools continue to see the author's text. */
+        if (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn")) {
+            compact = dc_compact_table(sdata, &dst.size);
+            if (compact) {
+                if (report)
+                    fprintf(report, "%s %s decoded size %u -> %u bytes\n",
+                            lp->tag, src->name, src->size, dst.size);
+                sdata = compact;
+            }
+        }
+        uint32_t fnv = clarus_pack_hash(sdata, dst.size, CLARUS_FNV_SEED ^ dst.size);
         char sha[65];
         uint32_t slot, found_off = UINT32_MAX;
 
-        dc_sha256(sdata, src->size, sha);
+        dc_sha256(sdata, dst.size, sha);
         if (hcap > 0) {
             for (slot = fnv & (hcap - 1u); htab[slot] != 0; slot = (slot + 1u) & (hcap - 1u)) {
                 const dc_pool_ent *e = &ents[htab[slot] - 1u];
 
-                if (e->size == src->size && e->hash == fnv && memcmp(e->sha, sha, 64) == 0 &&
-                    (src->size == 0 || memcmp(pool + e->offset, sdata, src->size) == 0)) {
+                if (e->size == dst.size && e->hash == fnv && memcmp(e->sha, sha, 64) == 0 &&
+                    (dst.size == 0 || memcmp(pool + e->offset, sdata, dst.size) == 0)) {
                     found_off = e->offset;
                     break;
                 }
             }
         }
         if (found_off == UINT32_MAX) {
-            size_t padded = align8(src->size);
+            size_t padded = align8(dst.size);
             uint32_t off;
 
             if (pool_len + padded > 0x7FFFFFFFu) {
@@ -196,10 +207,10 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
                 pool_cap = ncap;
             }
             off = (uint32_t)pool_len;
-            if (src->size > 0)
-                memcpy(pool + off, sdata, src->size);
-            if (padded > src->size)
-                memset(pool + off + src->size, 0, padded - src->size);
+            if (dst.size > 0)
+                memcpy(pool + off, sdata, dst.size);
+            if (padded > dst.size)
+                memset(pool + off + dst.size, 0, padded - dst.size);
             pool_len += padded;
 
             if (nent == cap_ent) {
@@ -207,7 +218,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
                 ents = dc_grow(ents, (size_t)cap_ent * sizeof *ents);
             }
             ents[nent].offset = off;
-            ents[nent].size = src->size;
+            ents[nent].size = dst.size;
             ents[nent].hash = fnv;
             ents[nent].tag = lp->tag;
             ents[nent].name = src->name;
@@ -235,6 +246,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             }
             found_off = off;
         }
+        free(compact);
+        compact = NULL;
         dst.offset = found_off;
         memcpy(lp->stub + sizeof(clarus_pk_header) + (size_t)s * sizeof dst, &dst, sizeof dst);
     }
@@ -321,6 +334,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     }
 
 done:
+    free(compact);
     free(trees);
     free(refs);
     free(htab);

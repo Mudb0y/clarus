@@ -406,7 +406,17 @@ omitting the first of each), one class byte per row and column, then the low and
 planes of the differences. Within each plane cells are grouped by class pair in row-major
 order, preserving row-major order within a group. Dictionary indices follow as in
 `TCOL_DICT_COMPACT`. Backward references allow one forward pass through the output matrix.
-The decoder then expands the original CODE64 text in place from the end.
+For text columns the decoder then expands the original CODE64 text in place from the end.
+
+For Japanese `table/conn` the bundler verifies that the keys are the
+five-digit row numbers starting at zero, the values are canonical
+CODE64 triples representing unsigned 16-bit integers and all rows have
+the same length. In that case the embedded table uses column mode
+`CLARUS_PK_COL_COSTS` (3). It has the same layout as DICT with a pool
+of little-endian 16-bit values. Its byte offsets reflect the shorter
+rows. The lattice indexes a row directly by right class and subtracts
+32768 from the value at the left class. Standalone packs keep the
+text, as do embedded tables that fail the checks.
 
 **Ordered rules and legacy trees.** Section codec `TREE` (4) prefixes the usual `CLM2` payload with a little-endian
 32-bit byte count for its separate instruction stream. It keeps the model header and seven counts,

@@ -362,7 +362,7 @@ static const uint8_t *pk_col_cell(const uint8_t *base, size_t size, uint32_t nro
             *len = c->nuniq;
         return base + c->data_off + (size_t)row * c->nuniq;
     }
-    if (c->mode == CLARUS_PK_COL_DICT) {
+    if (c->mode == CLARUS_PK_COL_DICT || c->mode == CLARUS_PK_COL_COSTS) {
         uint32_t nuniq = c->nuniq, bits = c->param, id = 0, s0, s1;
         uint64_t idx_bytes, off_bytes;
 

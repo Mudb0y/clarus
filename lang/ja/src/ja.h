@@ -42,7 +42,8 @@ int ja_normalise(ja_text *t, size_t from);
 typedef struct ja_dict {
     const clarus_pk_table *dict, *cls, *conn, *unk, *chars;
     size_t dict_n, cls_n, conn_n, unk_n, chars_n;
-    uint32_t nleft;         /* left classes: the length of a row of costs is 3 * nleft          */
+    uint32_t nleft;         /* number of left classes in a row of connection costs              */
+    bool binary_costs;      /* dense right classes and two-byte costs in the bundled table     */
     unsigned off;           /* optional rule-disable mask (JA_CV_*; 0 in normal builds)         */
 } ja_dict;
 

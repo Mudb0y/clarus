@@ -1713,9 +1713,9 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
 
 /* TCOL_DICT_MATRIX. The first row and column have no parent. Every
    reference points backwards, so we can undo both differences in one pass
-   using the destination as workspace. Expand to CODE64 from the end. */
+   using the destination as workspace. Only text tables need CODE64. */
 CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_t *pos,
-                           uint32_t rows, uint8_t *offsets, uint8_t *pool, size_t cap)
+                           uint32_t rows, uint8_t *offsets, uint8_t *pool, size_t cap, bool binary)
 {
     if (len - *pos < 2u || rows == 0)
         return CLARUS_E_DATA;
@@ -1724,7 +1724,8 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
     size_t header = (size_t)(rows + cols - 1u) * 2u + rows + cols;
     uint32_t next[MATRIX_GROUPS];
 
-    if (!cols || cells * 3u > cap || header + cells * 2u > len - *pos)
+    unsigned width = binary ? 2 : 3;
+    if (!cols || cells * width > cap || header + cells * 2u > len - *pos)
         return CLARUS_E_DATA;
     const uint8_t *rp = src + *pos;
     const uint8_t *cp = rp + (rows - 1u) * 2u;
@@ -1759,7 +1760,7 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
             fl_wr16(row + 2u * j, (uint16_t)v);
         }
     }
-    for (size_t k = (size_t)cells; k-- > 0;) {
+    for (size_t k = binary ? 0 : (size_t)cells; k-- > 0;) {
         uint16_t v = fl_rd16(pool + k * 2u);
 
         pool[k * 3u] = (uint8_t)fl_b64[v >> 12];
@@ -1767,7 +1768,7 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
         pool[k * 3u + 2u] = (uint8_t)fl_b64[v & 63u];
     }
     for (uint32_t i = 0; i <= rows; i++)
-        fl_wr32(offsets + i * 4u, i * cols * 3u);
+        fl_wr32(offsets + i * 4u, i * cols * width);
     *pos += header + (size_t)cells * 2u;
     return CLARUS_E_OK;
 }
@@ -2157,7 +2158,8 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             uint32_t bits = cd.param, nuniq = cd.nuniq;
             uint64_t idx_bytes, off_bytes, poff = 0;
 
-            if (cd.mode != CLARUS_PK_COL_DICT || nuniq == 0)
+            bool binary = cd.mode == CLARUS_PK_COL_COSTS;
+            if ((!binary && cd.mode != CLARUS_PK_COL_DICT) || nuniq == 0)
                 return CLARUS_E_DATA;
             if (bits == 0)
                 idx_bytes = 0;
@@ -2176,7 +2178,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                 if (idx_bytes > enc_len - pos ||
                     unfilter_matrix(src, enc_len - (size_t)idx_bytes, &pos, nuniq,
                                     dst + cd.data_off, dst + cd.pool_off,
-                                    raw_len - cd.pool_off) != CLARUS_E_OK)
+                                    raw_len - cd.pool_off, binary) != CLARUS_E_OK)
                     return CLARUS_E_DATA;
             } else {
                 fl_wr32(dst + cd.data_off, 0);

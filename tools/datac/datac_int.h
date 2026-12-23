@@ -267,6 +267,10 @@ typedef struct dc_pool_ent {
     const char *tag, *name;
 } dc_pool_ent;
 
+/* Smaller in-memory representation for an embedded table. Returns an
+   owned buffer and sets *bytes, or NULL to keep the standalone layout. */
+uint8_t *dc_compact_table(const uint8_t *data, uint32_t *bytes);
+
 /* Encodes a family pool as CF01 and optional rANS streams. Verifies both with the runtime
    decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,
    or -1 on internal error. */

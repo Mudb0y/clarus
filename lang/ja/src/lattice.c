@@ -33,9 +33,16 @@ int ja_dict_open(const clarus_langdata *L, ja_dict *d)
     if (d->dict == NULL || d->cls == NULL || d->conn == NULL || d->unk == NULL || d->chars == NULL)
         return CLARUS_E_DATA;
     size_t n;
-    if (clarus_pk_table_cell(d->conn, d->conn_n, 0, 1, &n) == NULL || n % 3 != 0)
+    if (clarus_pk_table_cell(d->conn, d->conn_n, 0, 1, &n) == NULL)
         return CLARUS_E_DATA;
-    d->nleft = (uint32_t)(n / 3);
+    if (d->conn->cells == CLARUS_PK_TABLE_V2) {
+        const uint8_t *cols = (const uint8_t *)d->conn + d->conn->pool;
+        d->binary_costs = cols[sizeof(clarus_pk_col)] == CLARUS_PK_COL_COSTS;
+    }
+    unsigned width = d->binary_costs ? 2 : 3;
+    if (n % width)
+        return CLARUS_E_DATA;
+    d->nleft = (uint32_t)(n / width);
     return 0;
 }
 
@@ -284,6 +291,13 @@ typedef struct node {
 
 static int conn(const ja_dict *d, uint32_t right, uint32_t left)
 {
+    if (d->binary_costs) {
+        size_t n;
+        const uint8_t *row = cell(d->conn, d->conn_n, right, 1, &n);
+        if (!row || left >= n / 2)
+            return 0;
+        return (row[2 * left] | (row[2 * left + 1] << 8)) - 32768;
+    }
     char key[6];
     for (int i = 4; i >= 0; i--, right /= 10)
         key[i] = (char)('0' + right % 10);
