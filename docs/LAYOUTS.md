@@ -1464,6 +1464,28 @@ the extra pass over existing spelling spans raised first-use CPU
 from 163.1 to 168.0 ms for zh-CN and 160.9 to 166.3 ms for zh-TW.
 The loaded tables and executable lookup path are unchanged.
 
+Keeping [compressed spelling blocks](FORMATS.md#31-embedded-language-families)
+in the runtime reduces the decoded Japanese dictionary from 8,488,777
+to 5,604,362 bytes and the shared Mandarin lexicon from 4,534,564
+to 2,547,185. Blocks of 16 allow binary search on their first
+spellings and at most 15 suffixes to check. A trial retaining a prefix
+of the block's first key for every suffix needed about 2.39 MB of
+UTF-8 keys in Japanese. Keeping the preceding key's prefix in whole
+16-bit characters needed 1.49 MB. The lookup never reconstructs an
+entire block.
+
+Against `05270c1` the library grew by 1,888 bytes. All 325,144 Japanese
+keys and 348,974 Mandarin keys matched the standalone tables, including
+every character prefix and three extra probes per key. All 697,948
+Mandarin value cells matched in each locale. Nine paired rounds pinned
+to one CPU with 16 warm utterances per process gave these medians.
+
+| Locale | First use ms | Warm speech ms | Anonymous KiB after opening |
+|---|---:|---:|---:|
+| ja-JP | 355.0 → 335.2 | 5.75 → 5.45 | 11,544 → 8,728 |
+| zh-CN | 208.5 → 204.6 | 9.10 → 9.04 | 6,192 → 4,248 |
+| zh-TW | 181.0 → 176.2 | 7.99 → 7.81 | 6,180 → 4,236 |
+
 ### Japanese connection costs
 
 The [connection cost matrix](FORMATS.md#31-embedded-language-families)

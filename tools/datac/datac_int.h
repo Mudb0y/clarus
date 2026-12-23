@@ -265,16 +265,16 @@ typedef struct dc_pool_ent {
     uint32_t hash;
     char     sha[65];
     const char *tag, *name;
-    /* Original section when the embedded representation reuses the
-       standalone filter. Borrowed until the family has been encoded. */
-    const uint8_t *source;
-    uint32_t source_size;
+    /* Optional verified table payload, owned by the bundle builder. */
+    uint8_t *encoded;
+    size_t encoded_size;
 } dc_pool_ent;
 
 /* Smaller in-memory representation for an embedded table. Returns an
    owned buffer and sets *bytes, or NULL to keep the standalone layout. */
 uint8_t *dc_compact_table(const uint8_t *data, uint32_t *bytes);
-uint8_t *dc_compact_readings(const uint8_t *data, uint32_t *bytes);
+uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readings,
+                                uint8_t **encoded, size_t *encoded_size);
 
 /* Encodes a family pool as CF01 and optional rANS streams. Verifies both with the runtime
    decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,

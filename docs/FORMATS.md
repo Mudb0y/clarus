@@ -293,6 +293,28 @@ The loader creates a temporary 32 KiB index including the three
 bands. Each band has a starting position per block of 16 scalar
 values. This bounds the search for the first eligible letter.
 
+**Looking up compressed spellings.** The Japanese and Mandarin
+dictionaries can keep sorted keys in `CLARUS_PK_COL_FRONT` (5). The
+standalone packs still expose UTF-8 cells. The compiler tests that
+one set of difference, alphabet and suffix streams reconstructs both
+layouts by changing only the output header.
+
+The column uses the BLOCKED offsets, measured in bytes. At the start
+of each block store the character count in one byte and all characters
+as big-endian 16-bit integers. Within a block use the span byte from
+the sorted format, with the same escape, followed by just the characters
+after the shared prefix. Complete characters in the basic multilingual
+plane sort in the same order as their UTF-8 spellings.
+
+Binary search compares the first key of each block. Within the selected
+block track the number of characters matching the query. A longer
+retained prefix leaves the mismatch unchanged. A shorter one means the
+query has been passed. Only equal lengths require comparing the suffix.
+A separate prefix result tells the Japanese lattice when to stop
+extending a word. The private key column is available by lookup only,
+since most spellings no longer have contiguous bytes. Value columns
+still return pointers into the immutable table.
+
 **Dictionary indices by spelling length.** When the first column
 uses mode 7 or 8, subsequent dictionary columns can use
 `TCOL_DICT_LENGTH` (9). It stores lengths and strings as in

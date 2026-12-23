@@ -1930,6 +1930,7 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         }
         if (i > last || i >= n || n > SORTED_MAX)
             return false;
+        unsigned keep = i;
         if (i < last) {
             uint32_t gap;
 
@@ -1954,12 +1955,34 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
             word[i] = fl_rd16(alphabet + 2u * rank);
         }
         last = n;
-        if ((r & ((1u << cd->param) - 1u)) == 0)
+        bool first = (r & ((1u << cd->param) - 1u)) == 0;
+        if (first)
             fl_wr32(dst + cd->index_off + (size_t)(r >> cd->param) * 4u, (uint32_t)used);
+        uint8_t *data = dst + cd->data_off;
+        if (cd->mode == CLARUS_PK_COL_FRONT) {
+            if (first)
+                keep = 0;
+            bool short_span = first || n < 16;
+            if ((short_span ? 1u : 3u) + 2u * (n - keep) > cd->pool_off - used)
+                return false;
+            if (short_span) {
+                data[used++] = (uint8_t)((keep << 4) | n);
+            } else {
+                data[used++] = 255;
+                data[used++] = (uint8_t)keep;
+                data[used++] = (uint8_t)n;
+            }
+            for (i = keep; i < n; i++) {
+                if (word[i] >= 0xD800 && word[i] <= 0xDFFF)
+                    return false;
+                data[used++] = (uint8_t)(word[i] >> 8);
+                data[used++] = (uint8_t)word[i];
+            }
+            continue;
+        }
         if (used == cd->pool_off)
             return false;
         size_t start = used++;
-        uint8_t *data = dst + cd->data_off;
 
         for (i = 0; i < n; i++) {
             unsigned cp = word[i];
@@ -2111,7 +2134,8 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             size_t prev_cap = 0, prev_len = 0;
             int rc = CLARUS_E_OK;
 
-            if (cd.mode != CLARUS_PK_COL_BLOCKED || shift > 6u || enc_len - pos < 4u)
+            bool front = cd.mode == CLARUS_PK_COL_FRONT && c == 0 && cm != TCOL_BLOCKED_FC;
+            if ((!front && cd.mode != CLARUS_PK_COL_BLOCKED) || shift > 6u || enc_len - pos < 4u)
                 return CLARUS_E_DATA;
             bsize = 1u << shift;
             nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;

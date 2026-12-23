@@ -294,7 +294,9 @@ enum {
     CLARUS_PK_COL_COSTS   = 3,
     /* Embedded BLOCKED analyses. The stream is followed by nuniq + 1
        little-endian 16-bit offsets and the shared accent strings. */
-    CLARUS_PK_COL_ANALYSES = 4
+    CLARUS_PK_COL_ANALYSES = 4,
+    /* Embedded sorted keys only. Access by exact or prefix lookup. */
+    CLARUS_PK_COL_FRONT    = 5
 };
 
 /* An analysis has three little-endian words: the class with the
@@ -320,7 +322,12 @@ typedef struct clarus_pk_col {
    before a longer one it begins. */
 int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n);
 
-/* Field `col` of row `row` of a table: its bytes and, in *len, how many; NULL if there is none. */
+/* Also report whether any key starts with key[0..n), even on an exact miss. */
+int clarus_pk_table_prefix(const clarus_pk_table *t, size_t size, const void *key, size_t n,
+                           bool *prefix);
+
+/* Field `col` of row `row`: its bytes and, in *len, how many. NULL for a
+   missing cell or a FRONT key, which has no contiguous representation. */
 const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint32_t row,
                                     uint32_t col, size_t *len);
 

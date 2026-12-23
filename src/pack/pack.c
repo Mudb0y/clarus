@@ -6,13 +6,14 @@
  */
 #include <string.h>
 
+#include "base/utf8.h"
+#include "pack/filter.h"
 #include "pack/pack.h"
 #include "pack/schema.h"
 #ifndef CLARUS_HOST_TOOL
 #include <stdatomic.h>
 #include <stdlib.h>
 #include "base/thread.h"
-#include "pack/filter.h"
 #include "pack/lzma.h"
 #endif
 
@@ -307,13 +308,15 @@ static uint32_t pk_rd32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static int pk_key_cmp(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+static int pk_key_cmp(const uint8_t *a, size_t an, const uint8_t *b, size_t bn, bool *prefix)
 {
     size_t m = an < bn ? an : bn;
     int c = m > 0 ? memcmp(a, b, m) : 0;
 
     if (c != 0)
         return c;
+    if (prefix && an >= bn)
+        *prefix = true;
     return an < bn ? -1 : an > bn ? 1 : 0;
 }
 
@@ -462,12 +465,70 @@ const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint3
     }
 }
 
+/* Compare only the changed suffix. If the next spelling keeps more
+   characters than we matched, it still sorts below the query. If it
+   keeps fewer it is already past the query. Always count complete
+   characters, since different letters may share a high byte. */
+static int pk_front_block(const uint8_t *s, size_t size, const uint8_t *key, size_t n,
+                          uint32_t first, uint32_t stop, bool *prefix)
+{
+    size_t pos = 0;
+    unsigned last = 0, matched = 0;
+    for (uint32_t r = first; r < stop; r++) {
+        if (pos == size)
+            return -1;
+        unsigned span = s[pos++], keep = 0, len = span;
+        if (r != first) {
+            if (span == 255) {
+                if (size - pos < 2)
+                    return -1;
+                keep = s[pos++];
+                len = s[pos++];
+            } else {
+                keep = span >> 4;
+                len = span & 15;
+            }
+        }
+        if (keep > last || keep >= len || len > SORTED_MAX || 2u * (len - keep) > size - pos)
+            return -1;
+        if (keep < matched)
+            return -1;
+        if (keep == matched) {
+            while (matched < n && matched < len) {
+                const uint8_t *a = s + pos + 2u * (matched - keep), *b = key + 2u * matched;
+                int cmp = a[0] == b[0] ? a[1] - b[1] : a[0] - b[0];
+                if (cmp > 0)
+                    return -1;
+                if (cmp < 0)
+                    break;
+                matched++;
+            }
+            if (matched == n) {
+                if (prefix)
+                    *prefix = true;
+                return matched == len ? (int)r : -1;
+            }
+        }
+        pos += 2u * (len - keep);
+        last = len;
+    }
+    return -1;
+}
+
 int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n)
+{
+    return clarus_pk_table_prefix(t, size, key, n, NULL);
+}
+
+int clarus_pk_table_prefix(const clarus_pk_table *t, size_t size, const void *key, size_t n,
+                           bool *prefix)
 {
     const uint8_t *base = (const uint8_t *)t;
     const uint8_t *k = (const uint8_t *)key;
 
-    if (t == NULL || size < sizeof *t || t->ncol == 0 || t->nrow == 0)
+    if (prefix)
+        *prefix = false;
+    if (t == NULL || size < sizeof *t || t->ncol == 0 || t->nrow == 0 || (!key && n))
         return -1;
     if (t->cells == CLARUS_PK_TABLE_V2) {
         clarus_pk_col cd;
@@ -475,7 +536,9 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
         if (t->pool > size || (size - t->pool) / sizeof(clarus_pk_col) < t->ncol)
             return -1;
         pk_read_col(base + t->pool, &cd);
-        if (cd.mode == CLARUS_PK_COL_BLOCKED) {
+        bool front = cd.mode == CLARUS_PK_COL_FRONT;
+        if (cd.mode == CLARUS_PK_COL_BLOCKED || front) {
+            uint8_t query[2 * SORTED_MAX];
             uint32_t shift = cd.param, bsize, blo = 0, bhi, blk, start, end, pos;
             uint64_t nblocks;
             const uint8_t *stream;
@@ -487,6 +550,19 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
             if (cd.index_off > size || nblocks * 4u > size - cd.index_off ||
                 cd.data_off > size || cd.pool_off > size - cd.data_off)
                 return -1;
+            if (front) {
+                size_t used = 0;
+                for (size_t i = 0; i < n;) {
+                    uint32_t cp;
+                    i += clarus_utf8_next(k + i, n - i, &cp);
+                    if (cp > UINT16_MAX || cp == 0xfffd || used == sizeof query)
+                        return -1;
+                    query[used++] = (uint8_t)(cp >> 8);
+                    query[used++] = (uint8_t)cp;
+                }
+                k = query;
+                n = used;
+            }
             stream = base + cd.data_off;
             bhi = (uint32_t)nblocks;
             while (blo < bhi) {
@@ -495,10 +571,19 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
                 int cmp;
 
                 pos = pk_rd32(base + cd.index_off + (size_t)mid * 4u);
-                if (pos > cd.pool_off || !pk_rd_uleb(stream, cd.pool_off, &pos, &slen) ||
-                    slen > cd.pool_off - pos)
+                if (pos >= cd.pool_off)
                     return -1;
-                cmp = pk_key_cmp(stream + pos, slen, k, n);
+                if (front) {
+                    unsigned len = stream[pos++];
+                    if (!len || len > SORTED_MAX)
+                        return -1;
+                    slen = 2u * len;
+                } else if (!pk_rd_uleb(stream, cd.pool_off, &pos, &slen)) {
+                    return -1;
+                }
+                if (slen > cd.pool_off - pos)
+                    return -1;
+                cmp = pk_key_cmp(stream + pos, slen, k, n, prefix);
                 if (cmp == 0)
                     return (int)(mid << shift);
                 if (cmp < 0)
@@ -514,13 +599,15 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
             pos = pk_rd32(base + cd.index_off + (size_t)blk * 4u);
             if (pos > cd.pool_off)
                 return -1;
+            if (front)
+                return pk_front_block(stream + pos, cd.pool_off - pos, k, n / 2, start, end, prefix);
             for (uint32_t r = start; r < end; r++) {
                 uint32_t slen = 0;
                 int cmp;
 
                 if (!pk_rd_uleb(stream, cd.pool_off, &pos, &slen) || slen > cd.pool_off - pos)
                     return -1;
-                cmp = pk_key_cmp(stream + pos, slen, k, n);
+                cmp = pk_key_cmp(stream + pos, slen, k, n, prefix);
                 if (cmp == 0)
                     return (int)r;
                 if (cmp > 0)
@@ -540,7 +627,7 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
 
                 if (cp == NULL)
                     return -1;
-                cmp = pk_key_cmp(cp, clen, k, n);
+                cmp = pk_key_cmp(cp, clen, k, n, prefix);
                 if (cmp == 0)
                     return (int)mid;
                 if (cmp < 0)
@@ -565,7 +652,7 @@ int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key,
 
             if (c->off > size - t->pool || c->len > size - t->pool - c->off)
                 return -1;
-            cmp = pk_key_cmp(base + t->pool + c->off, c->len, k, n);
+            cmp = pk_key_cmp(base + t->pool + c->off, c->len, k, n, prefix);
             if (cmp == 0)
                 return (int)mid;
             if (cmp < 0)

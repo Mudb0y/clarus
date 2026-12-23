@@ -467,16 +467,13 @@ int ja_lattice(const ja_dict *d, const ja_text *t, size_t b, size_t e, clarus_ar
             size_t kn = utf8(cp + i, len, key, sizeof key);
             if (kn == (size_t)-1)
                 break;
-            uint32_t r = lower(d->dict, d->dict_n, key, kn);
-            if (r >= d->dict->nrow)
+            bool prefix;
+            int r = clarus_pk_table_prefix(d->dict, d->dict_n, key, kn, &prefix);
+            if (!prefix)
                 break;
-            size_t rn;
-            const uint8_t *rk = cell(d->dict, d->dict_n, r, 0, &rn);
-            if (rk == NULL || rn < kn || memcmp(rk, key, kn) != 0)
-                break;                      /* no longer word begins this way */
-            if (rn == kn) {
+            if (r >= 0) {
                 size_t vn;
-                const uint8_t *v = cell(d->dict, d->dict_n, r, 1, &vn);
+                const uint8_t *v = cell(d->dict, d->dict_n, (uint32_t)r, 1, &vn);
                 if (v != NULL && (rc = add_row(&s, v, vn, i, i + len, 0)) != 0)
                     return rc;
                 found = true;

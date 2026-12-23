@@ -1140,7 +1140,7 @@ static uint32_t field_page(uint32_t page, const uint8_t *s, size_t n)
    decoder. Keep class identities, costs, readings and accent fields in
    source order. The filter round trip compares every byte against this
    layout. A dictionary outside this subset keeps its ordinary text. */
-uint8_t *dc_compact_readings(const uint8_t *data, uint32_t *bytes)
+static uint8_t *compact_readings(const uint8_t *data, uint32_t *bytes)
 {
     const clarus_pk_table *t = (const clarus_pk_table *)data;
     size_t header = sizeof *t + 2 * sizeof(clarus_pk_col);
@@ -2745,6 +2745,148 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
     return ok;
 }
 
+/* Each block begins with a complete key. Subsequent keys retain a
+   prefix of the previous spelling. Big-endian BMP values keep UTF-8
+   sort order and need two bytes per remaining character. */
+static uint8_t *compact_keys(const uint8_t *data, uint32_t *bytes)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+    if (*bytes < sizeof *t || t->cells != CLARUS_PK_TABLE_V2 || t->pool != sizeof *t ||
+        t->ncol < 2 || t->ncol > 3 || !t->nrow)
+        return NULL;
+    size_t header = sizeof *t + t->ncol * sizeof(clarus_pk_col);
+    if (*bytes < header)
+        return NULL;
+    const clarus_pk_col *c = (const clarus_pk_col *)(data + t->pool);
+    if (c->mode != CLARUS_PK_COL_BLOCKED || c->param > 6 || c->index_off != header ||
+        c->data_off != header + 4ull * (((t->nrow - 1) >> c->param) + 1) ||
+        c->data_off > *bytes || c->pool_off > *bytes - c->data_off)
+        return NULL;
+    size_t rest = (size_t)c->data_off + c->pool_off;
+    const uint8_t *stream = data + c->data_off;
+    uint16_t prev[SORTED_MAX];
+    unsigned last = 0;
+    fbuf out = { 0 };
+    size_t pos = 0;
+
+    fb_put_bytes(&out, data, c->data_off);
+    for (uint32_t r = 0; r < t->nrow; r++) {
+        uint32_t len;
+        bool first = !(r & ((1u << c->param) - 1u));
+        if (first) {
+            uint32_t off = (uint32_t)(out.len - c->data_off);
+            size_t index = c->index_off + (size_t)(r >> c->param) * 4u;
+            if (dcf_rd32(data + index) != pos)
+                goto fail;
+            memcpy(out.data + index, &off, sizeof off);
+        }
+        if (!dcf_rd_uleb(stream, c->pool_off, &pos, &len) || !len || len > c->pool_off - pos)
+            goto fail;
+        size_t end = pos + len;
+        unsigned n = 0, keep = 0;
+        while (pos < end) {
+            uint32_t cp;
+            pos += clarus_utf8_next(stream + pos, end - pos, &cp);
+            if (cp > UINT16_MAX || cp == 0xfffd || n >= SORTED_MAX)
+                goto fail;
+            if (n == keep && n < last) {
+                if (cp < prev[n])
+                    goto fail;
+                if (cp == prev[n])
+                    keep++;
+            }
+            prev[n++] = (uint16_t)cp;
+        }
+        if (keep == n)
+            goto fail;
+        if (first)
+            keep = 0;
+        if (first || n < 16) {
+            fb_put(&out, (uint8_t)((keep << 4) | n));
+        } else {
+            fb_put(&out, 255);
+            fb_put(&out, (uint8_t)keep);
+            fb_put(&out, (uint8_t)n);
+        }
+        for (unsigned j = keep; j < n; j++) {
+            fb_put(&out, (uint8_t)(prev[j] >> 8));
+            fb_put(&out, (uint8_t)prev[j]);
+        }
+        last = n;
+        if (out.len >= rest)
+            goto fail;
+    }
+    if (pos != c->pool_off)
+        goto fail;
+    uint32_t saved = (uint32_t)(rest - out.len);
+    clarus_pk_col *cols = (clarus_pk_col *)(out.data + t->pool);
+    cols[0].mode = CLARUS_PK_COL_FRONT;
+    cols[0].pool_off -= saved;
+    for (uint32_t i = 1; i < t->ncol; i++) {
+        clarus_pk_col *col = cols + i;
+        if (col->index_off < rest || col->data_off < rest)
+            goto fail;
+        col->index_off -= saved;
+        col->data_off -= saved;
+        if (col->mode == CLARUS_PK_COL_DICT && col->pool_off >= rest)
+            col->pool_off -= saved;
+        else if (col->mode != CLARUS_PK_COL_ANALYSES && col->mode != CLARUS_PK_COL_BLOCKED)
+            goto fail;
+    }
+    fb_put_bytes(&out, data + rest, *bytes - rest);
+    *bytes = (uint32_t)out.len;
+    return out.data;
+
+fail:
+    free(out.data);
+    return NULL;
+}
+
+/* Verify the ordinary filter first. Changing only its output header
+   lets the same streams serve the compact dictionary. Require a second
+   byte comparison with the independently compiled compact layout before
+   using it, so a failed candidate falls back to the original table. */
+uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readings,
+                                uint8_t **encoded, size_t *encoded_size)
+{
+    fbuf filtered = { 0 };
+    uint8_t *small = NULL;
+    uint32_t size = *bytes;
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+
+    if (size < sizeof *t || t->ncol < 2 || t->ncol > 3 ||
+        !encode_table_v2(data, size, &filtered) ||
+        !verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, data, size,
+                              filtered.data, filtered.len, NULL, 0, NULL, 0))
+        goto fail;
+    size_t header = sizeof *t + t->ncol * sizeof(clarus_pk_col);
+    const uint8_t *modes = filtered.data + header;
+    if (readings && modes[1] == TCOL_BLOCKED_SEMIPIPE)
+        small = compact_readings(data, &size);
+    if (modes[0] == TCOL_BLOCKED_RANKED || modes[0] == TCOL_BLOCKED_SORTED) {
+        uint8_t *front = compact_keys(small ? small : data, &size);
+        if (front) {
+            free(small);
+            small = front;
+        }
+    }
+    if (!small)
+        goto fail;
+    memcpy(filtered.data, small, header);
+    if (!verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, size,
+                              filtered.data, filtered.len, NULL, 0, NULL, 0))
+        goto fail;
+    *encoded = filtered.data;
+    *encoded_size = filtered.len;
+    *bytes = size;
+    return small;
+
+fail:
+    free(small);
+    free(filtered.data);
+    return NULL;
+}
+
 static void print_symbols(FILE *fp, const uint8_t *v, size_t n)
 {
     fputc('"', fp);
@@ -2855,16 +2997,9 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_LEX_V2;
-        } else if (sections[i].source) {
-            /* The key, class, cost, reading and accent streams remain
-               identical. Only the output layout in the header changes. */
-            size_t header = sizeof(clarus_pk_table) + 2 * sizeof(clarus_pk_col);
-            if (encode_table_v2(sections[i].source, sections[i].source_size, &tmp) &&
-                verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, sections[i].source,
-                                     sections[i].source_size, tmp.data, tmp.len, NULL, 0, NULL, 0)) {
-                memcpy(tmp.data, sec, header);
-                cand = CLARUS_PK_CODEC_TABLE_V2;
-            }
+        } else if (sections[i].encoded) {
+            fb_put_bytes(&tmp, sections[i].encoded, sections[i].encoded_size);
+            cand = CLARUS_PK_CODEC_TABLE_V2;
         } else if (slen >= sizeof(clarus_pk_table) &&
                    dcf_rd32(sec + 8u) == CLARUS_PK_TABLE_V2 &&
                    encode_table_v2(sec, slen, &tmp)) {

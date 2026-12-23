@@ -1445,10 +1445,27 @@ static void test_sorted(void)
         CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
         cf[50 + offset] = payload[offset];
     }
+
+    /* The third spelling starts a block, so repeat its first two
+       letters even though they are implicit in the filtered input. */
+    static const uint8_t front[] = {
+        2, 0, 'a', 0x4e, 0,
+        0x12, 0x4e, 1,
+        3, 0, 'a', 0x4e, 1, 0, 0xe1,
+        1, 0x4e, 0
+    };
+    raw[16] = cf[17 + 16] = CLARUS_PK_COL_FRONT;
+    put32(cf + 9, 40 + sizeof front);
+    put32(cf + 17 + 28, sizeof front);
+    put32(raw + 28, sizeof front);
+    put32(raw + 36, 8);
+    memset(raw + 40, 0, sizeof raw - 40);
+    memcpy(raw + 40, front, sizeof front);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+    put32(cf + 17 + 28, sizeof front - 1);
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
 }
 
-/* Three rows of CODE64 costs. The last row refers to row zero, the last
-   column to column one. Include negative residuals and wrap in both directions. */
 static void test_ranked(void)
 {
     /* The three alphabets contain 1..512, 513..2048, 2049..4096.
@@ -1508,6 +1525,8 @@ static void test_ranked(void)
     free(cf);
 }
 
+/* Three rows of CODE64 costs. The last row refers to row zero, the last
+   column to column one. Include negative residuals and wrap in both directions. */
 static void test_matrix(void)
 {
     uint8_t raw[80] = { 0 }, cf[17 + 32 + 1 + 10 + 6 + 18 + 3] = { 0 }, out[80];

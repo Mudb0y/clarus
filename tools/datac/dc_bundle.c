@@ -124,6 +124,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     sec_ref *refs = NULL;
     size_t nref = 0, cap_ref = 0;
     uint8_t *pool = NULL, *trees = NULL, *compact = NULL;
+    uint8_t *encoded = NULL;
     size_t pool_len = 0, pool_cap = 0;
     dc_pool_ent *ents = NULL;
     uint32_t nent = 0, cap_ent = 0;
@@ -165,14 +166,16 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         /* Only the runtime bundle uses typed columns. Standalone packs
            and diagnostic tools continue to see the author's text. */
         bool readings = !strcmp(fc->fam, "ja") && !strcmp(src->name, "table/dict");
-        if (readings || (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn"))) {
-            compact = readings ? dc_compact_readings(sdata, &dst.size) : dc_compact_table(sdata, &dst.size);
-            if (compact) {
-                if (report)
-                    fprintf(report, "%s %s decoded size %u -> %u bytes\n",
-                            lp->tag, src->name, src->size, dst.size);
-                sdata = compact;
-            }
+        size_t encoded_size = 0;
+        if (readings || (!strcmp(fc->fam, "zh") && !strcmp(src->name, "table/lex")))
+            compact = dc_compact_dictionary(sdata, &dst.size, readings, &encoded, &encoded_size);
+        else if (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn"))
+            compact = dc_compact_table(sdata, &dst.size);
+        if (compact) {
+            if (report)
+                fprintf(report, "%s %s decoded size %u -> %u bytes\n",
+                        lp->tag, src->name, src->size, dst.size);
+            sdata = compact;
         }
         uint32_t fnv = clarus_pack_hash(sdata, dst.size, CLARUS_FNV_SEED ^ dst.size);
         char sha[65];
@@ -223,8 +226,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             ents[nent].hash = fnv;
             ents[nent].tag = lp->tag;
             ents[nent].name = src->name;
-            ents[nent].source = readings && compact ? clarus_pack_data(&lp->p, src) : NULL;
-            ents[nent].source_size = src->size;
+            ents[nent].encoded = encoded;
+            ents[nent].encoded_size = encoded_size;
+            encoded = NULL;
             memcpy(ents[nent].sha, sha, sizeof sha);
             nent++;
 
@@ -249,8 +253,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             }
             found_off = off;
         }
+        free(encoded);
         free(compact);
-        compact = NULL;
+        encoded = compact = NULL;
         dst.offset = found_off;
         memcpy(lp->stub + sizeof(clarus_pk_header) + (size_t)s * sizeof dst, &dst, sizeof dst);
     }
@@ -337,6 +342,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     }
 
 done:
+    for (uint32_t i = 0; i < nent; i++)
+        free(ents[i].encoded);
+    free(encoded);
     free(compact);
     free(trees);
     free(refs);

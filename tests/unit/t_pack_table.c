@@ -165,6 +165,52 @@ static void test_v2(void)
     }
 }
 
+static void test_front(void)
+{
+    /* a, aa, a一, a丁, cats, catsup, z. Consecutive Chinese letters
+       share a high byte, but their whole code points differ. */
+    static const uint8_t words[] = {
+        1, 0, 'a', 0x12, 0, 'a', 0x12, 0x4e, 0, 0x12, 0x4e, 1,
+        4, 0, 'c', 0, 'a', 0, 't', 0, 's', 255, 4, 6, 0, 'u', 0, 'p', 1, 0, 'z'
+    };
+    static const char *const keys[] = { "a", "aa", "a一", "a丁", "cats", "catsup", "z" };
+    union { uint32_t align; uint8_t b[40 + sizeof words]; } data = { .b = { 0 } };
+    const clarus_pk_table *t = (const clarus_pk_table *)(const void *)data.b;
+    size_t sz = sizeof data.b;
+    put32(data.b, CLARUS_COUNT(keys));
+    put32(data.b + 4, 1);
+    put32(data.b + 8, CLARUS_PK_TABLE_V2);
+    put32(data.b + 12, 16);
+    data.b[16] = CLARUS_PK_COL_FRONT;
+    data.b[17] = 2;
+    put32(data.b + 20, 32);
+    put32(data.b + 24, 40);
+    put32(data.b + 28, sizeof words);
+    put32(data.b + 36, 12);
+    memcpy(data.b + 40, words, sizeof words);
+    bool prefix;
+    for (unsigned r = 0; r < CLARUS_COUNT(keys); r++) {
+        CHECK_EQ(clarus_pk_table_prefix(t, sz, keys[r], strlen(keys[r]), &prefix), (int)r);
+        CHECK(prefix);
+        CHECK(clarus_pk_table_cell(t, sz, r, 0, NULL) == NULL);
+    }
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "cat", 3, &prefix), -1);
+    CHECK(prefix);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "catsu", 5, &prefix), -1);
+    CHECK(prefix);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "catsux", 6, &prefix), -1);
+    CHECK(!prefix);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "b", 1, &prefix), -1);
+    CHECK(!prefix);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "\xff", 1), -1);
+    for (size_t cut = 0; cut < sz; cut++)
+        CHECK_EQ(clarus_pk_table_find(t, cut, "z", 1), -1);
+    data.b[43] = 0x23;         /* prefix longer than the previous spelling */
+    CHECK_EQ(clarus_pk_table_find(t, sz, "aa", 2), -1);
+    put32(data.b + 36, sizeof words);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "z", 1), -1);
+}
+
 int main(void)
 {
     const clarus_pk_table *t = (const clarus_pk_table *)(const void *)buf.b;
@@ -207,5 +253,6 @@ int main(void)
         CHECK(clarus_pk_table_cell(t, size, 1, 0, &len) == NULL);
     }
     test_v2();
+    test_front();
     return clarus_test_end();
 }
