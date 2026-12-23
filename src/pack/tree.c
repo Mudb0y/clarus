@@ -33,14 +33,24 @@ typedef uint16_t counts;
    small probability for repeats, including redundant and nested guards.
    Ordinary tags can take many arguments and always keep their weight. */
 enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT };
+/* Largest count state is (OP_LIMIT << 6) | OP_LIMIT. The first
+   127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
+enum { OP_STATES = 65 * OP_LIMIT + 1, HOT_MASKS = 127 };
 typedef struct guard_history {
     uint16_t open[128], all[256], available[256];
     unsigned clock;
     uint16_t log2[256], split[BOUND + 1];
     int16_t odds[SCALE];
-    int16_t bias[1024], local[1024];
-    counts next[2][1024];
+    int16_t bias[OP_STATES], local[OP_STATES];
+    counts next[2][OP_STATES];
 } guard_history;
+
+typedef struct mask_history {
+    uint64_t bits[DEPTH];
+    uint16_t feature[DEPTH];
+    counts column[64][25], exception;
+    unsigned width, index;
+} mask_history;
 
 typedef struct prediction {
     uint16_t split[64 * 64];
@@ -62,6 +72,7 @@ typedef struct prediction {
         struct {
             counts group[DEPTH / 8][128];
             guard_history history;
+            mask_history masks;
         } short_op;
     } extra;
     counts end[256][16];
@@ -81,7 +92,7 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -128,7 +139,7 @@ static void start_history(guard_history *g)
             g->log2[n++] = (uint16_t)j;
         ratio += ((ratio >> 8) * 1435u + 128u) >> 8;
     }
-    for (unsigned i = 0; i < 1024; i++) {
+    for (unsigned i = 0; i < OP_STATES; i++) {
         unsigned z = i & 63u, total = i >> 6;
         if (z > total || total > OP_LIMIT)
             continue;
@@ -589,6 +600,79 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
     return true;
 }
 
+/* A mask is introduced by an IN guard with argument 127. Earlier
+   guards on this feature often rule out entire groups of sounds.
+   A single exception bit retains any members outside that group.
+   Use only explicit IN operands. Short tests keep their dictionary
+   in a later column and need no special treatment. */
+static uint64_t read_mask(const uint8_t *src, unsigned width, unsigned id)
+{
+    uint64_t mask = 0;
+    unsigned start = id * width;
+    for (unsigned j = 0; j < width;) {
+        unsigned bit = start + j, shift = bit % 8;
+        mask |= (uint64_t)(src[bit / 8] >> shift) << j;
+        j += 8 - shift;
+    }
+    return mask & (UINT64_MAX >> (64 - width));
+}
+
+static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s, uint64_t allowed)
+{
+    mask_history *m = &p->extra.short_op.masks;
+    unsigned start = m->index * m->width;
+    uint64_t mask = c->src ? 0 : read_mask(s->mask_src, m->width, m->index);
+    unsigned ones = 0, history = 0, n = 0;
+
+    m->index++;
+    if (allowed != UINT64_MAX && bit(c, &m->exception, NULL, NULL, 0, 0, (mask & ~allowed) != 0))
+        allowed = UINT64_MAX;
+    for (unsigned j = 0; j < m->width; j++) {
+        if (!((allowed >> j) & 1u))
+            continue;
+        counts *base = m->column[j];
+        /* floor(12 * (ones + 1) / (n + 2)) with one prior observation
+           of each bit. Rounding up the reciprocal adds less than 1/65. */
+        unsigned density = (3u * (ones + 1u) * (p->reciprocal[n + 2] + 1u)) >> 17;
+        unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
+                         base + 9 + (history & 15u), base, 4, 16, (unsigned)(mask >> j) & 1u);
+        if (c->src && v) {
+            unsigned pos = start + j;
+            mask |= (uint64_t)1 << j;
+            s->mask_dst[pos / 8] |= (uint8_t)(1u << (pos % 8));
+        }
+        ones += v;
+        history = (history << 1) | v;
+        n++;
+    }
+    return mask;
+}
+
+static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
+                          unsigned depth, unsigned feature, uint32_t arg)
+{
+    mask_history *m = &p->extra.short_op.masks;
+    unsigned pos = depth - 1;
+    m->feature[pos] = (uint16_t)feature;
+    if (arg == HOT_MASKS) {
+        if (m->index >= s->mask_count)
+            return false;
+        uint64_t allowed = UINT64_MAX;
+        for (unsigned i = 0; i < pos; i++) {
+            unsigned parent = p->parent[i];
+            if ((parent & 127u) < 8 && m->feature[i] == feature)
+                allowed &= (parent & 128u) ? m->bits[i] : ~m->bits[i];
+        }
+        m->bits[pos] = next_mask(c, p, s, allowed);
+    } else {
+        unsigned id = arg > HOT_MASKS ? arg - 1 : arg;
+        if (id >= m->index)
+            return false;
+        m->bits[pos] = read_mask(c->src ? s->mask_dst : s->mask_src, m->width, id);
+    }
+    return !c->failed;
+}
+
 /* Bit 7 of a saved opcode marks a pending second child. After a leaf,
    pop finished tests and move to the next pending child (or next root). */
 static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
@@ -600,6 +684,20 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         return false;
     if (c->src && s->nodes)
         memset(s->data[TREE_SHAPE], 0, s->size[TREE_SHAPE]);
+    if (c->scoped) {
+        mask_history *m = &p->extra.short_op.masks;
+        m->width = s->mask_bits ? s->mask_bits : s->slim ? 48u : 64u;
+        if (!c->discount || s->mask_count <= HOT_MASKS || s->mask_bits > 63 ||
+            s->mask_count > (UINT32_MAX - 7u) / m->width ||
+            (c->src ? !s->mask_dst : !s->mask_src))
+            return false;
+        if (c->src)
+            memset(s->mask_dst, 0, (m->width * s->mask_count + 7u) / 8u);
+        while (m->index < HOT_MASKS && !c->failed)
+            (void)next_mask(c, p, s, UINT64_MAX);
+        if (c->failed)
+            return false;
+    }
     for (uint32_t i = 0; i < s->nodes; i++) {
         uint8_t *byte = s->data[TREE_SHAPE] + i / 8u;
         unsigned shift = 7u - i % 8u;
@@ -660,22 +758,35 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
                 tail = ARG + type * 128u + 96u + (feat & 31u);
             }
 
+            uint32_t set = 0;
             for (unsigned j = 0; ; j++) {
                 counts *shared = c->pooled && !j ? p->argument[type] : NULL;
 
                 if (!field(c, p->byte[context], shared, s, TREE_IN + type, &arg) ||
                     (j == 4 && arg > 15))
                     return false;
+                if (c->scoped && !type)
+                    set |= (uint32_t)(arg & 127u) << (7 * j);
                 if (arg < 128)
                     break;
                 context = tail;
+            }
+            if (c->scoped && !type) {
+                /* Keep extended features disjoint from local tags 0..6. */
+                unsigned field_id = feat + ((op & mask) == mask ? mask : 0u);
+                if (!remember_mask(c, p, s, depth, field_id, set))
+                    return false;
             }
         }
     }
     for (unsigned k = TREE_OP; k < TREE_STREAMS; k++)
         if (s->size[k])
             return false;
-    return depth == 0 && (!s->mask_count || direct_masks(c, p, s));
+    if (depth != 0)
+        return false;
+    if (c->scoped)
+        return p->extra.short_op.masks.index == s->mask_count;
+    return !s->mask_count || direct_masks(c, p, s);
 }
 
 #ifdef CLARUS_HOST_TOOL
@@ -688,7 +799,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
        and optionally a five-bit step per leaf. */
     uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
     if (streams.mask_count)
-        decisions += 64u * ((uint64_t)streams.mask_count + 1u);
+        decisions += 65u * ((uint64_t)streams.mask_count + 1u);
     for (unsigned i = 0; i < TREE_STREAMS; i++)
         decisions += 8u * (uint64_t)streams.size[i];
     if (capacity < 4 || decisions > SIZE_MAX / sizeof(uint16_t))
@@ -700,6 +811,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.branch = rules->branch;
         c.by_depth = rules->by_depth;
         c.discount = rules->discount;
+        c.scoped = rules->scoped;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -751,6 +863,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         if (c.discount)
             mode = FEATURE_TAIL | (c.feature_tail ? BRANCH : 0u);
         dst[0] = (uint8_t)(128u | mode | c.nstep);
+        if (c.scoped)
+            dst[header] |= 128u;
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[1 + i * 2] = (uint8_t)c.step[i];
             dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
@@ -794,7 +908,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
     unsigned modes = streams.guard_index ? 6u : streams.indexed ? 4u : 3u;
 
     if (streams.guard_index && streams.dense && streams.compact && streams.indexed)
-        modes += 2;
+        modes += streams.mask_count > HOT_MASKS ? 4u : 2u;
     for (unsigned mode = 0; candidate && mode < modes; mode++) {
         clarus_tree_rules trial = *rules;
 
@@ -803,6 +917,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
         trial.pooled = mode >= 2;
         trial.by_depth = mode >= 4;
         trial.discount = mode >= 6;
+        trial.scoped = mode >= 8;
         trial.feature_tail = mode >= 3 && (mode & 1u);
         trial.before_branch = size;
         size_t n = encode(streams, candidate, size, NULL, &trial);
@@ -855,6 +970,12 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
     }
     for (unsigned i = 0; i < 4; i++)
         c.state = (c.state << 8) | src[c.pos++];
+    /* In discount mode the spare state bit marks masks introduced
+       with the guards that use them. The steps header is unchanged. */
+    if (c.discount && (c.state & 0x80000000u)) {
+        c.scoped = true;
+        c.state &= 0x7fffffffu;
+    }
     if (c.state < BASE || c.state >= (BASE * 256u))
         return CLARUS_E_DATA;
     prediction *p = new_model(&c);

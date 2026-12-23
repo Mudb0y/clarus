@@ -1038,6 +1038,56 @@ static void test_guard_discount(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_masks_in_scope(void)
+{
+    /* Nine-bit sound groups. The first is 0x103. In the matching
+       branch group 127 is a subset (0x101), but 128 needs an
+       exception (5). Group 129 is 4 on the opposite branch. The
+       final argument reuses 127 through a two-byte index. */
+    static const uint8_t encoded[] = {
+        0xB0, 0xA2, 0xD8, 0x1D, 0x10, 0x2E, 0x31, 0xA8, 0x6C, 0xE5, 0x3B, 0xFF,
+        0xB1, 0x25, 0x0E, 0x5C, 0x62, 0x30, 0xAC, 0x03, 0x34, 0x87
+    };
+    static const uint8_t expected[147] = {
+        [0] = 3, [1] = 1, [142] = 128, [143] = 128, [144] = 5, [145] = 8
+    };
+    static const uint8_t args[] = { 0, 127, 127, 127, 128, 1 };
+    uint8_t shape[2], op[5], in[6], leaf[6], masks[148];
+    clarus_tree_streams streams = {
+        .nodes = 11, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, in, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, sizeof in, 0, 0, sizeof leaf },
+        .mask_count = 130, .mask_bits = 9, .mask_dst = masks
+    };
+    memset(masks, 0xFF, sizeof masks);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(masks, expected, sizeof expected) == 0);
+    CHECK_EQ(masks[147], 255);
+    CHECK_EQ(shape[0], 0x1C);
+    CHECK_EQ(shape[1], 0xE0);
+    CHECK(memcmp(in, args, sizeof in) == 0);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], 128);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], 0);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    streams.mask_count = 131;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = 129;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = 127;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = UINT32_MAX;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = 130;
+    streams.mask_bits = 64;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_bits = 9;
+    streams.mask_dst = NULL;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
    Feature 251 uses an extended opcode and the counts cross the
    adaptation threshold several times. */
@@ -1268,9 +1318,17 @@ static void test_kana_endings(void)
         FMODE_COST_DELTA, FMODE_KANA_ENDING, FMODE_GROUPED_TAIL
     };
     static const uint8_t kana[] = { 128, 75, 65, 129, 0, 145, 254, 3, 2 };
+    static const uint8_t parts[] = {
+        4, 0, 6, 0, 128, 0xcd, 0x30, 2, 19, 128, 3, 0x35,
+        1, 1, 1, 2,
+        128 + 77, 128 + 79, 128 + 98, 128 + 75, 128 + 75, 65,
+        KANA_DEFAULT + 1, KANA_DEFAULT, KANA_LITERAL, KANA_LIST,
+        3, 75, 65, 98, 0, 0, 0
+    };
     enum { FIELDS = 67 + sizeof sorted, MAP = FIELDS + sizeof modes, COST = MAP + 8 + 2 * SEMIPIPE_CODES,
-           PAGE = COST + 8 + 2 * SEMIPIPE_CLASSES, TAIL = PAGE + 4 + sizeof kana };
-    uint8_t cf[TAIL + 20] = { 0 }, raw[120] = { 0 }, out[120];
+           PAGE = COST + 8 + 2 * SEMIPIPE_CLASSES, TAIL = PAGE + 4 + sizeof kana,
+           FIRST = TAIL + 20, SECOND = FIRST - sizeof kana + sizeof parts };
+    uint8_t cf[SECOND] = { 0 }, raw[120] = { 0 }, out[120];
 
     put32(raw, 4);
     put32(raw + 4, 2);
@@ -1294,7 +1352,7 @@ static void test_kana_endings(void)
     put32(cf + 4, 1);
     cf[8] = CLARUS_PK_CODEC_TABLE_V2;
     put32(cf + 9, 68 + sizeof words);
-    put32(cf + 13, sizeof cf - 17);
+    put32(cf + 13, FIRST - 17);
     memcpy(cf + 17, raw, 48);
     cf[65] = TCOL_BLOCKED_SORTED;
     cf[66] = TCOL_BLOCKED_SEMIPIPE;
@@ -1308,7 +1366,7 @@ static void test_kana_endings(void)
     put16(cf + TAIL + 4, 1);
     put16(cf + TAIL + 8, 2);
     cf[TAIL + 10] = cf[TAIL + 11] = '|';
-    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+    fuzz_cf01(cf, FIRST, raw, sizeof raw, 500);
 
     /* Missing pair, invalid literal, prefix longer than the previous
        reading, non-kana ending, short escape, nonexistent pair slot. */
@@ -1316,28 +1374,19 @@ static void test_kana_endings(void)
     for (unsigned i = 0; i < CLARUS_COUNT(bad); i++) {
         unsigned at = PAGE + 4 + bad[i][0];
         cf[at] = bad[i][1];
-        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        CHECK_EQ(clarus_pk_unfilter(cf, FIRST, out, sizeof out), CLARUS_E_DATA);
         cf[at] = kana[bad[i][0]];
     }
 
     /* The same readings, this time using lists for ネ, ハ, モ, 日.
        Choose the second option ニチ for 日 and reuse that choice in
        the same position. A literal leaves the previous choices intact. */
-    static const uint8_t parts[] = {
-        4, 0, 6, 0, 128, 0xcd, 0x30, 2, 19, 128, 3, 0x35,
-        1, 1, 1, 2,
-        128 + 77, 128 + 79, 128 + 98, 128 + 75, 128 + 75, 65,
-        KANA_DEFAULT + 1, KANA_DEFAULT, KANA_LITERAL, KANA_LIST,
-        3, 75, 65, 98, 0, 0, 0
-    };
-    uint8_t mapped[sizeof cf - sizeof kana + sizeof parts];
-    memcpy(mapped, cf, PAGE);
-    put32(mapped + 13, sizeof mapped - 17);
-    mapped[FIELDS + 8] = FMODE_KANA_PARTS;
-    put32(mapped + PAGE, sizeof parts);
-    memcpy(mapped + PAGE + 4, parts, sizeof parts);
-    memcpy(mapped + PAGE + 4 + sizeof parts, cf + TAIL, sizeof cf - TAIL);
-    fuzz_cf01(mapped, sizeof mapped, raw, sizeof raw, 1600);
+    memmove(cf + PAGE + 4 + sizeof parts, cf + TAIL, FIRST - TAIL);
+    put32(cf + 13, SECOND - 17);
+    cf[FIELDS + 8] = FMODE_KANA_PARTS;
+    put32(cf + PAGE, sizeof parts);
+    memcpy(cf + PAGE + 4, parts, sizeof parts);
+    fuzz_cf01(cf, SECOND, raw, sizeof raw, 1600);
 
     /* Missing key, overflowing key gap, bad count, missing fragment
        start, position outside the spelling, unknown rank and bad tail. */
@@ -1347,9 +1396,9 @@ static void test_kana_endings(void)
     };
     for (unsigned i = 0; i < CLARUS_COUNT(invalid); i++) {
         unsigned at = PAGE + 4 + invalid[i][0];
-        mapped[at] = invalid[i][1];
-        CHECK_EQ(clarus_pk_unfilter(mapped, sizeof mapped, out, sizeof out), CLARUS_E_DATA);
-        mapped[at] = parts[invalid[i][0]];
+        cf[at] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, SECOND, out, sizeof out), CLARUS_E_DATA);
+        cf[at] = parts[invalid[i][0]];
     }
 }
 
@@ -2433,6 +2482,7 @@ int main(void)
     test_bit_rows(true);
     test_short_guards();
     test_guard_discount();
+    test_masks_in_scope();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();

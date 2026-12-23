@@ -460,6 +460,34 @@ dumps, 576 voice cases, 150 stage traces and five kernel speech
 hashes matched. The decoder tests include nested repeats, the
 maximum depth and every truncated prefix of both new tags.
 
+#### Sharing sound-group conditions
+
+After a rule restricts a feature to vowels, a later test on the
+same feature often lists just a few of those vowels. The compressor
+[uses this restriction](FORMATS.md#59-compiled-clm-layout) to skip
+categories outside the earlier group. The opposite branch uses its
+complement. If the later group contains even one excluded category,
+an exception bit brings back the full width. This preserves the
+entire group, including members that cannot affect the current rule.
+
+Among 142,293 masks in 30 compressed sections, the explicit guards
+constrained 60,601 introductions. Only 32 needed the exception.
+Of 987,845 excluded positions, 162 were set. Adding the short guards
+would identify 82,783 more positions but would require decoding
+their dictionary earlier. Four bits of membership history came
+within 850 bytes of the best five-bit trial and left enough scratch
+space for the open groups. The compiler compares complete sections,
+including the original mask encoding, before choosing.
+
+All 30 sections used the new encoding. Against `9935e05`, compressed
+instruction streams including masks fell from 3,039,741 to
+2,998,861 bytes and family data from 7,470,915 to 7,430,546.
+The Linux library fell from 8,476,424 to 8,437,768. Across six
+paired rounds pinned to one CPU with 16 repeats, summed first-use
+CPU went from 1,967 to 1,989 ms and warm CPU from 76.28 to
+74.76 ms. All expanded sections and diagnostic dumps matched,
+as did all voice, trace and kernel speech comparisons.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

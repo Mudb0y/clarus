@@ -764,8 +764,9 @@ is invalid elsewhere. With bit 6 set, bit 5 enables feature-specific
 argument continuations on formats 4–15. With bit 6 clear, bit 5
 selects open-guard discounts on dense guard-indexed sections. In
 that case bit 4 selects feature-specific continuations. All other
-uses of bit 5 are invalid. An ordinary rANS state always has bit 7
-of its first byte clear. The compiler compares all applicable encodings including the
+uses of bit 5 are invalid. An ordinary rANS state has bit 7 of its first byte clear. In discount mode
+that bit marks masks introduced with their guards. Clear it before
+checking the initial state. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
 
@@ -884,7 +885,7 @@ otherwise. The exact rounding of both tables is in `start_history`.
 An empty side still has a positive frequency. These estimates affect
 compression only.
 
-**Direct masks.** For formats 7–14, `CLM2` and `TREE` store masks as byte
+**Direct masks.** Without the state flag, for formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use
 six columns. Formats 7–10 and 14 use eight. Byte zero of every mask
 comes first, then byte one of every mask and so on. There is no separate
@@ -915,6 +916,31 @@ column number `j`, starting at zero, blend three estimates in order.
 Both blends use the shared prediction formula with weight 12. All
 three counts start fresh after the instructions and update after
 each membership bit. The same scratch space serves both passes.
+
+**Masks introduced with their guards.** With the state flag set,
+read the first 127 masks before the first instruction. Use the
+declared width in format 15 and the complete 48 or 64 bits otherwise.
+There is no union bitmap. Each explicit IN operand of 127 introduces
+one more mask, in order, immediately after the operand. Smaller
+operands are literal indices. Larger ones mean the operand minus one
+and must refer to an earlier mask. The decoder requires at least
+128 masks and exactly the declared number of introductions.
+
+Begin with every category allowed. Intersect the masks of all open
+explicit IN guards on the same feature. Take the complement for an
+open guard on its second side. Match the seven local feature tags
+directly and keep extended feature numbers separate. Short guards
+play no part in this step. If the intersection of 64-bit words is
+not all ones, read one exception bit with its own count pair. A one
+restores the full width for this mask.
+
+Visit just the allowed bits, leaving all others zero. Start with
+empty history for each mask. After `n` allowed bits with `k` ones,
+use the smaller of 7 and `floor(12 (k+1)/(n+2))` as the density
+group. Mix the column prior with the density group at weight 4,
+then with the last four allowed bits at weight 16. The decoder
+keeps counts across all masks in the section. The temporary counts
+and active masks fit in the original branch workspace.
 
 **Earlier set representations.** In formats 2–6, `TREE_SETS` derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
