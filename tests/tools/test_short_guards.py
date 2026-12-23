@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from compare_packs import ordered_rows
+from compare_packs import check_vectors, ordered_rows, other_output
 from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_offsets, expand_pages, expand_slim
 
 
@@ -42,6 +42,40 @@ def assemble(tables, version):
 
 
 class ShortGuards(unittest.TestCase):
+    def test_release_checks(self):
+        # A form with a positional input, then a record check on feature 7.
+        data = bytes([2, 0, 1, 3, 5, 0, 1, 1, 7, 4, 2, 3])
+        rows = list(check_vectors(data, [4, 17], [b'a', b'b']))
+        self.assertEqual(rows, [('check', 0, 1, b'\x03', -3, 0),
+                                ('check', 1, 1, b'\x07\x04', b'b', 3)])
+        moved = data[:-2] + bytes([0, 3])
+        self.assertEqual(rows, list(check_vectors(moved, [4, 17], [b'b', b'a'])))
+        self.assertNotEqual(rows, list(check_vectors(data[:-1] + bytes([1]), [4, 17], [b'a', b'b'])))
+        with self.assertRaisesRegex(ValueError, 'check record'):
+            list(check_vectors(data, [4, 17], [b'a']))
+        with self.assertRaisesRegex(ValueError, 'unaccounted check'):
+            list(check_vectors(data + b'!', [4, 17], [b'a', b'b']))
+
+    def test_release_guards(self):
+        def guarded(index, members):
+            words = bytes([90, 100, 1, 1, 3, 1, index, 0, 0, 1, 0, 0])
+            return other_output(6, 0, 3, 2, words, members, [])
+
+        reference = guarded(0, [(3, 5), (4,)])
+        self.assertEqual(reference, guarded(1, [(4,), (3, 5)]))
+        self.assertNotEqual(reference, guarded(1, [(3, 5), (4,)]))
+
+    def test_release_selectors(self):
+        records = [b'first', b'second']
+        self.assertEqual(other_output(7, 1, 6, 1, b'', [], records), (b'second', 6))
+        header = bytes([128, 0, 1, 1])
+        self.assertEqual(other_output(8, 0, 2, 1, header + bytes([0, 1, 0, 0]), [], records),
+                         (b'second', bytes(2)))
+        self.assertEqual(other_output(12, 0, 2, 1, header + bytes([1, 2, 0, 0]), [], records),
+                         (b'second', bytes(2)))
+        with self.assertRaisesRegex(ValueError, 'unsupported companion'):
+            other_output(12, 0, 2, 1, header + bytes([1, 3, 0, 0]), [], records)
+
     def test_compare_guards_and_record_contents(self):
         def rows(mask, guard, answers, records):
             code = guard + answers

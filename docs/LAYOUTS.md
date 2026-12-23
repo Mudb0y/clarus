@@ -406,7 +406,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–9.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–12.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides
@@ -1312,6 +1312,16 @@ all compiled ordered programs after resolving guard dictionaries,
 single-member sets, record IDs and local answers. This mode checks
 the ordered programs only. The default compares all sections byte
 for byte except manifests.
+
+Use `--compare-release` instead of `--compare-rows` to include the rest
+of each pack in the comparison. It checks the feature and time-form
+tables, each other output in order and all embedded check inputs,
+expected answers and diagnostic entries. It resolves guard sets,
+accent records and the constant record selectors in these 45 sections.
+It rejects other selector shapes. The remaining 257 sections, including
+the English spelling models, must match byte for byte. Manifests
+can differ when input files change. Run the compiler checks as well
+to validate the lookup indexes in each build.
 
 Run `python3 tools/dev/layout.py --check-entries` with Python 3.10 or later.
 It checks all 45 layout digests, output names and answer counts, then
