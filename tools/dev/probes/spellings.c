@@ -18,6 +18,10 @@
 
 static unsigned calls;
 static bool disable;
+#ifdef CLARUS_TRIAL_SPELLING
+static en_dialect trial_dialect;
+int trial_spell(const uint8_t *, size_t, en_dialect, const clarus_lt_sink *);
+#endif
 
 typedef int spelling_exec(const clarus_lt_view *, const uint8_t *, size_t, uint32_t,
                           const clarus_lt_sink *, clarus_lts_info *);
@@ -31,7 +35,14 @@ int __wrap_clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size
     calls++;
     if (disable)
         return CLARUS_E_LIMIT;
+#ifdef CLARUS_TRIAL_SPELLING
+    (void)v;
+    (void)budget;
+    (void)info;
+    return trial_spell(letters, n, trial_dialect, sink);
+#else
     return __real_clarus_g2p_exec(v, letters, n, budget, sink, info);
+#endif
 }
 
 /* Run the spelling stage on known words. Keep the same English
@@ -89,6 +100,11 @@ int main(int argc, char **argv)
     char line[256];
     int result = 0;
 
+#ifdef CLARUS_TRIAL_SPELLING
+    if (argc < 2 || (strcmp(argv[1], "en-US") && strcmp(argv[1], "en-GB")))
+        return 1;
+    trial_dialect = !strcmp(argv[1], "en-GB") ? EN_GB : EN_US;
+#endif
     if (argc == 3 && !strcmp(argv[2], "--isolated"))
         return isolated(argv[1]);
     if (argc != 2 && !(argc == 3 && !strcmp(argv[2], "--disable")))

@@ -51,9 +51,15 @@ def affixed():
             yield spelling + stem if group == "[prefixes]" else stem + spelling
 
 
-def build(prefix, output):
+def build(prefix, output, *, trial=False):
     cc = shlex.split(os.environ.get("CC", "cc"))
-    subprocess.run([*cc, "-std=c11", "-DCLARUS_RULE_VM", "-I", ROOT / "include", "-I", ROOT / "src",
+    experiment = []
+    if trial:
+        from compile_spelling import generate
+        generate(output.parent)
+        experiment = ["-DCLARUS_TRIAL_SPELLING", "-I", output.parent,
+                      ROOT / "tools/dev/probes/spelling_rules.c"]
+    subprocess.run([*cc, "-std=c11", "-Os", *experiment, "-DCLARUS_RULE_VM", "-I", ROOT / "include", "-I", ROOT / "src",
                     "-Wl,--wrap=clarus_g2p_exec", ROOT / "tools/dev/probes/spellings.c",
                     prefix / "lib/libclarus-static.a", "-pthread", "-o", output], check=True)
     return output
@@ -90,21 +96,26 @@ def compare(before, after, tag, name, words):
         print(f"{tag} {changed} case readings changed when disabling the fallback")
 
 
+def samples():
+    rng = random.Random(3141)
+    for locale, tag in (("enus", "en-US"), ("engb", "en-GB")):
+        yield tag, "cases", cases(locale)
+        yield tag, "affixes", list(affixed())
+        generated = ["".join(rng.choices(string.ascii_lowercase, k=rng.randint(3, 19)))
+                     for _ in range(1600)]
+        yield tag, "generated", generated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
-    rng = random.Random(3141)
     with tempfile.TemporaryDirectory() as tmp:
         before = build(args.reference, Path(tmp) / "before")
         after = build(args.candidate, Path(tmp) / "after")
-        for locale, tag in (("enus", "en-US"), ("engb", "en-GB")):
-            compare(before, after, tag, "cases", cases(locale))
-            compare(before, after, tag, "affixes", list(affixed()))
-            generated = ["".join(rng.choices(string.ascii_lowercase, k=rng.randint(3, 19)))
-                         for _ in range(1600)]
-            compare(before, after, tag, "generated", generated)
+        for tag, name, words in samples():
+            compare(before, after, tag, name, words)
 
 
 if __name__ == "__main__":

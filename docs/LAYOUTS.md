@@ -1012,6 +1012,25 @@ have their own rules and data.
   Neither locale resorted to letter names on this sample. CPU time per
   word includes the shared word routine and excludes setup and file I/O.
 
+  Run `python3 -B tools/dev/bench_spelling.py zig-out --method both --usage`
+  to try the [English rules](../tools/dev/spelling/english.rules) in
+  the same probe. A [small compiler](../tools/dev/compile_spelling.py)
+  groups patterns by initial letter and interns their contexts and
+  readings. For example, `[a]ss A/x a/x` reads an a before double s
+  as A in the US or a in Britain, reducing either to x when unstressed.
+  The first matching rule consumes just the bracketed letters. A leading
+  exclamation mark gives a whole stem with explicit stress. Only the
+  experimental executable links the [reader](../tools/dev/probes/spelling_rules.c).
+  To run its native examples use
+  `CLARUS_PREFIX=zig-out python3 -B tests/tools/test_bench_spelling.py`.
+
+  With the first vowel stressed, 160 grapheme rules and 27 exceptions
+  matched 22.46% of US and 24.41% of British development readings in
+  full. In a separate pass with normal dictionary and morphology
+  enabled, 49 of 73 US and 37 of 64 British case readings that reached
+  the fallback changed. All 15,106 inputs retained their original call
+  counts and all readings that bypassed the fallback matched.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores

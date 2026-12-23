@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 from zlib import crc32
 
-from compare_spellings import ROOT, build
+from compare_spellings import ROOT, build, read, samples
 
 LOCALES = (("enus", "en-US"), ("engb", "en-GB"))
 READING = re.compile(r"(?:\.[012][A-Za-z@?]+)+")
@@ -134,23 +134,46 @@ def score(words, dictionary, rows, show=0):
     return result
 
 
+def usage(network, rules):
+    """Run the actual front end. Changes must be confined to fallback users."""
+    print("locale\tsample\twords\tfallback\tchanged")
+    for tag, name, words in samples():
+        original, candidate = read(network, tag, words), read(rules, tag, words)
+        calls = changed = 0
+        for word, (count, before), (trial, after) in zip(words, original, candidate, strict=True):
+            if count != trial or (not count and before != after):
+                raise ValueError(f"{tag} {word!r} changed outside the spelling fallback")
+            calls += count > 0
+            changed += before != after
+        print(tag, name, len(words), calls, changed, sep="\t", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path)
     parser.add_argument("--sample", choices=["development", "evaluation", "all"], default="development")
+    parser.add_argument("--method", choices=["network", "rules", "both"], default="network")
+    parser.add_argument("--usage", action="store_true", help="also compare normal fallback users with --method both")
     parser.add_argument("--limit", type=int, help="maximum spellings per locale")
     parser.add_argument("--show", type=int, default=0, help="print this many mismatches per locale")
     args = parser.parse_args()
     if (args.limit is not None and args.limit < 1) or args.show < 0:
         parser.error("--limit must be positive and --show must be nonnegative")
+    if args.usage and args.method != "both":
+        parser.error("--usage requires --method both")
     print("locale\tmethod\twords\texact%\tphones%\tsyllables%\tstress%\tphone_error%\tspelled\tus/word")
     with tempfile.TemporaryDirectory() as tmp:
-        probe = build(args.prefix, Path(tmp) / "spelling")
+        methods = ["network", "rules"] if args.method == "both" else [args.method]
+        probes = {name: build(args.prefix, Path(tmp) / name, trial=name == "rules")
+                  for name in methods}
         for locale, tag in LOCALES:
             reference = lexicon(locale)
             words = sample_words(reference, args.sample, args.limit)
-            readings, elapsed = isolated(probe, tag, words)
-            score(words, reference, readings, args.show).report(tag, "network", elapsed)
+            for method, probe in probes.items():
+                readings, elapsed = isolated(probe, tag, words)
+                score(words, reference, readings, args.show).report(tag, method, elapsed)
+        if args.usage:
+            usage(probes["network"], probes["rules"])
 
 
 if __name__ == "__main__":

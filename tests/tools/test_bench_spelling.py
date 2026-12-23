@@ -1,12 +1,16 @@
 """Run with python3 -B tests/tools/test_bench_spelling.py from the checkout."""
 
+import os
 from pathlib import Path
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from bench_spelling import Reading, distance, isolated, sample_words, score
+from bench_spelling import Reading, distance, isolated, sample_words, score, usage
+from compare_spellings import build
+from compile_spelling import LETTERS, RULES, compile_rules
 
 
 class SpellingEvaluation(unittest.TestCase):
@@ -53,6 +57,65 @@ class SpellingEvaluation(unittest.TestCase):
             command.return_value = bad
             with self.assertRaises(ValueError):
                 isolated("probe", "en-US", ["cat"])
+
+    @patch("builtins.print")
+    @patch("bench_spelling.samples", return_value=[("en-US", "cases", ["word"])])
+    @patch("bench_spelling.read")
+    def test_usage_rejects_unrelated_changes(self, read, samples, quiet):
+        for count, other in [(0, 0), (1, 0), (2, 1)]:
+            read.side_effect = [[(count, b"a")], [(other, b"b")]]
+            with self.assertRaises(ValueError):
+                usage("original", "candidate")
+
+
+class SpellingCompiler(unittest.TestCase):
+    defaults = "\n".join(f"[{c}] k" for c in LETTERS)
+
+    def test_rules(self):
+        data = compile_rules(RULES.read_text(encoding="ascii"))
+        self.assertIn("struct grapheme steps[]", data)
+        self.assertEqual(data, compile_rules(RULES.read_text(encoding="ascii")))
+
+    def test_invalid_programs(self):
+        for rule in ("Q[a] V", "[aa] $$", "[aa] a/k", "[xx] k i", "[xx] @", "[ee] x//x",
+                     "a^b[c] d", "X abb\nX ee", "!one p0t", "!one 1z", "!a a1a\n!a a1a",
+                     "^[kn] n\n^[kn] k", "[a] i\n[aa] i"):
+            with self.subTest(rule=rule), self.assertRaises(ValueError):
+                compile_rules(rule + "\n" + self.defaults)
+        with self.assertRaisesRegex(ValueError, "no default"):
+            compile_rules("[xyz] z")
+
+    def test_contexts(self):
+        source = "F eiy\n^a[cc]F ks\n[mb]$ m\n[u]e$ u yu\n[r]V r\n"
+        with self.assertRaisesRegex(ValueError, "undefined"):
+            compile_rules(source + self.defaults)
+        compile_rules("V aeiou\n" + source + self.defaults)
+
+
+@unittest.skipUnless(os.environ.get("CLARUS_PREFIX"), "set CLARUS_PREFIX to a native install")
+class SpellingProbe(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.probe = build(Path(os.environ["CLARUS_PREFIX"]), Path(tmp.name) / "probe", trial=True)
+
+    def verify(self, tag, examples):
+        rows, _ = isolated(self.probe, tag, list(examples))
+        self.assertEqual([(r.marked, spelled) for r, spelled in rows],
+                         [(expected, False) for expected in examples.values()])
+
+    def test_stems(self):
+        common = {"might": ".1mYt", "cheap": ".1Cip", "knife": ".1nYf", "wring": ".1rIG",
+                  "book": ".1bUk", "once": ".1wHns", "first": ".1fRst", "write": ".1rYt"}
+        self.verify("en-US", dict(common, grass=".1grAs", butter=".1bH.0tR", little=".1lI.0txl",
+                                  car=".1kar", dare=".1dEr", clock=".1klak"))
+        self.verify("en-GB", dict(common, grass=".1gras", butter=".1bH.0tx", little=".1lI.0tL",
+                                  car=".1ka", dare=".1dEx", clock=".1kl@k"))
+
+    def test_letter_fallback(self):
+        rows, _ = isolated(self.probe, "en-US", ["sss"])
+        self.assertTrue(rows[0][1])
 
 
 if __name__ == "__main__":
