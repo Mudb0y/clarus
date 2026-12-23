@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import struct
 
-from bench_branches import expand_guards, expand_masks
+from bench_branches import expand_guards, expand_masks, expand_pages
 from compare_speech import SAMPLES
 from compare_stages import language_code
 
@@ -78,6 +78,8 @@ def main():
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
                        help="expand direct masks to format 6 before byte comparison")
+    group.add_argument("--expand-pages", dest="expand", action="store_const", const=expand_pages,
+                       help="expand page-relative indexes to format 7 before byte comparison")
     args = parser.parse_args()
     try:
         compare(packs(args.reference, args.reference_root), packs(args.candidate, args.candidate_root), args.expand)

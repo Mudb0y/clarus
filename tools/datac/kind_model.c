@@ -2388,6 +2388,7 @@ static uint8_t *write_model(model *m, size_t *size)
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
     bool rows = false, compact = false;
+    uint32_t format = CLARUS_CLM_FORMAT;
     clm_guard dictionary[CLM_SHORT_COUNT];
 
     for (int i = 0; i < m->nout; i++)
@@ -2636,16 +2637,27 @@ static uint8_t *write_model(model *m, size_t *size)
             row_off[i] = b.n[CLM_T_NODE];
             row_start[i] = ordinal;
             write_rows(&b, m, o, set_remap);
-            uint32_t before = clm_row_words(ordinal);
             ordinal += 2u * (uint32_t)o->nleaf - 1u;
             if (o->select)
-                o->select->program_bytes = b.n[CLM_T_NODE] - row_off[i] + 4u * (clm_row_words(ordinal) - before);
+                o->select->program_bytes = b.n[CLM_T_NODE] - row_off[i];
         }
         if (rows) {
             compact = shorten_rows(m, &b, row_off, dictionary);
-            uint32_t words = clm_row_words(ordinal);
+            format = compact ? CLARUS_CLM_FORMAT_SHORT : CLARUS_CLM_FORMAT_ROWS;
+            uint32_t words = clm_row_words(format, ordinal);
             uint8_t *index = blob_add(&b, CLM_T_YES, words);
-            if (!clarus_clm_row_index(b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words))
+            if (compact && pack_masks(dc, &b)) {
+                format = CLARUS_CLM_FORMAT_MASKS;
+                uint32_t small = clm_row_words(CLARUS_CLM_FORMAT_PAGES, ordinal);
+                /* An unusually deep program keeps the full-width index. */
+                if (small < words && clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES,
+                        b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, small)) {
+                    format = CLARUS_CLM_FORMAT_PAGES;
+                    b.n[CLM_T_YES] = small;
+                }
+            }
+            if (format != CLARUS_CLM_FORMAT_PAGES &&
+                !clarus_clm_row_index(format, b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words))
                 ERR(m, 0, "could not index ordered rules");
         }
 
@@ -2722,6 +2734,10 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = row_off[i];
                 eo->b = row_start[i];
                 eo->c = (uint32_t)o->nleaf;
+                if (o->select) {
+                    uint32_t end = eo->b + 2u * eo->c - 1u;
+                    o->select->program_bytes += 4u * (clm_row_words(format, end) - clm_row_words(format, eo->b));
+                }
                 if (!o->select && m->f->expected)
                     eo->source = CLM_SOURCE_EXPECTED;
                 else if (!o->select && !m->inline_rows && !m->layout)
@@ -2766,9 +2782,6 @@ static uint8_t *write_model(model *m, size_t *size)
         }
     }
 
-    uint32_t format = rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
-    if (compact)
-        format = pack_masks(dc, &b) ? CLARUS_CLM_FORMAT_MASKS : CLARUS_CLM_FORMAT_SHORT;
     for (int t = 0; t < CLM_T_N; t++)
         at += ((size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
@@ -3509,7 +3522,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     }
     for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
         printf("set %u", (unsigned)i);
-        if (h->format == CLARUS_CLM_FORMAT_MASKS) {
+        if (clm_mask_format(h->format)) {
             const uint32_t *masks = TABP(h, CLM_T_SET, uint32_t);
             static const int32_t extra[] = { -2, -1, 65533, 65534, 65535 };
             for (int32_t v = 0; v < CLM_MASK_LIMIT; v++)

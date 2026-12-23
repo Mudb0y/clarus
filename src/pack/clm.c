@@ -183,7 +183,7 @@ static bool check_uses(checker *k, clarus_clm_schema schema, void *ctx)
 
 static bool check_sets(const clm_hdr *h)
 {
-    if (h->format == CLARUS_CLM_FORMAT_MASKS)
+    if (clm_mask_format(h->format))
         return COUNT(h, CLM_T_BITS) == 0;
     if (clm_is_code(h->format)) {
         const clm_set_v2 *set = TAB(h, CLM_T_SET, clm_set_v2);
@@ -786,18 +786,64 @@ static bool check_guards(const checker *k, const clm_out *o)
 }
 #endif
 
+static clm_row_block row_block(const uint8_t *index, uint32_t i, bool paged)
+{
+    clm_row_block b;
+    if (paged) {
+        clm_page_block p;
+        memcpy(&p, index + (size_t)i * sizeof p, sizeof p);
+        b.start = p.info & CLM_PAGE_OFFSET;
+        b.open = p.open;
+        b.depth = (uint8_t)((p.info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH);
+        b.minimum = (uint8_t)((p.info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH);
+        b.skip = (uint16_t)(p.info >> CLM_SKIP_SHIFT);
+    } else {
+        memcpy(&b, index + (size_t)i * sizeof b, sizeof b);
+    }
+    return b;
+}
+
+static void put_block(uint8_t *index, uint32_t i, bool paged, const clm_row_block *b)
+{
+    if (paged) {
+        clm_page_block p = {
+            b->open, b->start | ((uint32_t)b->depth << CLM_DEPTH_SHIFT) |
+            ((uint32_t)b->minimum << CLM_MIN_SHIFT) | ((uint32_t)b->skip << CLM_SKIP_SHIFT)
+        };
+        memcpy(index + (size_t)i * sizeof p, &p, sizeof p);
+    } else {
+        memcpy(index + (size_t)i * sizeof *b, b, sizeof *b);
+    }
+}
+
 /* Construct the index after decompression, or check an incoming one
    without writing to it. A block can span the end of one output and
    the start of the next. Every program ends with an empty prefix. */
-static bool row_index(const uint8_t *code, uint32_t len, const uint8_t *index, uint8_t *dst, uint32_t words)
+static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
+                      const uint8_t *index, uint8_t *dst, uint32_t words)
 {
-    uint32_t pos = 0, depth = 0, n = 0;
-    if (words % 3)
+    bool paged = format == CLARUS_CLM_FORMAT_PAGES;
+    uint32_t pos = 0, depth = 0, n = 0, base = 0;
+    uint32_t blocks = paged ? (words - clm_page_count(words)) / 2u : words / 3u;
+    if (blocks > UINT32_MAX / CLM_ROW_STRIDE + 1u || clm_index_words(format, blocks) != words)
         return false;
     while (pos < len) {
         clm_row_block b = { pos, 0, (uint8_t)depth, UINT8_MAX, 0 };
-        if (n >= words / 3)
+        if (n >= blocks)
             return false;
+        if (paged) {
+            if (n % CLM_PAGE_BLOCKS == 0) {
+                size_t off = (size_t)blocks * sizeof(clm_page_block) + (n / CLM_PAGE_BLOCKS) * 4u;
+                base = pos;
+                if (dst)
+                    memcpy(dst + off, &base, sizeof base);
+                else if (memcmp(index + off, &base, sizeof base))
+                    return false;
+            }
+            b.start -= base;
+            if (b.start > CLM_PAGE_OFFSET)
+                return false;
+        }
         for (unsigned j = 0; j < CLM_ROW_STRIDE && pos < len; j++) {
             uint8_t op;
             uint16_t feat;
@@ -817,41 +863,47 @@ static bool row_index(const uint8_t *code, uint32_t len, const uint8_t *index, u
                     b.minimum = (uint8_t)depth;
             }
         }
-        size_t off = (size_t)n++ * sizeof b;
-        if (dst)
-            memcpy(dst + off, &b, sizeof b);
-        else if (memcmp(index + off, &b, offsetof(clm_row_block, skip)))
+        /* Depth can exceed 31 inside the block. Only the two stored
+           depths must fit. A block with no drops keeps the wide index. */
+        if (paged && (b.depth > CLM_PAGE_DEPTH || b.minimum > CLM_PAGE_DEPTH))
             return false;
+        if (dst)
+            put_block(dst, n, paged, &b);
+        else {
+            clm_row_block got = row_block(index, n, paged);
+            if (memcmp(&got, &b, offsetof(clm_row_block, skip)))
+                return false;
+        }
+        n++;
     }
-    if (n != words / 3 || depth)
+    if (n != blocks || depth)
         return false;
 
     /* Each later skip has already been checked when we use it. Saturate
        long distances so even a very large program fits the same index. */
+    uint32_t limit = paged ? UINT32_MAX >> CLM_SKIP_SHIFT : UINT16_MAX;
     for (uint32_t i = n; i-- > 0;) {
-        clm_row_block b;
-        size_t off = (size_t)i * sizeof b;
-        memcpy(&b, index + off, sizeof b);
+        clm_row_block b = row_block(index, i, paged);
         uint32_t j = i + 1;
-        while (j < n && j - i < UINT16_MAX) {
-            clm_row_block next;
-            memcpy(&next, index + (size_t)j * sizeof next, sizeof next);
+        while (j < n && j - i < limit) {
+            clm_row_block next = row_block(index, j, paged);
             if (next.minimum < b.minimum)
                 break;
             j += next.skip;
         }
-        uint16_t skip = (uint16_t)(j - i < UINT16_MAX ? j - i : UINT16_MAX);
-        if (dst)
-            memcpy(dst + off + offsetof(clm_row_block, skip), &skip, sizeof skip);
-        else if (b.skip != skip)
+        uint16_t skip = (uint16_t)(j - i < limit ? j - i : limit);
+        if (dst) {
+            b.skip = skip;
+            put_block(dst, i, paged, &b);
+        } else if (b.skip != skip)
             return false;
     }
     return true;
 }
 
-bool clarus_clm_row_index(const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words)
+bool clarus_clm_row_index(uint32_t format, const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words)
 {
-    return row_index(code, len, dst, dst, words);
+    return row_index(format, code, len, dst, dst, words);
 }
 
 static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32_t *ordinal)
@@ -999,7 +1051,8 @@ static bool check_outputs(const checker *k)
         return code_end == COUNT(h, CLM_T_NODE);
     if (clm_row_format(h->format))
         return ordinal && code_end == COUNT(h, CLM_T_NODE) &&
-               row_index(TAB(h, CLM_T_NODE, uint8_t), code_end, TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
+               row_index(h->format, TAB(h, CLM_T_NODE, uint8_t), code_end,
+                         TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
     return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
@@ -1216,7 +1269,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 
 static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
 {
-    if (h->format == CLARUS_CLM_FORMAT_MASKS)
+    if (clm_mask_format(h->format))
         return clm_mask_has(TAB(h, CLM_T_SET, uint32_t), set, v);
     if (clm_is_code(h->format)) {
         const clm_set_v2 *s = TAB(h, CLM_T_SET, clm_set_v2) + set;
@@ -1254,6 +1307,8 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
 {
     const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
     const clm_row_block *blocks = TAB(h, CLM_T_YES, clm_row_block);
+    const clm_page_block *small = TAB(h, CLM_T_YES, clm_page_block);
+    bool paged = h->format == CLARUS_CLM_FORMAT_PAGES;
     uint32_t pos = o->a, ordinal = o->b, depth = 0;
     for (;;) {
         uint8_t op = 0;
@@ -1277,13 +1332,26 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
            remaining block shares the failed prefix. */
         uint32_t at = ordinal - 1u;
         uint32_t i = at / CLM_ROW_STRIDE;
-        if ((blocks[i].open >> (31u - at % CLM_ROW_STRIDE)) & 1u) {
+        uint32_t open = paged ? small[i].open : blocks[i].open;
+        if ((open >> (31u - at % CLM_ROW_STRIDE)) & 1u) {
             i++;
-            while (blocks[i].minimum > matched)
-                i += blocks[i].skip;
+            if (paged) {
+                uint32_t info = small[i].info;
+                while (((info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH) > matched) {
+                    i += info >> CLM_SKIP_SHIFT;
+                    info = small[i].info;
+                }
+                uint32_t words = COUNT(h, CLM_T_YES);
+                const uint32_t *bases = TAB(h, CLM_T_YES, uint32_t) + (words - clm_page_count(words));
+                pos = bases[i / CLM_PAGE_BLOCKS] + (info & CLM_PAGE_OFFSET);
+                depth = (info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH;
+            } else {
+                while (blocks[i].minimum > matched)
+                    i += blocks[i].skip;
+                pos = blocks[i].start;
+                depth = blocks[i].depth;
+            }
             ordinal = i * CLM_ROW_STRIDE;
-            pos = blocks[i].start;
-            depth = blocks[i].depth;
         }
         do {
             uint8_t tag = code[pos++];

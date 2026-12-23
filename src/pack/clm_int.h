@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Seven formats are defined (pack/clm.h):
+ * Eight formats are defined (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
@@ -22,6 +22,7 @@
  *   5  NODE holds ordered rows with no jump operands. YES indexes groups of instructions.
  *   6  same as 5, with a dictionary of frequent conditions at the end of INT.
  *   7  same as 6, with two direct bit words per SET and an empty BITS table.
+ *   8  same as 7, with two words per block and a byte offset per page in YES.
  *
  * Layer 1.
  */
@@ -51,7 +52,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
                                               format 4: bytecode checkpoints
-                                              formats 5-7: ordered row index                    */
+                                              formats 5-8: ordered row index                    */
     CLM_T_N
 };
 
@@ -80,7 +81,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 7) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 8) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -108,9 +109,14 @@ static inline bool clm_rows(unsigned type)
    no following jump. See docs/FORMATS.md. */
 enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127, CLM_SHORT_BASE = 224, CLM_SHORT_COUNT = 256 - CLM_SHORT_BASE };
 
+static inline bool clm_mask_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_MASKS || format == CLARUS_CLM_FORMAT_PAGES;
+}
+
 static inline bool clm_short_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SHORT || format == CLARUS_CLM_FORMAT_MASKS;
+    return format == CLARUS_CLM_FORMAT_SHORT || clm_mask_format(format);
 }
 
 static inline bool clm_row_format(uint32_t format)
@@ -149,12 +155,38 @@ typedef struct clm_row_block {
 } clm_row_block;
 _Static_assert(sizeof(clm_row_block) == 12, "row block index");
 
-static inline uint32_t clm_row_words(uint32_t instructions)
+/* A page spans at most 16 * 32 * 7 bytes even if every feature
+   and argument needs its longest encoding. The low 12 bits of
+   info locate this block relative to the page. */
+typedef struct clm_page_block {
+    uint32_t open, info;
+} clm_page_block;
+enum {
+    CLM_PAGE_BLOCKS = 16, CLM_PAGE_OFFSET = 4095, CLM_PAGE_DEPTH = 31,
+    CLM_DEPTH_SHIFT = 12, CLM_MIN_SHIFT = 17, CLM_SKIP_SHIFT = 22
+};
+_Static_assert(sizeof(clm_page_block) == 8, "paged row index");
+
+static inline uint32_t clm_page_count(uint32_t words)
 {
-    return 3u * (instructions / CLM_ROW_STRIDE + (instructions % CLM_ROW_STRIDE != 0));
+    /* Two words per block followed by one word per page. */
+    return (words + 2u * CLM_PAGE_BLOCKS) / (2u * CLM_PAGE_BLOCKS + 1u);
 }
 
-bool clarus_clm_row_index(const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words);
+static inline uint32_t clm_index_words(uint32_t format, uint32_t blocks)
+{
+    if (format == CLARUS_CLM_FORMAT_PAGES)
+        return 2u * blocks + (blocks + CLM_PAGE_BLOCKS - 1u) / CLM_PAGE_BLOCKS;
+    return 3u * blocks;
+}
+
+static inline uint32_t clm_row_words(uint32_t format, uint32_t instructions)
+{
+    uint32_t blocks = instructions / CLM_ROW_STRIDE + (instructions % CLM_ROW_STRIDE != 0);
+    return clm_index_words(format, blocks);
+}
+
+bool clarus_clm_row_index(uint32_t format, const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words);
 enum { CLM_MAX_COUNT = 8 };
 
 static inline bool clm_tagged_blocks(unsigned type)

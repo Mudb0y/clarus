@@ -37,6 +37,19 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+[Format 8](FORMATS.md#59-compiled-clm-layout) keeps the 32-instruction
+blocks and shares one absolute offset across 16 blocks. The index
+shrank from 1,222,692 to 840,680 bytes. All 45 ordered sections fit,
+including the Brazilian Portuguese targets, which reach a prefix of
+32 inside one block. The two depths stored for that block still fit
+five bits. The sections together take 9,900,468 bytes. Run
+`tools/dev/compare_packs.py --expand-pages` with the format 7 and 8
+logs to check every offset, guard, answer and skip distance. The
+index itself stays out of the compressed data. Compared with
+`9ffc764`, the shared library grew by 912 bytes to 9,423,592 bytes.
+
+#### Direct masks
+
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership
 bits in the eight bytes previously used to locate each mask. All 142,781
 sets in the 45 ordered sections fit. Compared with `45a46fb`, expanded
@@ -247,7 +260,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–7.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–8.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides

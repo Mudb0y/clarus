@@ -51,7 +51,7 @@ def leaf(x):
 
 def guard_table(model):
     """Expand the last 32 INT words into ordinary format 5 comparisons."""
-    if struct.unpack_from('<I', model, 4)[0] not in (6, 7):
+    if struct.unpack_from('<I', model, 4)[0] not in (6, 7, 8):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     if count < 32:
@@ -68,8 +68,42 @@ def guard_table(model):
     return table
 
 
+def expand_pages(model):
+    """Reconstruct format 7 absolute offsets and full skip distances."""
+    if struct.unpack_from('<I', model, 4)[0] != 8:
+        return model
+    offset, words = struct.unpack_from('<II', model, 16 + 8 * 14)
+    pages = (words + 32) // 33
+    n = (words - pages) // 2
+    if (not n or pages != (n + 15) // 16 or words != pages + 2 * n
+            or offset + 4 * words != len(model)):
+        raise ValueError('invalid paged index length')
+    result = bytearray(model[:offset]) + bytearray(12 * n)
+    bases = struct.unpack_from(f'<{pages}I', model, offset + 8 * n)
+    # Maintain the nearest later minimum at each depth. This uses
+    # no stored skip distances, including at the saturation boundary.
+    later = []
+    for i in reversed(range(n)):
+        carry, info = struct.unpack_from('<II', model, offset + i * 8)
+        relative, depth, minimum = info & 4095, (info >> 12) & 31, (info >> 17) & 31
+        if i % 16 == 0 and relative:
+            raise ValueError('invalid page start')
+        while later and later[-1][1] >= minimum:
+            later.pop()
+        distance = (later[-1][0] if later else n) - i
+        if info >> 22 != min(1023, distance):
+            raise ValueError('invalid paged skip')
+        later.append((i, minimum))
+        struct.pack_into('<IIBBH', result, offset + i * 12,
+                         bases[i // 16] + relative, carry, depth, minimum, min(65535, distance))
+    struct.pack_into('<II', result, 4, 7, len(result))
+    struct.pack_into('<I', result, 20 + 8 * 14, n * 3)
+    return bytes(result)
+
+
 def expand_masks(model):
     """Recreate format 6 descriptors, bit words and signed exceptions."""
+    model = expand_pages(model)
     if struct.unpack_from('<I', model, 4)[0] != 7:
         return model
     sets, count, bits, words = struct.unpack_from('<IIII', model, 16 + 8 * 3)

@@ -587,7 +587,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             return false;
     }
 
-    bool masks = format == CLARUS_CLM_FORMAT_MASKS;
+    bool masks = clm_mask_format(format);
     if (masks) {
         if (tn[CLM_T_BITS])
             goto done;
@@ -692,7 +692,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         goto done;
     if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
         goto done;
-    if (clm_row_format(format) && tn[CLM_T_YES] != clm_row_words(n_nodes))
+    if (clm_row_format(format) && tn[CLM_T_YES] != clm_row_words(format, n_nodes))
         goto done;
     /* Keep short trees in the common LZMA dictionary. The predictor
        needs some training before its per-field distributions pay off. */

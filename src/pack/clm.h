@@ -39,6 +39,7 @@
 #define CLARUS_CLM_FORMAT_ROWS 5u    /* ordered guard and answer lists with a sparse block index     */
 #define CLARUS_CLM_FORMAT_SHORT 6u   /* ordered rows with one-byte references to common guards      */
 #define CLARUS_CLM_FORMAT_MASKS 7u   /* short guards with two-word membership masks                 */
+#define CLARUS_CLM_FORMAT_PAGES 8u   /* direct masks and page-relative block offsets                 */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

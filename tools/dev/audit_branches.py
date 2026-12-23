@@ -39,8 +39,8 @@ def visit(reader, counts, ordered):
 
 def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
-    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7):
-        raise ValueError("expected a format 3 through 7 model")
+    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8):
+        raise ValueError("expected a format 3 through 8 model")
     guards = guard_table(model)
     table, count, nodes, size = struct.unpack_from("<IIII", model, 24)
     strings, = struct.unpack_from("<I", model, 16 + 13 * 8)

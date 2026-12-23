@@ -114,11 +114,12 @@ static size_t fl_fmt_i16(int16_t v, uint8_t out[8])
 /* Ordered rows have no per-condition jumps. Interleave the six
    columns in one pass. Set number 127 signals the next new mask.
    Higher numbers name a previously numbered mask plus one. */
-static int unfilter_rows(bool compact, const uint8_t *bits, uint32_t count, uint32_t guards,
+static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, uint32_t guards,
                          const uint8_t *ops, uint32_t nops, const uint8_t *args[3], const uint32_t sizes[3],
                          const uint8_t *values, uint32_t nvalues, uint8_t *code, uint32_t len,
                          uint8_t *index, uint32_t words)
 {
+    bool compact = clm_short_format(format);
     uint32_t pos = 0, op = 0, v = 0, next_set = CLM_HOT_SETS;
     size_t at[3] = { 0 };
     if ((count & 7u) && (bits[count / 8] & (255u >> (count & 7u))))
@@ -162,7 +163,7 @@ static int unfilter_rows(bool compact, const uint8_t *bits, uint32_t count, uint
     }
     if (guards || op != nops || v != nvalues || at[0] != sizes[0] || at[1] != sizes[1] || at[2] != sizes[2])
         return CLARUS_E_DATA;
-    return pos == len && clarus_clm_row_index(code, len, index, words) ? CLARUS_E_OK : CLARUS_E_DATA;
+    return pos == len && clarus_clm_row_index(format, code, len, index, words) ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 #ifdef CLARUS_LEGACY_TREES
@@ -987,7 +988,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         return CLARUS_E_DATA;
 #endif
     if (n_nodes > tn[CLM_T_NODE] || n_int > n_nodes ||
-        (rows ? payload > tn[CLM_T_NODE] || tn[CLM_T_YES] != clm_row_words(n_nodes)
+        (rows ? payload > tn[CLM_T_NODE] || tn[CLM_T_YES] != clm_row_words(format, n_nodes)
               : payload + n_int > tn[CLM_T_NODE]) || payload + len_bits > SIZE_MAX)
         return CLARUS_E_DATA;
     size_t bytes = (size_t)payload + len_bits;
@@ -1000,12 +1001,12 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         pos += bytes;
     }
 
-    bool predict_masks = format == CLARUS_CLM_FORMAT_MASKS &&
+    bool predict_masks = clm_mask_format(format) &&
                          (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS;
     if (predict_masks) {
         if (!tree || tn[CLM_T_BITS] || !tn[CLM_T_SET])
             return CLARUS_E_DATA;
-    } else if (format == CLARUS_CLM_FORMAT_MASKS) {
+    } else if (clm_mask_format(format)) {
         if (tn[CLM_T_BITS] || tbytes[CLM_T_SET] > enc_len - pos)
             return CLARUS_E_DATA;
         uint8_t *sp = dst + toff[CLM_T_SET];
@@ -1108,7 +1109,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     if (rows) {
         const uint8_t *args[3] = { in_p, lt_p, eq_p };
         const uint32_t sizes[3] = { len_in, len_lt, len_eq };
-        rc = unfilter_rows(compact, data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
+        rc = unfilter_rows(format, data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
                            dst + toff[CLM_T_NODE], tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES]);
 #ifdef CLARUS_LEGACY_TREES
     } else {

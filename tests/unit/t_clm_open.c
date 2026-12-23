@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_MASKS + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_PAGES + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1708,7 +1708,7 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
         clm_step st;
 
         v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], &s0, (uint32_t)sizeof s0);
-        if (format != CLARUS_CLM_FORMAT_MASKS)
+        if (!clm_mask_format(format))
             v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], words, (uint32_t)sizeof words);
         memset(&st, 0, sizeof st);
         st.op = CLM_F_ADD;
@@ -1769,10 +1769,10 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
     if (clm_short_format(format))
         v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
     if (clm_row_format(format)) {
-        uint32_t words = clm_row_words(ordinal);
+        uint32_t words = clm_row_words(format, ordinal);
         n[CLM_T_YES] = words * 4u;
         tab[CLM_T_YES] = calloc(words, 4);
-        CHECK(clarus_clm_row_index(tab[CLM_T_NODE], n[CLM_T_NODE], tab[CLM_T_YES], words));
+        CHECK(clarus_clm_row_index(format, tab[CLM_T_NODE], n[CLM_T_NODE], tab[CLM_T_YES], words));
     }
     return v2_finish(tab, n, format, size);
 }
@@ -1836,6 +1836,76 @@ static void test_masks(rtree *tr)
         }
     }
     free(b);
+}
+
+/* One failed outer condition spans more than 1023 complete blocks.
+   The answer after the final inner comparison sits on a new page. */
+static void test_pages(void)
+{
+    enum { PAIRS = 16 * 1024, SIZE = 2 * PAIRS + 3, BLOCKS = 1025, WORDS = 2 * BLOCKS + 65 };
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
+    clm_out out = { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = PAIRS + 2 };
+    clm_guard dict[32];
+    int32_t feat[CLARUS_CLM_POS_MAX] = { 0 };
+    clarus_clm m;
+    size_t size;
+
+    for (unsigned i = 0; i < 32; i++)
+        dict[i] = (clm_guard){ i == 1, CLM_N_EQ, 0 };
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &out, sizeof out);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    uint8_t *code = tab[CLM_T_NODE] = malloc(SIZE);
+    code[0] = 224;
+    for (unsigned i = 0; i < PAIRS; i++) {
+        code[2 * i + 1] = 225;
+        code[2 * i + 2] = 3;
+    }
+    code[SIZE - 2] = 5;
+    code[SIZE - 1] = 7;
+    n[CLM_T_NODE] = SIZE;
+    n[CLM_T_YES] = WORDS * 4;
+    tab[CLM_T_YES] = calloc(WORDS, 4);
+    CHECK_EQ(clm_row_words(CLARUS_CLM_FORMAT_PAGES, SIZE), WORDS);
+    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, code, SIZE, tab[CLM_T_YES], WORDS));
+    uint8_t *b = v2_finish(tab, n, CLARUS_CLM_FORMAT_PAGES, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    uint32_t *index = TB_TAB(b, CLM_T_YES, uint32_t);
+    CHECK_EQ(index[1] >> 22, 1023u);
+    CHECK_EQ(index[WORDS - 1], 32768u);
+    for (int i = 0; i < 3; i++) {
+        int32_t result = -1;
+        uint32_t entry = UINT32_MAX;
+        feat[0] = i == 2;
+        feat[1] = i == 1;
+        CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, 3 + 2 * i);
+        CHECK_EQ(entry, i == 0 ? 0u : (unsigned)(PAIRS + i - 1));
+    }
+    const unsigned fields[] = { 0, 1, 2 * BLOCKS - 1, 2 * BLOCKS, WORDS - 1 };
+    for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; i++) {
+        uint32_t *word = &index[fields[i]];
+        for (unsigned shift = 0; shift < 32; shift += 5) {
+            *word ^= UINT32_C(1) << shift;
+            CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+            *word ^= UINT32_C(1) << shift;
+        }
+    }
+    free(b);
+
+    uint8_t deep[65] = { 0 }, wide[36];
+    memset(deep, 224, 32);
+    CHECK(!clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, deep, sizeof deep, wide, 7));
+    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_MASKS, deep, sizeof deep, wide, 9));
+    /* A peak of 32 between boundaries still fits if the stored
+       depths are smaller, as in the Portuguese targets. */
+    uint8_t peak[67] = { 0 };
+    memset(peak, 224, 31);
+    peak[32] = peak[33] = 224;
+    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, peak, sizeof peak, wide, 7));
 }
 
 static void test_ranks(void)
@@ -1934,7 +2004,7 @@ static void test_ranks(void)
             uint8_t *blocks = TB_TAB(b5, CLM_T_YES, uint8_t);
             clm_out *o = TB_TAB(b5, CLM_T_OUT, clm_out) + r_out(round % R_TREES);
             uint32_t *fields[] = { &o->a, &o->b, &o->c, &TB_HDR(b5)->tab[CLM_T_YES].n };
-            CHECK_EQ(n, clm_row_words(2u * ntest + R_TREES));
+            CHECK_EQ(n, clm_row_words(CLARUS_CLM_FORMAT_ROWS, 2u * ntest + R_TREES));
             for (unsigned j = 0; j < sizeof(clm_row_block); j++) {
                 uint32_t at = 12u * ((uint32_t)round % (n / 3)) + j;
                 blocks[at] ^= 1;
@@ -2139,6 +2209,7 @@ int main(void)
     free(base);
     test_v2(CLARUS_CLM_FORMAT_V2);
     test_v2(CLARUS_CLM_FORMAT);
+    test_pages();
     test_ranks();
     return clarus_test_end();
 }

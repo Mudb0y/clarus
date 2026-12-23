@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from bench_branches import expand_guards, expand_masks
+from bench_branches import expand_guards, expand_masks, expand_pages
 
 
 def section(short):
@@ -24,7 +24,7 @@ def section(short):
     ints = struct.pack('<i', -777)
     if short:
         ints += struct.pack('<BBh', 3, 1, 0) + bytes([0, 3, 0, 0]) * 30 + struct.pack('<BBh', 35, 2, -63)
-    index = struct.pack('<6I', 0, 0, 65536, len(block), 0, 65536)
+    index = struct.pack('<6I', 0, 0, 131072, len(block), 0, 65536)
     tables = {1: (rows, 2), 2: (first + second, len(first + second)), 3: (bytes(8), 1),
               11: (ints, len(ints) // 4), 14: (index, 6)}
     for i in range(15):
@@ -37,6 +37,20 @@ def section(short):
 
 
 class ShortGuards(unittest.TestCase):
+    def test_paged_index(self):
+        expected = section(True)
+        expected[4] = 7
+        data = expected[:-24] + struct.pack('<5I', 0, 2 << 22, 0, (1 << 22) | 32, 0)
+        struct.pack_into('<II', data, 4, 8, len(data))
+        struct.pack_into('<I', data, 132, 5)
+        self.assertEqual(expand_pages(data), expected)
+        self.assertEqual(expand_guards(data), section(False))
+        for field in (-16, -5, 132):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'page'):
+                damaged = data.copy()
+                damaged[field] ^= 1
+                expand_pages(damaged)
+
     def test_direct_masks(self):
         data = section(True)
         data[4] = 7
