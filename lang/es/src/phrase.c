@@ -38,7 +38,7 @@ typedef struct es_codes {
 
 static int get_codes(const clarus_langdata *d, es_codes *c)
 {
-    static const struct { const char *col, *name; size_t off; } R[] = {
+    static const clarus_code_field R[] = {
         { "w_accent", "weak", offsetof(es_codes, acc_weak) }, { "w_accent", "unaccented", offsetof(es_codes, acc_zero) },
         { "w_accent", "minor", offsetof(es_codes, acc_minor) }, { "w_accent", "nuclear", offsetof(es_codes, acc_nuclear) },
         { "w_accent", "heavy", offsetof(es_codes, acc_heavy) }, { "w_accent", "very-heavy", offsetof(es_codes, acc_vheavy) },
@@ -61,11 +61,7 @@ static int get_codes(const clarus_langdata *d, es_codes *c)
         { "p_boundary", "low", offsetof(es_codes, pb_low) }, { "p_boundary", "high", offsetof(es_codes, pb_high) },
         { "p_break", "phrase", offsetof(es_codes, brk_phrase) }, { "p_break", "sentence", offsetof(es_codes, brk_sentence) }
     };
-    int bad = 0;
-
-    for (size_t i = 0; i < sizeof R / sizeof R[0]; i++)
-        bad |= clarus_langdata_code(d, R[i].col, R[i].name, (int32_t *)((char *)c + R[i].off));
-    return bad != 0 ? CLARUS_E_DATA : 0;
+    return clarus_langdata_codes(d, R, CLARUS_COUNT(R), c, sizeof *c);
 }
 
 static const clarus_pk_table *func_table(const clarus_langdata *d, size_t *size)

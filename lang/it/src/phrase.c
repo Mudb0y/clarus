@@ -114,7 +114,7 @@ typedef struct codes {
 static int get_codes(const clarus_langdata *d, codes *c)
 {
     /* each code's place in *c: a table of constants, not one of pointers made on the stack */
-    static const struct { const char *col, *name; size_t off; } T[] = {
+    static const clarus_code_field T[] = {
         { "w_accent", "reduced", offsetof(codes, reduced) },
         { "w_accent", "unaccented", offsetof(codes, unacc) },
         { "w_accent", "accented", offsetof(codes, acc) }, { "w_accent", "nuclear", offsetof(codes, nuclear) },
@@ -138,11 +138,7 @@ static int get_codes(const clarus_langdata *d, codes *c)
         { "p_break", "phrase", offsetof(codes, brk_phrase) },
         { "p_break", "sentence", offsetof(codes, brk_sentence) }
     };
-
-    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
-        if (clarus_langdata_code(d, T[i].col, T[i].name, (int32_t *)(void *)((char *)c + T[i].off)) != 0)
-            return CLARUS_E_DATA;
-    return 0;
+    return clarus_langdata_codes(d, T, CLARUS_COUNT(T), c, sizeof *c);
 }
 
 static bool has(const uint8_t *m, char c) { return c != 0 && strchr((const char *)m, c) != NULL; }

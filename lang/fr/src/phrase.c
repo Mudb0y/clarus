@@ -34,7 +34,7 @@ typedef struct fl_codes {
 
 #define OFF(f) offsetof(fl_codes, f)
 
-static const struct { const char *col, *name; size_t off; } CODE_ROWS[] = {
+static const clarus_code_field CODE_ROWS[] = {
     { "w_accent", "weak", OFF(acc_weak) }, { "w_accent", "unaccented", OFF(acc_zero) },
     { "w_accent", "minor", OFF(acc_minor) }, { "w_accent", "nuclear", OFF(acc_nuclear) },
     { "w_type", "unaccented", OFF(wt_unacc) }, { "w_type", "plain", OFF(wt_plain) }, { "w_type", "low", OFF(wt_low) },
@@ -57,11 +57,7 @@ static const struct { const char *col, *name; size_t off; } CODE_ROWS[] = {
 
 static int get_codes(const clarus_langdata *d, fl_codes *c)
 {
-    int bad = 0;
-
-    for (size_t i = 0; i < sizeof CODE_ROWS / sizeof CODE_ROWS[0]; i++)
-        bad |= clarus_langdata_code(d, CODE_ROWS[i].col, CODE_ROWS[i].name, (int32_t *)((char *)c + CODE_ROWS[i].off));
-    return bad != 0 ? CLARUS_E_DATA : 0;
+    return clarus_langdata_codes(d, CODE_ROWS, CLARUS_COUNT(CODE_ROWS), c, sizeof *c);
 }
 
 int fl_codes_ready(const clarus_langdata *d)
@@ -78,47 +74,60 @@ typedef enum {
     K_VOCATIVE, K_TAGQ, K_REPORT, K_PRETAG, K_PRETAG_REPORT, K_COUNT
 } fl_kind;
 
-/* the category each field has, per kind and dialect; the names are those of codes.tsv */
-typedef struct { const char *type, *nuc, *phr, *bnd, *brk, *last; } kind_row;
+/* Each field selects one of the codes already bound by get_codes.
+   Columns are type, nucleus, phrase tone, boundary, break and last word. */
+typedef struct { uint8_t type, nuc, phr, bnd, brk, last; } kind_row;
+
+_Static_assert(sizeof(fl_codes) <= UINT8_MAX, "phrase code offsets must fit one byte");
+#define KIND_ROW(t, n, p, b, k, w) \
+    { OFF(pt_##t), OFF(pn_##n), OFF(pp_##p), OFF(pb_##b), OFF(brk_##k), OFF(wt_##w) }
 
 static const kind_row KIND[2][K_COUNT] = {
     { /* France */
-        [K_STATEMENT]      = { "statement", "statement", "low",  "low",  "sentence", "fall" },
-        [K_COMMA]          = { "comma", "low", "high", "high", "phrase", "low" },
-        [K_ELLIPSIS]       = { "comma", "low", "low", "high", "phrase", "low" },
-        [K_SEMI]           = { "semicolon", "statement", "low", "low", "phrase", "fall" },
-        [K_YESNO]          = { "yes-no", "low", "high", "high", "sentence", "low" },
-        [K_WH]             = { "wh-question", "low", "high", "low", "sentence", "low" },
-        [K_OR]             = { "or-question", "statement", "low", "low", "sentence", "fall" },
-        [K_DQUEST]         = { "double-question", "low", "high", "high", "sentence", "low" },
-        [K_EXCL]           = { "exclamation", "exclamation", "low", "low", "sentence", "plain" },
-        [K_DEXCL]          = { "double-exclam", "exclamation", "low", "low", "sentence", "plain" },
-        [K_ASIDE]          = { "aside", "low", "low", "high", "phrase", "low" },
-        [K_VOCATIVE]       = { "statement", "address", "low", "high", "sentence", "unaccented" },
-        [K_TAGQ]           = { "yes-no", "tag", "low", "high", "sentence", "unaccented" },
-        [K_REPORT]         = { "statement", "reporting", "low", "low", "sentence", "unaccented" },
-        [K_PRETAG]         = { "statement", "before-tag", "high", "high", "phrase", "low" },
-        [K_PRETAG_REPORT]  = { "statement", "before-tag", "high", "high", "phrase", "low" },
+        [K_STATEMENT]      = KIND_ROW(statement, statement, low, low, sentence, fall),
+        [K_COMMA]          = KIND_ROW(comma, low, high, high, phrase, low),
+        [K_ELLIPSIS]       = KIND_ROW(comma, low, low, high, phrase, low),
+        [K_SEMI]           = KIND_ROW(semicolon, statement, low, low, phrase, fall),
+        [K_YESNO]          = KIND_ROW(yesno, low, high, high, sentence, low),
+        [K_WH]             = KIND_ROW(wh, low, high, low, sentence, low),
+        [K_OR]             = KIND_ROW(or, statement, low, low, sentence, fall),
+        [K_DQUEST]         = KIND_ROW(dquestion, low, high, high, sentence, low),
+        [K_EXCL]           = KIND_ROW(excl, excl, low, low, sentence, plain),
+        [K_DEXCL]          = KIND_ROW(dexcl, excl, low, low, sentence, plain),
+        [K_ASIDE]          = KIND_ROW(aside, low, low, high, phrase, low),
+        [K_VOCATIVE]       = KIND_ROW(statement, address, low, high, sentence, unacc),
+        [K_TAGQ]           = KIND_ROW(yesno, tag, low, high, sentence, unacc),
+        [K_REPORT]         = KIND_ROW(statement, report, low, low, sentence, unacc),
+        [K_PRETAG]         = KIND_ROW(statement, pretag, high, high, phrase, low),
+        [K_PRETAG_REPORT]  = KIND_ROW(statement, pretag, high, high, phrase, low),
     },
     { /* Canada */
-        [K_STATEMENT]      = { "statement", "statement", "low", "low", "sentence", "fall" },
-        [K_COMMA]          = { "comma", "low", "high", "high", "phrase", "low" },
-        [K_ELLIPSIS]       = { "comma", "low", "low", "high", "phrase", "plain" },
-        [K_SEMI]           = { "semicolon", "statement", "low", "low", "phrase", "fall" },
-        [K_YESNO]          = { "yes-no", "low", "high", "high", "sentence", "low" },
-        [K_WH]             = { "wh-question", "statement", "low", "low", "sentence", "fall" },
-        [K_OR]             = { "or-question", "statement", "low", "low", "sentence", "fall" },
-        [K_DQUEST]         = { "double-question", "low", "high", "high", "sentence", "low" },
-        [K_EXCL]           = { "exclamation", "exclamation", "low", "low", "sentence", "rise" },
-        [K_DEXCL]          = { "double-exclam", "exclamation", "low", "low", "sentence", "rise" },
-        [K_ASIDE]          = { "statement", "statement", "low", "low", "phrase", "fall" },
-        [K_VOCATIVE]       = { "statement", "address", "low", "low", "sentence", "fall" },
-        [K_TAGQ]           = { "yes-no", "tag", "low", "high", "sentence", "unaccented" },
-        [K_REPORT]         = { "statement", "reporting", "low", "low", "sentence", "unaccented" },
-        [K_PRETAG]         = { "statement", "before-tag", "high", "low", "phrase", "unaccented" },
-        [K_PRETAG_REPORT]  = { "comma", "low", "high", "high", "phrase", "low" },
+        [K_STATEMENT]      = KIND_ROW(statement, statement, low, low, sentence, fall),
+        [K_COMMA]          = KIND_ROW(comma, low, high, high, phrase, low),
+        [K_ELLIPSIS]       = KIND_ROW(comma, low, low, high, phrase, plain),
+        [K_SEMI]           = KIND_ROW(semicolon, statement, low, low, phrase, fall),
+        [K_YESNO]          = KIND_ROW(yesno, low, high, high, sentence, low),
+        [K_WH]             = KIND_ROW(wh, statement, low, low, sentence, fall),
+        [K_OR]             = KIND_ROW(or, statement, low, low, sentence, fall),
+        [K_DQUEST]         = KIND_ROW(dquestion, low, high, high, sentence, low),
+        [K_EXCL]           = KIND_ROW(excl, excl, low, low, sentence, rise),
+        [K_DEXCL]          = KIND_ROW(dexcl, excl, low, low, sentence, rise),
+        [K_ASIDE]          = KIND_ROW(statement, statement, low, low, phrase, fall),
+        [K_VOCATIVE]       = KIND_ROW(statement, address, low, low, sentence, fall),
+        [K_TAGQ]           = KIND_ROW(yesno, tag, low, high, sentence, unacc),
+        [K_REPORT]         = KIND_ROW(statement, report, low, low, sentence, unacc),
+        [K_PRETAG]         = KIND_ROW(statement, pretag, high, low, phrase, unacc),
+        [K_PRETAG_REPORT]  = KIND_ROW(comma, low, high, high, phrase, low),
     }
 };
+
+#undef KIND_ROW
+#undef OFF
+
+static int32_t bound_code(const fl_codes *codes, uint8_t offset)
+{
+    return *(const int32_t *)(const void *)((const char *)codes + offset);
+}
 
 static int32_t code_of(const clarus_langdata *d, const char *col, const char *name)
 {
@@ -376,7 +385,7 @@ int fl_phrase(clarus_front *fe, clarus_stretch *u)
             }
             type = a >= 1 ? c.wt_plain : c.wt_unacc;
             if (i == nuc && emph == -2)
-                type = code_of(d, "w_type", kr->last);
+                type = bound_code(&c, kr->last);
             x->level = (int8_t)lvl;
             x->accent = (int16_t)(a < 0 ? c.acc_weak : a == 0 ? c.acc_zero : a == 1 ? c.acc_minor : a == 2 ? c.acc_nuclear
                                   : code_of(d, "w_accent", a == 3 ? "heavy" : "very-heavy"));
@@ -385,11 +394,11 @@ int fl_phrase(clarus_front *fe, clarus_stretch *u)
             x->emph = (int16_t)c.wemph_none;
             x->brk = (int16_t)c.wbrk_none;
         }
-        ph->type = (int16_t)code_of(d, "p_type", kr->type);
-        ph->nuclear = (int16_t)code_of(d, "p_nuclear", kr->nuc);
-        ph->tone = (int16_t)code_of(d, "p_phrase", kr->phr);
-        ph->boundary = (int16_t)code_of(d, "p_boundary", kr->bnd);
-        ph->brk = (int16_t)code_of(d, "p_break", kr->brk);
+        ph->type = (int16_t)bound_code(&c, kr->type);
+        ph->nuclear = (int16_t)bound_code(&c, kr->nuc);
+        ph->tone = (int16_t)bound_code(&c, kr->phr);
+        ph->boundary = (int16_t)bound_code(&c, kr->bnd);
+        ph->brk = (int16_t)bound_code(&c, kr->brk);
     }
     return fl_word_classes(fe, u);
 }

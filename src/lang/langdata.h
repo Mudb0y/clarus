@@ -43,6 +43,7 @@ typedef struct clarus_langdata {
     clarus_clm               model[CLARUS_MODEL_N];   /* model[i].blob == NULL if the pack lacks it      */
     bool                  has_model[CLARUS_MODEL_N];
     bool                  acoustic_donor; /* Borrow the base models without the dialect's delivery rules. */
+    bool                  codes_sorted;   /* Strictly ordered by column, then name. */
     /* Optional binding by the target stage, valid only for this exact
        model. A sparse mask identifies tracks with voice adjustments. */
     uint32_t                 voice_tracks;
@@ -77,6 +78,17 @@ int clarus_langdata_open(clarus_langdata *d, const void *bytes, size_t n, clarus
 /* The number the segment tool prints, in this language, for our category `name` of `column`
    ("p_type", "yes-no"). 0 and *number; CLARUS_E_DATA if the language's codes have no such row. */
 int clarus_langdata_code(const clarus_langdata *d, const char *column, const char *name, int32_t *number);
+
+/* Resolve a reader's phrase codes together. The keys have the exact field
+   widths of codes.tsv in the pack. Each offset names an int32_t in dst. */
+typedef struct clarus_code_field {
+    char column[sizeof(((clarus_pk_code *)0)->column)];
+    char name[sizeof(((clarus_pk_code *)0)->name)];
+    uint16_t offset;
+} clarus_code_field;
+
+int clarus_langdata_codes(const clarus_langdata *d, const clarus_code_field *fields, size_t count,
+                          void *dst, size_t size);
 
 /* The phoneme id of an annotation symbol (bytes s[0..n), without apostrophes), or -1. */
 int clarus_langdata_phoneme(const clarus_langdata *d, const uint8_t *s, size_t n);

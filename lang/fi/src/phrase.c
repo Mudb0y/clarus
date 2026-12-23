@@ -99,7 +99,7 @@ typedef struct codes {
 
 static int get_codes(const clarus_langdata *d, codes *c)
 {
-    static const struct { const char *col, *name; size_t off; } map[] = {
+    static const clarus_code_field map[] = {
         { "w_accent", "weak", offsetof(codes, acc_weak) }, { "w_accent", "unaccented", offsetof(codes, acc_zero) },
         { "w_accent", "accented", offsetof(codes, acc_one) }, { "w_accent", "nuclear", offsetof(codes, acc_nuc) },
         { "w_accent", "heavy", offsetof(codes, acc_heavy) }, { "w_accent", "very-heavy", offsetof(codes, acc_vheavy) },
@@ -117,11 +117,7 @@ static int get_codes(const clarus_langdata *d, codes *c)
         { "p_boundary", "low", offsetof(codes, pb_low) }, { "p_boundary", "rising", offsetof(codes, pb_rising) },
         { "p_break", "phrase", offsetof(codes, pbk_phrase) }, { "p_break", "sentence", offsetof(codes, pbk_sentence) }
     };
-
-    for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++)
-        if (clarus_langdata_code(d, map[i].col, map[i].name, (int32_t *)(void *)((char *)c + map[i].off)) != 0)
-            return CLARUS_E_DATA;
-    return 0;
+    return clarus_langdata_codes(d, map, CLARUS_COUNT(map), c, sizeof *c);
 }
 
 /* ---- the kind of a phrase from its mark ----------------------------------------------------------------- */

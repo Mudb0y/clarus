@@ -37,6 +37,28 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Names and phrase codes
+
+Storing feature names, locale metadata and voice labels inline
+removed 469 relative relocations on x86-64 Linux. The shared library
+went from 9,061,320 to 9,049,624 bytes. The feature lists check
+the size of every spelling including its terminator at compile time.
+
+Five readers now bind their phrase codes from fixed-width keys and
+field offsets. French uses six one-byte offsets per phrase kind to
+reuse categories that the reader already resolved. The library fell
+to 9,037,768 bytes and the relative relocation count from 2,552 to
+2,092. These changes leave the packs intact.
+
+The compiler sorts category rows by column and then name. The loader
+checks that the keys strictly increase before using binary search.
+Unordered or repeated keys still use the first matching row. To time
+the lookup, open each language and copy the column and name of each
+row to terminated buffers. Call `clarus_langdata_code` in row order,
+checking the result each time. With 2,500 passes over all 590 keys
+per round on one CPU, the median of seven rounds fell from 257.7
+to 87.5 ns per lookup. This measures the lookup alone.
+
 #### Six-byte sound sets
 
 Each ordered section uses at most 16 of the 32 upper category bits.

@@ -2,11 +2,9 @@
  * lang/langdata.c -- one language's compiled data, opened.
  * Contract: lang/langdata.h.
  *
- * Opening is a walk over the pack's directory and nothing more: each standard section is found by
- * name and its size held against the layout it claims (pack/schema.h), so that every later read
- * through the view stays inside the pack; what the sections hold was checked in full when the
- * pack was compiled, and is not checked again here. The look-ups are linear: an inventory has a
- * few dozen entries and a language a few dozen categories.
+ * Opening checks the section sizes against pack/schema.h. The compiler
+ * sorts category codes by column and name. Check this once so older
+ * packs and fixtures with arbitrary order keep first-match lookup.
  */
 #include <string.h>
 
@@ -41,6 +39,12 @@ static int clarus_ld_section(const clarus_pack *p, const char *name, size_t elem
     if (count)
         *count = n;
     return CLARUS_E_OK;
+}
+
+static int code_compare(const clarus_pk_code *row, const char *column, const char *name)
+{
+    int order = strncmp(row->column, column, sizeof row->column);
+    return order ? order : strncmp(row->name, name, sizeof row->name);
 }
 
 int clarus_langdata_open(clarus_langdata *d, const void *bytes, size_t n, clarus_clm_schema schema, void *ctx)
@@ -83,6 +87,12 @@ int clarus_langdata_open(clarus_langdata *d, const void *bytes, size_t n, clarus
     d->nsetup = nsetup;
     d->code = code;
     d->ncode = ncode;
+    d->codes_sorted = true;
+    for (uint32_t i = 1; i < ncode; i++)
+        if (code_compare(d->code + i - 1, d->code[i].column, d->code[i].name) >= 0) {
+            d->codes_sorted = false;
+            break;
+        }
     d->charset = charset;
 
 #ifdef CLARUS_RULE_VM
@@ -114,24 +124,50 @@ int clarus_langdata_open(clarus_langdata *d, const void *bytes, size_t n, clarus
     return CLARUS_E_OK;
 }
 
-/* True if the zero-padded field of `cap` bytes holds exactly the string s. */
-static bool clarus_ld_field_is(const char *field, size_t cap, const char *s)
+static const clarus_pk_code *code_find(const clarus_langdata *d, const char *column, const char *name)
 {
-    size_t n = strlen(s);
-    return n <= cap && memcmp(field, s, n) == 0 && (n == cap || field[n] == 0);
+    uint32_t lo = 0, hi = d->ncode;
+    while (lo < hi) {
+        uint32_t mid = d->codes_sorted ? lo + (hi - lo) / 2 : lo;
+        int order = code_compare(d->code + mid, column, name);
+        if (!order)
+            return d->code + mid;
+        if (d->codes_sorted && order > 0)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
+    return NULL;
 }
 
 int clarus_langdata_code(const clarus_langdata *d, const char *column, const char *name, int32_t *number)
 {
     if (d == NULL || column == NULL || name == NULL || number == NULL)
         return CLARUS_E_ARG;
-    for (uint32_t i = 0; i < d->ncode; i++)
-        if (clarus_ld_field_is(d->code[i].column, sizeof d->code[i].column, column) &&
-            clarus_ld_field_is(d->code[i].name, sizeof d->code[i].name, name)) {
-            *number = d->code[i].number;
-            return CLARUS_E_OK;
-        }
-    return CLARUS_E_DATA;
+    if (strlen(column) > sizeof d->code->column || strlen(name) > sizeof d->code->name)
+        return CLARUS_E_DATA;
+    const clarus_pk_code *row = code_find(d, column, name);
+    if (!row)
+        return CLARUS_E_DATA;
+    *number = row->number;
+    return CLARUS_E_OK;
+}
+
+int clarus_langdata_codes(const clarus_langdata *d, const clarus_code_field *fields, size_t count,
+                          void *dst, size_t size)
+{
+    if (!d || !fields || !dst)
+        return CLARUS_E_ARG;
+    for (size_t i = 0; i < count; i++) {
+        const clarus_code_field *f = &fields[i];
+        if (f->offset + sizeof(int32_t) > size)
+            return CLARUS_E_ARG;
+        const clarus_pk_code *row = code_find(d, f->column, f->name);
+        if (!row)
+            return CLARUS_E_DATA;
+        memcpy((char *)dst + f->offset, &row->number, sizeof row->number);
+    }
+    return CLARUS_E_OK;
 }
 
 int clarus_langdata_phoneme(const clarus_langdata *d, const uint8_t *s, size_t n)

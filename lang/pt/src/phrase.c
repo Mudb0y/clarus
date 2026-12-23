@@ -7,6 +7,7 @@
  * nuclear/phrase/boundary tones, and break index come from boundary punctuation, using symbolic code
  * IDs looked up from codes.tsv.
  */
+#include <stddef.h>
 #include <string.h>
 
 #include "lang/langdata.h"
@@ -65,30 +66,26 @@ typedef struct pt_codes {
 
 static int codes(const clarus_langdata *d, pt_codes *c)
 {
-    struct { const char *col, *name; int32_t *to; } T[] = {
-        { "w_accent", "weak", &c->acc_weak }, { "w_accent", "unaccented", &c->acc_zero },
-        { "w_accent", "minor", &c->acc_minor }, { "w_accent", "nuclear", &c->acc_nuc },
-        { "w_type", "plain", &c->wt_plain }, { "w_type", "fall", &c->wt_fall }, { "w_type", "low", &c->wt_low },
-        { "w_type", "rise", &c->wt_rise }, { "w_step", "none", &c->ws_none }, { "w_step", "stepped", &c->ws_stepped },
-        { "w_emph", "none", &c->we_none }, { "w_emph", "emphasis", &c->we_emph }, { "w_emph", "very-heavy", &c->we_very },
-        { "w_accent", "heavy", &c->acc_heavy }, { "w_accent", "very-heavy", &c->acc_very },
-        { "w_break", "none", &c->wb_none },
-        { "p_type", "statement", &c->pt_stmt }, { "p_type", "comma", &c->pt_comma },
-        { "p_type", "semicolon", &c->pt_semi }, { "p_type", "yes-no", &c->pt_yn },
-        { "p_type", "double-question", &c->pt_dq }, { "p_type", "exclamation", &c->pt_excl },
-        { "p_type", "double-exclam", &c->pt_dexcl }, { "p_type", "or-question", &c->pt_or },
-        { "p_type", "wh-question", &c->pt_wh },
-        { "p_nuclear", "statement", &c->pn_stmt }, { "p_nuclear", "low", &c->pn_low },
-        { "p_nuclear", "exclamation", &c->pn_excl },
-        { "p_phrase", "low", &c->tone_lo }, { "p_phrase", "high", &c->tone_hi },
-        { "p_boundary", "low", &c->bnd_lo }, { "p_boundary", "high", &c->bnd_hi },
-        { "p_break", "phrase", &c->brk_phrase }, { "p_break", "sentence", &c->brk_sent }
+    static const clarus_code_field T[] = {
+        { "w_accent", "weak", offsetof(pt_codes, acc_weak) }, { "w_accent", "unaccented", offsetof(pt_codes, acc_zero) },
+        { "w_accent", "minor", offsetof(pt_codes, acc_minor) }, { "w_accent", "nuclear", offsetof(pt_codes, acc_nuc) },
+        { "w_type", "plain", offsetof(pt_codes, wt_plain) }, { "w_type", "fall", offsetof(pt_codes, wt_fall) }, { "w_type", "low", offsetof(pt_codes, wt_low) },
+        { "w_type", "rise", offsetof(pt_codes, wt_rise) }, { "w_step", "none", offsetof(pt_codes, ws_none) }, { "w_step", "stepped", offsetof(pt_codes, ws_stepped) },
+        { "w_emph", "none", offsetof(pt_codes, we_none) }, { "w_emph", "emphasis", offsetof(pt_codes, we_emph) }, { "w_emph", "very-heavy", offsetof(pt_codes, we_very) },
+        { "w_accent", "heavy", offsetof(pt_codes, acc_heavy) }, { "w_accent", "very-heavy", offsetof(pt_codes, acc_very) },
+        { "w_break", "none", offsetof(pt_codes, wb_none) },
+        { "p_type", "statement", offsetof(pt_codes, pt_stmt) }, { "p_type", "comma", offsetof(pt_codes, pt_comma) },
+        { "p_type", "semicolon", offsetof(pt_codes, pt_semi) }, { "p_type", "yes-no", offsetof(pt_codes, pt_yn) },
+        { "p_type", "double-question", offsetof(pt_codes, pt_dq) }, { "p_type", "exclamation", offsetof(pt_codes, pt_excl) },
+        { "p_type", "double-exclam", offsetof(pt_codes, pt_dexcl) }, { "p_type", "or-question", offsetof(pt_codes, pt_or) },
+        { "p_type", "wh-question", offsetof(pt_codes, pt_wh) },
+        { "p_nuclear", "statement", offsetof(pt_codes, pn_stmt) }, { "p_nuclear", "low", offsetof(pt_codes, pn_low) },
+        { "p_nuclear", "exclamation", offsetof(pt_codes, pn_excl) },
+        { "p_phrase", "low", offsetof(pt_codes, tone_lo) }, { "p_phrase", "high", offsetof(pt_codes, tone_hi) },
+        { "p_boundary", "low", offsetof(pt_codes, bnd_lo) }, { "p_boundary", "high", offsetof(pt_codes, bnd_hi) },
+        { "p_break", "phrase", offsetof(pt_codes, brk_phrase) }, { "p_break", "sentence", offsetof(pt_codes, brk_sent) }
     };
-
-    for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++)
-        if (clarus_langdata_code(d, T[i].col, T[i].name, T[i].to) != 0)
-            return CLARUS_E_DATA;
-    return 0;
+    return clarus_langdata_codes(d, T, CLARUS_COUNT(T), c, sizeof *c);
 }
 
 int pt_ready(const clarus_langdata *d)

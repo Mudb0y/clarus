@@ -206,6 +206,46 @@ int main(void)
     CHECK_EQ(clarus_langdata_code(&d, "p_type", "yes-no", NULL), CLARUS_E_ARG);
     CHECK_EQ(clarus_langdata_code(NULL, "p_type", "yes-no", &number), CLARUS_E_ARG);
 
+    /* Readers bind full-width names as well as ordinary C strings.
+       Unsorted or duplicate keys retain the first matching value. */
+    {
+        clarus_code_field fields[] = {
+            { "p_type", "yes-no", sizeof(int32_t) },
+            { "", "", 0 },
+            { "w_accent", "missing", 0 }
+        };
+        int32_t dst[2] = { -9, -9 };
+        memcpy(fields[1].column, codes[4].column, sizeof fields[1].column);
+        memcpy(fields[1].name, codes[4].name, sizeof fields[1].name);
+        CHECK(!d.codes_sorted);
+        CHECK_EQ(clarus_langdata_codes(&d, fields, 2, dst, sizeof dst), CLARUS_E_OK);
+        CHECK_EQ(dst[0], 77);
+        CHECK_EQ(dst[1], 3);
+        clarus_pk_code sorted[] = { codes[1], codes[2], codes[4], codes[3] };
+        const sec keys = { "codes", sorted, sizeof sorted, CLARUS_COUNT(sorted), CLARUS_PK_LAYOUT };
+        n = build(&keys, 1);
+        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_E_OK);
+        CHECK(d.codes_sorted);
+        dst[0] = dst[1] = -9;
+        CHECK_EQ(clarus_langdata_codes(&d, fields, 2, dst, sizeof dst), CLARUS_E_OK);
+        CHECK_EQ(dst[0], 77);
+        CHECK_EQ(dst[1], 3);
+        CHECK_EQ(clarus_langdata_codes(&d, fields, 3, dst, sizeof dst), CLARUS_E_DATA);
+        CHECK_EQ(clarus_langdata_codes(&d, fields, 2, dst, sizeof dst - 1), CLARUS_E_ARG);
+        CHECK_EQ(clarus_langdata_code(&d, "p_type", "statement", &number), CLARUS_E_OK);
+        CHECK_EQ(number, 0);
+        CHECK_EQ(clarus_langdata_code(&d, "w_accent", "reduced", &number), CLARUS_E_OK);
+        CHECK_EQ(number, -2);
+        CHECK_EQ(clarus_langdata_code(&d, "twelve_chars_", "sixteen_chars_xx", &number), CLARUS_E_DATA);
+        sorted[2] = codes[2];
+        sorted[2].number = 123;
+        n = build(&keys, 1);
+        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_E_OK);
+        CHECK(!d.codes_sorted);
+        CHECK_EQ(clarus_langdata_code(&d, "p_type", "yes-no", &number), CLARUS_E_OK);
+        CHECK_EQ(number, 3);
+    }
+
     /* ---- one thing wrong each: malformed, and the view left empty ---- */
     {
         sec bad[NFULL];
