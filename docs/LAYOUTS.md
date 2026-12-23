@@ -1528,6 +1528,24 @@ time. Memory after opening stayed at 11,544 KiB.
 
 ### Sharing Japanese accent fields
 
+Conjugated forms of different stems often go through the same
+sequence of grammatical classes. The compiler tests a shared cost
+change for each pair of classes, distinguishing transitions between
+spellings from alternatives for one spelling. [Pair mode](FORMATS.md#31-embedded-language-families)
+uses a fixed table with one lookup per cost at load time. The
+correction for each entry preserves its exact signed cost.
+
+On the 425,189 Japanese analyses, the isolated column with baselines
+went from 742,251 to 699,391 filtered bytes and from 462,648 to
+425,310 compressed bytes. Doubling the 32 KiB table saved just 218
+more compressed bytes. Grouping by accent, length or final character
+cost more even before adding lookup tables. Against `3d8b8bc`, stored
+family data fell by 36,861 bytes and the library went from 8,904,056
+to 8,867,336 bytes. In 15 paired rounds on one core, median first
+use rose from 395.5 to 408.8 ms. Anonymous memory was unchanged.
+Warm speech varied in both directions across runs. Only loading
+uses the cost decoder.
+
 For each dictionary cost, subtract the most common cost of its class.
 Then store differences between nearby residuals in spelling order.
 The first analysis of each spelling predicts the first of the next

@@ -1028,49 +1028,117 @@ done:
     return ok;
 }
 
-/* Predict each cost by its class's most frequent value. Nearby
-   spellings tend to have similar residuals. Compare the first entry
-   with the previous spelling's first, then consecutive alternatives.
-   Unsigned 16-bit arithmetic makes wraparound reversible. */
-static bool pack_costs(fbuf *out, const int16_t *cost, const uint8_t *keys,
-                       const uint32_t *order, const uint8_t *counts, uint32_t rows, uint32_t n)
+static size_t stored_size(const uint8_t *data, size_t n)
 {
-    uint32_t *freq = dc_grow(NULL, 65536u * sizeof *freq);
-    uint16_t *base = dc_grow(NULL, SEMIPIPE_CLASSES * sizeof *base);
+    uint8_t *bytes = NULL;
+    size_t size;
+    if (dc_lzma_encode_ex(data, n, 2, 0, &bytes, &size) != 0)
+        return SIZE_MAX;
+    free(bytes);
+    return size;
+}
 
-    memset(freq, 0, 65536u * sizeof *freq);
-    memset(base, 0, SEMIPIPE_CLASSES * sizeof *base);
-    for (uint32_t i = 0; i < n;) {
-        unsigned key = clarus_field_class(keys, order[i]);
-        uint32_t stop = i, best = 0;
-        while (stop < n && clarus_field_class(keys, order[stop]) == key)
-            freq[(uint16_t)cost[order[stop++]]]++;
-        /* Stable order breaks ties by the first occurrence. */
-        while (i < stop) {
-            uint16_t value = (uint16_t)cost[order[i++]];
-            if (freq[value] > best) {
-                best = freq[value];
-                base[key] = value;
-            }
-            freq[value] = 0;
-        }
-    }
-    free(freq);
-    for (unsigned i = 0; i < SEMIPIPE_CLASSES; i++)
-        fb_put16(out, base[i]);
+/* In spelling order compare first analyses with first analyses, and
+   alternatives with their immediate predecessor. A conjugation often
+   changes the grammatical class by the same step across many stems.
+   Try predicting the cost difference from this pair of classes as
+   well as predicting the absolute cost from just the current class. */
+struct cost_item {
+    uint16_t slot, value;
+};
+
+static void cost_stream(fbuf *out, const int16_t *cost, const uint8_t *keys,
+                        const uint8_t *counts, uint32_t rows, uint32_t n, bool paired)
+{
+    unsigned slots = paired ? COST_PAIRS : SEMIPIPE_CLASSES;
+    uint32_t *freq = dc_grow(NULL, 65536u * sizeof *freq);
+    uint32_t *next = dc_grow(NULL, (slots + 1u) * sizeof *next);
+    uint16_t *base = dc_grow(NULL, slots * sizeof *base);
+    uint16_t *sorted = dc_grow(NULL, (size_t)n * sizeof *sorted);
+    struct cost_item *items = dc_grow(NULL, (size_t)n * sizeof *items);
+
+    memset(next, 0, (slots + 1u) * sizeof *next);
     uint32_t i = 0;
+    unsigned first_class = 0, last_class = 0;
     uint16_t first = 0, last = 0;
     for (uint32_t row = 0; row < rows; row++)
         for (unsigned j = 0; j < counts[row]; j++, i++) {
-            uint16_t value = (uint16_t)(cost[i] - base[clarus_field_class(keys, i)]);
-            int16_t delta = (int16_t)(value - (j ? last : first));
+            unsigned key = clarus_field_class(keys, i);
+            unsigned prior = j ? last_class : first_class;
+            unsigned slot = paired ? clarus_cost_pair(prior, key, !j) : key;
+            items[i].slot = (uint16_t)slot;
+            items[i].value = (uint16_t)(paired ? cost[i] - (j ? last : first) : cost[i]);
+            next[slot + 1]++;
+            last = (uint16_t)cost[i];
+            last_class = key + 1;
+            if (!j) {
+                first_class = last_class;
+                first = last;
+            }
+        }
+
+    /* Stable counting sort. Break ties by the first occurrence. */
+    for (unsigned j = 0; j < slots; j++)
+        next[j + 1] += next[j];
+    for (i = 0; i < n; i++)
+        sorted[next[items[i].slot]++] = items[i].value;
+    memset(freq, 0, 65536u * sizeof *freq);
+    i = 0;
+    for (unsigned j = 0; j < slots; j++) {
+        uint32_t stop = next[j], best = 0;
+        base[j] = 0;
+        /* Avoid spending two bytes on rarely repeated pairs. */
+        if (!paired || stop - i >= 16) {
+            for (uint32_t k = i; k < stop; k++)
+                freq[sorted[k]]++;
+            for (uint32_t k = i; k < stop; k++) {
+                uint16_t v = sorted[k];
+                if (freq[v] > best) {
+                    best = freq[v];
+                    base[j] = v;
+                }
+                freq[v] = 0;
+            }
+        }
+        fb_put16(out, base[j]);
+        i = stop;
+    }
+    free(freq);
+    free(sorted);
+    free(next);
+
+    first = last = 0;
+    i = 0;
+    for (uint32_t row = 0; row < rows; row++)
+        for (unsigned j = 0; j < counts[row]; j++, i++) {
+            uint16_t value = (uint16_t)(items[i].value - base[items[i].slot]);
+            int16_t delta = (int16_t)(paired ? value : value - (j ? last : first));
             fb_put_uleb(out, clm_zz_encode(delta));
             if (!j)
                 first = value;
             last = value;
         }
+    free(items);
     free(base);
-    return out->len + 4 < 2u * n;
+}
+
+static uint8_t pack_costs(fbuf *out, const int16_t *cost, const uint8_t *keys,
+                          const uint8_t *counts, uint32_t rows, uint32_t n)
+{
+    uint8_t mode = FMODE_COST_DELTA;
+    cost_stream(out, cost, keys, counts, rows, n, false);
+    if (n > 2u * COST_PAIRS) {
+        fbuf pairs = { 0 };
+        cost_stream(&pairs, cost, keys, counts, rows, n, true);
+        if (pairs.len < out->len && stored_size(pairs.data, pairs.len) < stored_size(out->data, out->len)) {
+            free(out->data);
+            *out = pairs;
+            mode = FMODE_COST_PAIRS;
+        } else {
+            free(pairs.data);
+        }
+    }
+    return out->len + 4 < 2u * n ? mode : FMODE_S16_SPLIT;
 }
 
 /* The class already says a lot about which analyses occur in pairs.
@@ -1502,9 +1570,8 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     }
     if (order) {
         for (uint32_t f = 1; f < K; f++)
-            if (fmode[f] == FMODE_S16_SPLIT &&
-                pack_costs(&fbufs[f], s16_vals[f], fbufs[0].data, order, row_cnt, nrow, nent))
-                fmode[f] = FMODE_COST_DELTA;
+            if (fmode[f] == FMODE_S16_SPLIT)
+                fmode[f] = pack_costs(&fbufs[f], s16_vals[f], fbufs[0].data, row_cnt, nrow, nent);
         pack_classes(&fbufs[0], row_cnt, nrow);
     }
     fb_put(out, (uint8_t)(K | (order ? SEMIPIPE_PACKED : 0)));
@@ -1518,7 +1585,7 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         if (f == 3 && reading && reading->mode)
             reading->length = out->len;
         if ((!f && order) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
-            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) {
+            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || clarus_cost_mode(fmode[f])) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
         } else if (fmode[f] == FMODE_S16_LE) {
@@ -2943,16 +3010,6 @@ static bool encode_kana(const clarus_pk_table *source, size_t source_size,
 done:
     free(recent);
     return ok;
-}
-
-static size_t stored_size(const uint8_t *data, size_t n)
-{
-    uint8_t *bytes = NULL;
-    size_t size;
-    if (dc_lzma_encode_ex(data, n, 2, 0, &bytes, &size) != 0)
-        return SIZE_MAX;
-    free(bytes);
-    return size;
 }
 
 static void choose_kana(const uint8_t *source, size_t source_size, const uint8_t *small,

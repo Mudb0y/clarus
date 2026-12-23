@@ -1359,6 +1359,25 @@ static void test_grouped_tail(void)
     memcpy(delta + COST, "\xfa\xff\x03\x01\x0c", 5);
     memcpy(delta + COST + 5, payload + 22, sizeof payload - 22);
     fuzz_cf01(delta, sizeof delta, raw, sizeof raw, 500);
+    /* The same costs as changes between classes. Row one starts at
+       class 2, row two goes from 0 to 2. Account for the previous
+       spelling's first cost (-5) only on the first entry of row two. */
+    enum { PAIR_DATA = BASE + 2 * COST_PAIRS };
+    static uint8_t pairs[PAIR_DATA + 3 + sizeof payload - 22];
+    memcpy(pairs, delta, BASE);
+    put32(pairs + 13, sizeof pairs - 17);
+    pairs[56] = FMODE_COST_PAIRS;
+    put32(pairs + REST, 2 * COST_PAIRS + 3);
+    put16(pairs + BASE + 2 * clarus_cost_pair(0, 2, true), (uint16_t)-4);
+    put16(pairs + BASE + 2 * clarus_cost_pair(3, 0, true), 3003);
+    put16(pairs + BASE + 2 * clarus_cost_pair(1, 2, false), (uint16_t)-3000);
+    pairs[PAIR_DATA] = 1;
+    pairs[PAIR_DATA + 1] = 4;
+    memcpy(pairs + PAIR_DATA + 3, payload + 22, sizeof payload - 22);
+    fuzz_cf01(pairs, sizeof pairs, raw, sizeof raw, 500);
+    put32(pairs + REST, 2 * COST_PAIRS - 1);
+    CHECK_EQ(clarus_pk_unfilter(pairs, sizeof pairs, out, sizeof out), CLARUS_E_DATA);
+
     /* A one-character reading, an empty reading, then the same
        character via the retained prefix. The two accent strings are
        shared even when the row has more than one analysis. */

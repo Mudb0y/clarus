@@ -371,6 +371,20 @@ the preceding residual. Zigzag the signed 16-bit difference between
 the residual and its prediction. All additions and subtractions
 wrap at 16 bits. The decoder rejects values above 65,535.
 
+`FMODE_COST_PAIRS` (9) uses the same framing and signed differences
+with 16,384 baselines. Take the previous cost and class from the first
+analysis of the previous spelling or, within a spelling, from the
+preceding analysis. The initial cost is zero. Let `p` be the previous
+class plus one, initially zero, and `c` the current class. Compute
+`v = (2048 * p + c) * 2 + first`, where `first` is one at the start of
+a spelling. The high 14 bits of the low 32 bits of `v * 2654435761`
+select a baseline. Each baseline is the most frequent cost change
+in its slot, or zero for fewer than 16 observations. Add the baseline
+and decoded difference to the previous cost, wrapping at 16 bits.
+Sharing a slot affects only the size of the encoded differences.
+The compiler checks both filtered and compressed lengths before
+selecting this mode.
+
 The ending field has a 32-bit payload length followed by a 16-bit count
 of distinct endings, that count plus one 16-bit byte offsets, the
 concatenated strings and a 16-bit index per entry. The offsets start

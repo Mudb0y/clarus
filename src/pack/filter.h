@@ -182,7 +182,8 @@ enum {
     FMODE_GROUPED_TAIL = 5,
     FMODE_UTF8_PAGE = 6,
     FMODE_COST_DELTA = 7,
-    FMODE_KANA_ENDING = 8
+    FMODE_KANA_ENDING = 8,
+    FMODE_COST_PAIRS = 9
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -228,6 +229,23 @@ enum {
     SEMIPIPE_PACKED = 128,        /* flag on the field count */
     SEMIPIPE_CODES = 240         /* remaining 16 lead bytes carry 12-bit literals */
 };
+
+/* Costs can follow the difference between adjacent grammatical classes.
+   Use one bounded table for both transitions between spellings and
+   alternatives within a spelling. The previous class is one-based, or
+   zero before the first spelling. Colliding pairs share a baseline. */
+enum { COST_PAIR_BITS = 14, COST_PAIRS = 1u << COST_PAIR_BITS };
+
+static inline unsigned clarus_cost_pair(unsigned prior, unsigned key, bool first)
+{
+    uint32_t pair = (prior * SEMIPIPE_CLASSES + key) * 2u + first;
+    return (pair * 2654435761u) >> (32u - COST_PAIR_BITS);
+}
+
+static inline bool clarus_cost_mode(unsigned mode)
+{
+    return mode == FMODE_COST_DELTA || mode == FMODE_COST_PAIRS;
+}
 
 static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)
 {
