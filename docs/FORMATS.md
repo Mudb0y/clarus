@@ -202,11 +202,25 @@ Families with a segment VM program place source manifests last in the
 shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.
 
-Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded decision
-trees. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
+Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded
+instructions and masks. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
 A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
-means that the pool is stored verbatim. On first use the runtime reconstructs the family
-once and keeps the original eight-byte-aligned sections in its cache.
+means that the pool is stored verbatim.
+
+On first use the runtime reserves the whole eight-byte-aligned pool
+and expands the shared LZMA1 stream. A locale such as `en-US` needs
+only the instructions referenced by its own directory. For an
+independent section used solely by another locale, the loader can
+keep a copy of the small filtered prefix and a pointer into the
+embedded instruction stream. If the copy would cost more than the
+section or allocation fails, the loader expands the section at once.
+
+Opening another locale in the same family finishes any sections its
+directory touches. This includes partial overlaps. The cache lock
+protects deferred work and the loader never changes bytes already
+published to an engine. A complete family can bypass the lock.
+Shutdown frees any remaining copies along with the pool. Host verification
+always expands and compares the entire family.
 
 The [host compressor](../tools/datac/dc_lzma.c) can reuse a matching
 sequence interrupted by one different byte. For example, after storing

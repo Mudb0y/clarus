@@ -59,6 +59,29 @@ this comparison took 9,421,944 bytes. The 3,115,028-byte instruction
 suffix now includes masks. Compare total family bytes (8,380,686)
 when measuring against builds that store all masks in the LZMA prefix.
 
+#### Loading related locales
+
+The [family cache](FORMATS.md#31-embedded-language-families) can leave
+instructions compressed until a locale needs them. On the same Linux
+build this added 736 library bytes. In four interleaved rounds with
+`--repeats 10`, the sum of 15 first-engine medians fell from 2,340 to
+1,938 ms. The table also shows the cost of opening a second locale in
+the same process. For example, use `bench_speech.py BEFORE AFTER
+--after en-US --language en-GB --rounds 5 --repeats 5`.
+
+| First locale | First open, ms | First open, anonymous KiB | Next locale | Next open, ms |
+|---|---:|---:|---|---:|
+| en-US | 286.5 → 224.4 | 7,064 → 6,288 | en-GB | 12.1 → 68.8 |
+| fr-FR | 149.4 → 76.1 | 5,084 → 4,268 | fr-CA | 12.0 → 79.4 |
+| es-MX | 80.1 → 45.0 | 1,560 → 1,188 | es-ES | 6.6 → 37.9 |
+| zh-CN | 204.5 → 172.5 | 6,748 → 6,352 | zh-TW | 6.5 → 41.7 |
+
+These are CPU times. Most of the saved work moves to the second open
+if both locales are used. The runtime still reserves the full pool
+and temporarily keeps the copied prefixes. The memory figures measure
+pages touched on Linux. An allocator that commits every page up front
+can use more memory until both locales have loaded.
+
 #### Earlier guard compression
 
 These all-language x86-64 Linux builds used Zig 0.17.1 and

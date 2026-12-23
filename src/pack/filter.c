@@ -2152,8 +2152,57 @@ static bool tree_codec(uint8_t codec)
     return codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS;
 }
 
-int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
-                             size_t tree_len, uint8_t *dst, size_t dst_len)
+struct clarus_pk_pending {
+    clarus_pk_pending *next;
+    const uint8_t *tree;
+    uint8_t *dst;
+    size_t off;
+    uint32_t size, encoded, raw;
+    uint8_t codec;
+    uint8_t prefix[];
+};
+
+/* Include partial overlaps too. Once published, no byte reachable from
+   a directory may change when another locale opens the same family. */
+static bool requested(const clarus_pack *wanted, size_t off, uint32_t len)
+{
+    for (uint32_t i = 0; i < wanted->nsection; i++) {
+        const clarus_pk_dirent *d = wanted->dir + i;
+        if (d->offset < off + len && (uint64_t)d->offset + d->size > off)
+            return true;
+    }
+    return false;
+}
+
+void clarus_pk_discard_pending(clarus_pk_pending **pending)
+{
+    while (*pending) {
+        clarus_pk_pending *p = *pending;
+        *pending = p->next;
+        free(p);
+    }
+}
+
+int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wanted)
+{
+    while (*pending) {
+        clarus_pk_pending *p = *pending;
+        if (!requested(wanted, p->off, p->raw)) {
+            pending = &p->next;
+            continue;
+        }
+        int rc = unfilter_clm2(p->prefix, p->encoded, p->dst, p->raw, p->tree, p->size, p->codec);
+        if (rc != CLARUS_E_OK)
+            return rc;
+        *pending = p->next;
+        free(p);
+    }
+    return CLARUS_E_OK;
+}
+
+int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                              size_t tree_len, uint8_t *dst, size_t dst_len,
+                              const clarus_pack *wanted, clarus_pk_pending **pending)
 {
     uint32_t nsec;
     size_t dir_pos, pay_pos, out_pos = 0;
@@ -2203,8 +2252,20 @@ int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *
 
             if (size < 4u || size > tree_len)
                 return CLARUS_E_DATA;
-            rc = unfilter_clm2(src + pay_pos + 4u, enc_len - 4u, dst + out_pos, raw_len,
-                                trees, size, codec);
+            uint32_t len = enc_len - 4u;
+            const uint8_t *prefix = src + pay_pos + 4u;
+            clarus_pk_pending *p = NULL;
+            if (pending && wanted && !requested(wanted, out_pos, raw_len) &&
+                (uint64_t)len + sizeof *p < raw_len)
+                p = malloc(sizeof *p + len);
+            if (p) {
+                *p = (clarus_pk_pending){ *pending, trees, dst + out_pos, out_pos, size, len, raw_len, codec };
+                memcpy(p->prefix, prefix, len);
+                *pending = p;
+                rc = CLARUS_E_OK;
+            } else {
+                rc = unfilter_clm2(prefix, len, dst + out_pos, raw_len, trees, size, codec);
+            }
             trees += size;
             tree_len -= size;
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {

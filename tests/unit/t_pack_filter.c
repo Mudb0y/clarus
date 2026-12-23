@@ -692,6 +692,44 @@ static void test_branch_predictions(void)
     check_branch_predictions(pooled, sizeof pooled);
 }
 
+/* Only one of two locales needs this section. Its encoded prefix lives
+   in a temporary buffer. The instruction suffix remains in the binary. */
+static void check_deferred(const uint8_t *cf, size_t len, const uint8_t *stream, size_t size,
+                           const uint8_t *ref, size_t raw)
+{
+    uint8_t dst[512], tmp[512], damaged[128];
+    clarus_pk_pending *pending = NULL;
+    clarus_pk_dirent entry = { .offset = (uint32_t)raw, .size = 8 };
+    clarus_pack wanted = { .dir = &entry, .nsection = 1 };
+
+    CHECK(len <= sizeof tmp && raw <= sizeof dst && size <= sizeof damaged);
+    memcpy(tmp, cf, len);
+    memset(dst, 0x7E, sizeof dst);
+    CHECK_EQ(clarus_pk_unfilter_family(tmp, len, stream, size, dst, raw, &wanted, &pending), CLARUS_E_OK);
+    CHECK(pending != NULL);
+    CHECK_EQ(dst[0], 0x7E);
+    memset(tmp, 0, len);
+    CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+    CHECK(pending != NULL);
+    /* A request for even part of the interval must publish it in full. */
+    entry.offset -= 8;
+    CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+    CHECK(pending == NULL);
+    CHECK(memcmp(dst, ref, raw) == 0);
+
+    memcpy(damaged, stream, size);
+    damaged[0] = 0xFF;
+    wanted.nsection = 0;
+    CHECK_EQ(clarus_pk_unfilter_family(cf, len, damaged, size, dst, raw, &wanted, &pending), CLARUS_E_OK);
+    wanted.nsection = 1;
+    CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_DATA);
+    CHECK(pending != NULL);
+    clarus_pk_discard_pending(&pending);
+    CHECK(pending == NULL);
+    CHECK_EQ(clarus_pk_unfilter_family(cf, len, damaged, size, dst, raw, &wanted, &pending), CLARUS_E_DATA);
+    CHECK(pending == NULL);
+}
+
 /* The same eight direct masks stored in transposed byte columns and
    in the instruction suffix. Only columns present in the union are
    coded, including the upper bits in the last byte. */
@@ -742,6 +780,7 @@ static void check_mask_columns(const uint8_t *plain, size_t plain_size)
     put32(cf + 17, sizeof packed);
     CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, sizeof packed, out, RAW), CLARUS_E_OK);
     CHECK(memcmp(ref, out, RAW) == 0);
+    check_deferred(cf, PAY, packed, sizeof packed, ref, RAW);
     for (unsigned i = 0; i < sizeof packed; i++) {
         put32(cf + 17, i);
         CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, i, out, RAW), CLARUS_E_DATA);

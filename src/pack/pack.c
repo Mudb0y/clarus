@@ -49,7 +49,8 @@ extern const clarus_pk_bundle clarus_pack_bundle;
 enum { CLARUS_PK_CACHE_MAX = 64 };
 static clarus_mutex pk_cache_lock = CLARUS_MUTEX_INIT(pk_cache_lock);
 static struct {
-    atomic_int     ready;
+    atomic_int     ready;  /* All sections published. Partial families stay under the lock. */
+    clarus_pk_pending *pending;
     const uint8_t *data;
     uint32_t       size;
 } pk_cache[CLARUS_PK_CACHE_MAX];
@@ -58,8 +59,7 @@ void clarus_pack_release(void)
 {
     clarus_mutex_lock(&pk_cache_lock);
     for (uint32_t i = 0; i < CLARUS_PK_CACHE_MAX; i++) {
-        if (atomic_load_explicit(&pk_cache[i].ready, memory_order_relaxed) == 0)
-            continue;
+        clarus_pk_discard_pending(&pk_cache[i].pending);
         atomic_store_explicit(&pk_cache[i].ready, 0, memory_order_relaxed);
         free((void *)pk_cache[i].data);
         pk_cache[i].data = NULL;
@@ -68,7 +68,7 @@ void clarus_pack_release(void)
     clarus_mutex_unlock(&pk_cache_lock);
 }
 
-static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_size)
+static int resolve_chunk(uint32_t cid, const clarus_pack *wanted, const uint8_t **out_data, uint32_t *out_size)
 {
     const clarus_pk_chunk *ch;
 
@@ -93,7 +93,7 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
         return CLARUS_E_OK;
     }
     clarus_mutex_lock(&pk_cache_lock);
-    if (atomic_load_explicit(&pk_cache[cid].ready, memory_order_relaxed) == 0) {
+    if (!pk_cache[cid].data) {
         uint8_t *buf = malloc(ch->raw_size);
 
         if (buf == NULL) {
@@ -118,10 +118,11 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
             drc = clarus_lzma_decode_ex(ch->data, prefix, tmp, ch->filt_size,
                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
             if (drc == CLARUS_E_OK)
-                drc = clarus_pk_unfilter_split(tmp, ch->filt_size, ch->data + prefix,
-                                               ch->tree_size, buf, ch->raw_size);
+                drc = clarus_pk_unfilter_family(tmp, ch->filt_size, ch->data + prefix,
+                                                ch->tree_size, buf, ch->raw_size, wanted, &pk_cache[cid].pending);
             free(tmp);
             if (drc != CLARUS_E_OK) {
+                clarus_pk_discard_pending(&pk_cache[cid].pending);
                 free(buf);
                 clarus_mutex_unlock(&pk_cache_lock);
                 return drc;
@@ -134,8 +135,15 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
         }
         pk_cache[cid].data = buf;
         pk_cache[cid].size = ch->raw_size;
-        atomic_store_explicit(&pk_cache[cid].ready, 1, memory_order_release);
+    } else {
+        int rc = clarus_pk_load_pending(&pk_cache[cid].pending, wanted);
+        if (rc != CLARUS_E_OK) {
+            clarus_mutex_unlock(&pk_cache_lock);
+            return rc;
+        }
     }
+    if (!pk_cache[cid].pending)
+        atomic_store_explicit(&pk_cache[cid].ready, 1, memory_order_release);
     *out_data = pk_cache[cid].data;
     *out_size = pk_cache[cid].size;
     clarus_mutex_unlock(&pk_cache_lock);
@@ -165,11 +173,12 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
         return CLARUS_E_DATA;
     if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
         return CLARUS_E_DATA;
-    rc = resolve_chunk(h->reserved[0], &pool_data, &pool_size);
+    dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
+    const clarus_pack wanted = { .dir = dir, .nsection = h->nsection };
+    rc = resolve_chunk(h->reserved[0], &wanted, &pool_data, &pool_size);
     if (rc != CLARUS_E_OK)
         return rc;
 
-    dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
     for (uint32_t i = 0; i < h->nsection; i++) {
         const clarus_pk_dirent *d = &dir[i];
 

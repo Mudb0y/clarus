@@ -3,8 +3,8 @@
  *
  * The build tool (tools/datac/dc_filter.c) transforms structured pack sections into more
  * compressible streams for LZMA1 and a separate tree coder. The runtime (src/pack/filter.c) reverses
- * the transform once per language family when decompressing its chunk, reconstructing the exact
- * byte-for-byte original section pool so runtime readers stay unchanged and zero-overhead.
+ * the transform once per section. Sibling locales can share a compressed chunk
+ * while expanding their own instruction streams independently.
  *
  * Layer 1.
  */
@@ -12,6 +12,7 @@
 #define CLARUS_PACK_FILTER_H
 
 #include "base/base.h"
+#include "pack/pack.h"
 
 #define CLARUS_PK_FILT_MAGIC "CF01"
 
@@ -157,13 +158,23 @@ static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
     return true;
 }
 
-/*
- * Reconstructs the exact uncompressed 8-byte-aligned section pool dst[0..dst_len) from a CF01
- * stream src[0..src_len) and its optional suffix trees[0..tree_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
- * CLARUS_E_DATA.
- */
-int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
-                             size_t tree_len, uint8_t *dst, size_t dst_len);
+/* A family shares the LZMA prefix. Defer independent instruction streams
+   outside the requested directory. Only the embedded suffix and dst need
+   to live until the list is consumed. The caller holds the cache lock.
+   Start with a null list and discard it on errors and at shutdown. */
+typedef struct clarus_pk_pending clarus_pk_pending;
+int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                              size_t tree_len, uint8_t *dst, size_t dst_len,
+                              const clarus_pack *wanted, clarus_pk_pending **pending);
+int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wanted);
+void clarus_pk_discard_pending(clarus_pk_pending **pending);
+
+/* Reconstruct the entire CF01 pool, including every instruction stream. */
+static inline int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                                           size_t tree_len, uint8_t *dst, size_t dst_len)
+{
+    return clarus_pk_unfilter_family(src, src_len, trees, tree_len, dst, dst_len, NULL, NULL);
+}
 
 static inline int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
 {

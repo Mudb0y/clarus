@@ -62,13 +62,15 @@ static void concurrent(void)
     for (int i = 0; i < N; i++) {
         alone[i].language = together[i].language = clarus_language_find(langs[i]) != NULL ? langs[i] : "en-US";
         alone[i].text = together[i].text = texts[i];
-        speak_job(&alone[i]);
     }
+    /* Open the US and British engines together before either locale
+       has warmed the shared English pack. */
     for (int i = 0; i < N; i++)
         CHECK(pthread_create(&th[i], NULL, speak_job, &together[i]) == 0);
     for (int i = 0; i < N; i++)
         pthread_join(th[i], NULL);
     for (int i = 0; i < N; i++) {
+        speak_job(&alone[i]);
         CHECK_OK(alone[i].st);
         CHECK_OK(together[i].st);
         CHECK(alone[i].r.samples > 0 && alone[i].r.samples == together[i].r.samples);
