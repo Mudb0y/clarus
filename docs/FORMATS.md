@@ -341,6 +341,15 @@ in its mask. For a shorter prefix, compare the counts before and
 after its numeric range. The compiler checks every full key with the
 runtime reader. As with FRONT, lookup replaces direct key cell access.
 
+**Alternate readings.** `TCOL_ALTERNATES` (11) represents a BLOCKED
+column of lists directly after a compact dictionary with 16-bit
+indices. Each row has a zero-terminated string. An empty string stands
+for a single dash in the text table. Otherwise the reader prepends the
+preceding column's cell for this row and a comma. The compiler checks
+this prefix and the 127-byte limit on each complete list before
+selecting the encoding. The decoded cells retain the original ordering
+and punctuation.
+
 **Grouped dictionary entries.** In a table cell that lists analyses
 separated by `;`, each analysis can have several fields separated by
 `|`. The Japanese dictionary often repeats the same three accent

@@ -1504,6 +1504,18 @@ standalone packs. In 11 paired rounds on one core, anonymous memory
 after opening fell by 252 KiB for each locale. First use went from
 173.6 to 175.4 ms for zh-CN and 172.5 to 168.4 ms for zh-TW.
 
+All 13,407 characters with multiple readings repeat their primary
+pronunciation at the start of the list. Storing only the remaining
+[readings](FORMATS.md#31-embedded-language-families) with a zero
+terminator reduced this column from 74,876 to 51,499 compressed
+bytes. Storing indices into a shared syllable dictionary cost at least
+54,649 bytes in trials with 64 to 4,490 entries. All reconstructed
+cells matched, including the 28,453 dashes for no alternatives.
+Against `9ab842b`, the shared library shrank by 22,752 bytes to
+8,831,384. Over nine paired rounds with 16 warm utterances per
+process, median first use went from 157.3 to 157.2 ms for zh-CN
+and 156.1 to 155.4 ms for zh-TW. Loaded memory was unchanged.
+
 ### Japanese connection costs
 
 The [connection cost matrix](FORMATS.md#31-embedded-language-families)

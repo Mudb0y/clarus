@@ -2033,6 +2033,38 @@ done:
     return ok;
 }
 
+/* A Han character with several pronunciations lists the primary
+   reading first, exactly as in the preceding column. Only omit this
+   prefix if every row matches. A single dash means no alternatives. */
+static bool encode_alternates(const uint8_t *sec, size_t size, uint32_t col,
+                              const uint8_t *stream, uint32_t len, fbuf *out)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)sec;
+    size_t pos = 0, start = out->len;
+    for (uint32_t r = 0; r < t->nrow; r++) {
+        uint32_t n;
+        if (!dcf_rd_uleb(stream, len, &pos, &n) || n > len - pos || n > 127)
+            goto fail;
+        const uint8_t *s = stream + pos;
+        if (n != 1 || *s != '-') {
+            size_t m;
+            const uint8_t *primary = clarus_pk_table_cell(t, size, r, col - 1, &m);
+            if (!primary || !m || m >= n || n - m < 2 || s[m] != ',' ||
+                memcmp(s, primary, m) || memchr(s, 0, n))
+                goto fail;
+            fb_put_bytes(out, s + m + 1, n - m - 1);
+        }
+        fb_put(out, 0);
+        pos += n;
+    }
+    if (pos == len && out->len - start < len &&
+        stored_size(out->data + start, out->len - start) < stored_size(stream, len))
+        return true;
+fail:
+    out->len = start;
+    return false;
+}
+
 static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, reading_field *reading)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -2224,6 +2256,13 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, readi
                 cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
                 goto done;
             stream = sec + cd.data_off;
+
+            if (c && cmodes[c - 1] == TCOL_DICT_COMPACT && (cp - sizeof cd)[1] == 16 &&
+                encode_alternates(sec, raw_len, c, stream, cd.pool_off, &pay)) {
+                cmodes[c] = TCOL_ALTERNATES;
+                any_opt = true;
+                continue;
+            }
 
             reading_field *field = c == 1 && ncol == 2 ? reading : NULL;
             if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf, field)) {

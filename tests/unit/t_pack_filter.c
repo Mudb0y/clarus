@@ -1495,6 +1495,51 @@ static void test_length_columns(void)
 
 /* Four sorted words. Exercise a shared prefix, an extension, a new block,
    a two-byte character and a three-byte delta in scalar space. */
+static void test_alternates(void)
+{
+    /* Two rows with primary pronunciations b2 and a1. Only the first
+       row has an additional reading. Its list expands to b2,c3. */
+    uint8_t raw[80] = { 0 }, out[80], cf[81] = { 0 };
+    put32(raw, 2);
+    put32(raw + 4, 2);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_DICT;
+    raw[17] = 16;
+    put16(raw + 18, 2);
+    put32(raw + 20, 48);
+    put32(raw + 24, 52);
+    put32(raw + 28, 64);
+    raw[32] = CLARUS_PK_COL_BLOCKED;
+    raw[33] = 1;
+    put32(raw + 36, 68);
+    put32(raw + 40, 72);
+    put32(raw + 44, 8);
+    put16(raw + 48, 1);
+    put32(raw + 56, 2);
+    put32(raw + 60, 4);
+    memcpy(raw + 64, "a1b2", 4);
+    memcpy(raw + 72, "\005b2,c3\001-", 8);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 48);
+    cf[65] = TCOL_DICT_COMPACT;
+    cf[66] = TCOL_ALTERNATES;
+    memcpy(cf + 67, "\002\002a1b2\001\0\0\0c3\0\0", 14);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+    /* Bad primary width, overlapping index, short output, invalid
+       primary id, missing separator and missing final terminator. */
+    static const unsigned bad[] = { 34, 53, 61, 73, 79, 80 };
+    for (unsigned j = 0; j < CLARUS_COUNT(bad); j++) {
+        cf[bad[j]] ^= 4;
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[bad[j]] ^= 4;
+    }
+}
+
 static void test_hex_keys(void)
 {
     uint8_t raw[56] = { 0 }, out[56], cf[62] = { 0 };
@@ -2076,6 +2121,7 @@ int main(void)
     test_kana_endings();
     test_utf8_page();
     test_sorted();
+    test_alternates();
     test_hex_keys();
     test_length_columns();
     test_ranked();

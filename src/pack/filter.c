@@ -2137,6 +2137,56 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
     return p == stop && g == mid && initial == end && used == cd->pool_off;
 }
 
+/* Restore a list of readings using the preceding 16-bit dictionary
+   column. Its index, offsets and strings must precede our output. */
+static bool read_alternates(const uint8_t *src, size_t size, size_t *pos,
+                            uint8_t *dst, size_t raw_len, uint32_t rows,
+                            const uint8_t *prev, const clarus_pk_col *cd)
+{
+    if (prev[0] != CLARUS_PK_COL_DICT || prev[1] != 16 ||
+        cd->mode != CLARUS_PK_COL_BLOCKED || cd->param > 6)
+        return false;
+    unsigned count = fl_rd16(prev + 2), block = 1u << cd->param;
+    uint32_t ids = fl_rd32(prev + 4), offsets = fl_rd32(prev + 8), pool = fl_rd32(prev + 12);
+    uint64_t blocks = ((uint64_t)rows + block - 1) >> cd->param;
+    if (ids + 2ull * rows > cd->index_off || offsets + 4ull * (count + 1u) > cd->index_off ||
+        pool > cd->index_off || cd->index_off + 4u * blocks > cd->data_off ||
+        cd->data_off > raw_len || cd->pool_off > raw_len - cd->data_off)
+        return false;
+    uint8_t *out = dst + cd->data_off;
+    size_t written = 0;
+    for (uint32_t r = 0; r < rows; r++) {
+        if (!(r & (block - 1u)))
+            fl_wr32(dst + cd->index_off + 4u * (r >> cd->param), (uint32_t)written);
+        const uint8_t *s = src + *pos;
+        const uint8_t *end = memchr(s, 0, size - *pos);
+        if (!end || cd->pool_off - written < 2)
+            return false;
+        size_t n = (size_t)(end - s);
+        *pos += n + 1;
+        if (!n) {
+            out[written++] = 1;
+            out[written++] = '-';
+            continue;
+        }
+        unsigned id = fl_rd16(dst + ids + 2u * r);
+        if (id >= count)
+            return false;
+        uint32_t lo = fl_rd32(dst + offsets + 4u * id);
+        uint32_t hi = fl_rd32(dst + offsets + 4u * (id + 1u));
+        if (lo >= hi || hi > cd->index_off - pool || n >= 127 ||
+            hi - lo > 126 - n || n + 2 + (hi - lo) > cd->pool_off - written)
+            return false;
+        out[written++] = (uint8_t)(hi - lo + 1 + n);
+        memcpy(out + written, dst + pool + lo, hi - lo);
+        written += hi - lo;
+        out[written++] = ',';
+        memcpy(out + written, s, n);
+        written += n;
+    }
+    return written == cd->pool_off;
+}
+
 CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -2255,6 +2305,10 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                 pos += 4;
             }
             if (rows != nrow)
+                return CLARUS_E_DATA;
+        } else if (cm == TCOL_ALTERNATES) {
+            if (!c || cmodes[c - 1] != TCOL_DICT_COMPACT ||
+                !read_alternates(src, enc_len, &pos, dst, raw_len, nrow, cp - sizeof cd, &cd))
                 return CLARUS_E_DATA;
         } else if (cm == TCOL_BLOCKED_PLAIN) {
             uint32_t shift = cd.param, bsize;

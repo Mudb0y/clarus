@@ -97,7 +97,8 @@ enum {
     TCOL_BLOCKED_SORTED   = 7,
     TCOL_BLOCKED_RANKED   = 8,
     TCOL_DICT_LENGTH      = 9,
-    TCOL_HEX_KEYS         = 10
+    TCOL_HEX_KEYS         = 10,
+    TCOL_ALTERNATES       = 11
 };
 
 /* Only canonical uppercase text can be represented as a number
