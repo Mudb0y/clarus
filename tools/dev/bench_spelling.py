@@ -134,6 +134,41 @@ def score(words, dictionary, rows, show=0):
     return result
 
 
+def short_spellings():
+    """Exhaust closed stems and their final-e counterparts over a fixed alphabet."""
+    return [onset + vowel + coda for onset in "bcdfghjklmnprstvz"
+            for vowel in "aeiou" for coda in "bdfgklmnpstxz"]
+
+
+def short_report(network, rules):
+    """Compare two simple shapes, including invented spellings with no reference."""
+    print("locale\tshape\twords\tchanged\tdifferent_phones\tdifferent_stress")
+    for ending, shape in (("", "CVC"), ("e", "CVCe")):
+        words = [w + ending for w in short_spellings()]
+        for _, tag in LOCALES:
+            original, _ = isolated(network, tag, words)
+            candidate, _ = isolated(rules, tag, words)
+            changed = phones = stress = 0
+            for (a, _), (b, _) in zip(original, candidate, strict=True):
+                changed += a != b
+                phones += a.phones != b.phones
+                stress += a.stress != b.stress
+            print(tag, shape, len(words), changed, phones, stress, sep="\t", flush=True)
+
+
+def overlap(words, reference, network, rules):
+    """Measure changed readings separately from differences in reference coverage."""
+    same = both = original = candidate = 0
+    for word, (a, _), (b, _) in zip(words, network, rules, strict=True):
+        same += a == b
+        left = a.marked in reference[word]
+        right = b.marked in reference[word]
+        both += left and right
+        original += left and not right
+        candidate += right and not left
+    return same, both, original, candidate, len(words) - both - original - candidate
+
+
 def usage(network, rules):
     """Run the actual front end. Changes must be confined to fallback users."""
     print("locale\tsample\twords\tfallback\tchanged")
@@ -153,7 +188,7 @@ def main():
     parser.add_argument("prefix", type=Path)
     parser.add_argument("--sample", choices=["development", "evaluation", "all"], default="development")
     parser.add_argument("--method", choices=["network", "rules", "both"], default="network")
-    parser.add_argument("--usage", action="store_true", help="also compare normal fallback users with --method both")
+    parser.add_argument("--usage", action="store_true", help="compare normal fallback use and short spellings with --method both")
     parser.add_argument("--limit", type=int, help="maximum spellings per locale")
     parser.add_argument("--show", type=int, default=0, help="print this many mismatches per locale")
     args = parser.parse_args()
@@ -166,14 +201,24 @@ def main():
         methods = ["network", "rules"] if args.method == "both" else [args.method]
         probes = {name: build(args.prefix, Path(tmp) / name, trial=name == "rules")
                   for name in methods}
+        comparisons = []
         for locale, tag in LOCALES:
             reference = lexicon(locale)
             words = sample_words(reference, args.sample, args.limit)
+            results = {}
             for method, probe in probes.items():
-                readings, elapsed = isolated(probe, tag, words)
-                score(words, reference, readings, args.show).report(tag, method, elapsed)
+                results[method], elapsed = isolated(probe, tag, words)
+                score(words, reference, results[method], args.show).report(tag, method, elapsed)
+            if args.method == "both":
+                counts = overlap(words, reference, results["network"], results["rules"])
+                comparisons.append((tag, len(words), *counts))
+        if comparisons:
+            print("locale\twords\tidentical\tboth_exact\tnetwork_only\trules_only\tneither")
+            for row in comparisons:
+                print(*row, sep="\t", flush=True)
         if args.usage:
             usage(probes["network"], probes["rules"])
+            short_report(probes["network"], probes["rules"])
 
 
 if __name__ == "__main__":

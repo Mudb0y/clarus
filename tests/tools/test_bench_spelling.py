@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from bench_spelling import Reading, distance, isolated, sample_words, score, usage
+from bench_spelling import Reading, distance, isolated, overlap, sample_words, score, short_spellings, usage
 from compare_spellings import build, read
 from compile_spelling import LETTERS, RULES, compile_rules
 
@@ -45,6 +45,22 @@ class SpellingEvaluation(unittest.TestCase):
         self.assertEqual(got.errors, 1)
         self.assertEqual(got.reference_length, 2)
         self.assertEqual(got.spelled, 1)
+
+    def test_short_spellings(self):
+        stems = short_spellings()
+        self.assertEqual(len(set(stems)), 17 * 5 * 13)
+        self.assertEqual(len(stems), len(set(stems)))
+        self.assertIn("bit", stems)
+        self.assertIn("nok", stems)
+
+    def test_identical_and_exact_are_independent(self):
+        reference = {"read": [".1rid", ".1rEd"], "cat": [".1kAt"], "cab": [".1kAb"],
+                     "cap": [".1kAp"], "bat": [".1bAt"]}
+        def rows(*forms):
+            return [(Reading.parse(form), False) for form in forms]
+        a = rows(".1rid", ".1kAt", ".1kAb", ".1kAn", ".1bEd")
+        b = rows(".1rEd", ".1kAt", ".1kAd", ".1kAp", ".1bEd")
+        self.assertEqual(overlap(list(reference), reference, a, b), (2, 2, 1, 1, 1))
 
     @patch("bench_spelling.subprocess.check_output")
     def test_probe_contract(self, command):

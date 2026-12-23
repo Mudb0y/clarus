@@ -1053,6 +1053,34 @@ have their own rules and data.
   read-only data in the trial object alone. It uses existing affix data
   and word routines. This is a prototype size, before linking.
 
+  On the reserved spellings (`--sample evaluation --method both --usage`)
+  the two methods gave the following percentages and CPU microseconds
+  per word in one native run. The trial uses GCC 16.2 with `-Os`, the
+  network the installed Zig ReleaseSmall library. These timings cover
+  a forced spelling call, so the ratio does not predict the speedup of
+  reading a sentence.
+
+  | Locale | Words | Method | Exact | Phones | Phones and boundaries | Stress pattern | Phone error | µs/word |
+  | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | en-US | 29,385 | Network | 72.60 | 84.05 | 74.64 | 90.56 | 3.70 | 1,135 |
+  | en-US | 29,385 | Rules | 34.14 | 39.30 | 36.16 | 61.95 | 18.21 | 4.2 |
+  | en-GB | 29,457 | Network | 80.37 | 84.01 | 82.60 | 90.70 | 3.73 | 1,136 |
+  | en-GB | 29,457 | Rules | 35.42 | 38.09 | 37.32 | 61.91 | 18.39 | 4.1 |
+
+  The rules spelled out seven words per locale. The network spelled
+  out none. Both methods can find different valid variants, or agree
+  on the same error. Direct comparisons found 11,079 identical US and
+  10,868 identical British readings. Across both locales, only the
+  rules matched a listed variant in 790 cases and only the network did
+  in 25,334.
+
+  Even a shortcut for simple closed syllables changes phones. Testing
+  all 1,105 combinations of 17 initial consonants, five vowels and 13
+  final consonants gave 77 US and 66 British differences. Appending
+  e gave 187 and 244. These include invented strings and measure
+  agreement alone. Keep the network for both locales. The experiment
+  contributes no bytes to distributed binaries.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
