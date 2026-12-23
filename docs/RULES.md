@@ -117,6 +117,31 @@ the same frequency as the last one, but moving it would let the
 fourth line match some of its contexts. To change one context,
 keep the alternatives in their original order.
 
+### Using an earlier answer as an exception
+
+The [Finnish F2 program](../lang/fifi/data/formant-2.rules) uses
+the following choices in one context for unstressed `u`.
+
+```text
+when after=fricatives onset=none -> 850Hz,800Hz
+within onset=none
+  when before=I -> 800Hz,900Hz
+  otherwise -> 750Hz,800Hz
+end
+```
+
+The first line already handles every case after a fricative with
+no onset. The block below can therefore omit `after!=fricatives`.
+Changing the definition of `fricatives` moves the boundary in just
+one place. Moving the first line below that block would hide it.
+
+The same reasoning applies to different tests. In [Japanese
+timing](../lang/jajp/data/nucleus.rules), a rule for
+`word-size=under-4 two-ahead!=d` returns 78 ms. The next block
+requires `two-ahead!=d,k,n,o,s`, so it can only see words of four
+or more syllables. Always check that the earlier answer covers the
+entire excluded context before dropping a condition.
+
 ### What the rules cover
 
 Editable rules supply the answers for all 1,501 original tree outputs.
