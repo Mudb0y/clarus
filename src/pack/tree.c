@@ -20,7 +20,7 @@ enum {
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
-    SHAPE_CONTEXT = 1, RELATIVE = 2,
+    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -38,8 +38,12 @@ enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT 
 /* Largest count state is (OP_LIMIT << 6) | OP_LIMIT. The first
    127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
 enum { OP_STATES = 65 * OP_LIMIT + 1, HOT_MASKS = 127 };
+_Static_assert(128 + 2 * (2 * PERIOD - 1) <= UINT8_MAX, "guard masses must fit in one byte");
+
 typedef struct guard_history {
-    uint16_t open[128], all[256], available[256];
+    uint16_t open[128];
+    uint8_t all[256], available[256];
+    int16_t correction[128][5];
     unsigned clock;
     uint16_t log2[256], split[BOUND + 1];
     int16_t odds[SCALE];
@@ -119,7 +123,7 @@ typedef struct coder {
     const prediction *model;
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
-    bool discount, scoped, longer, shape_context, relative;
+    bool discount, scoped, longer, shape_context, relative, calibrated;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -177,9 +181,13 @@ static void start_history(guard_history *g)
         g->next[0][i] = updated(z, o, 0, true, OP_LIMIT, 6);
         g->next[1][i] = updated(z, o, 1, true, OP_LIMIT, 6);
     }
+    /* Begin with equal weight (640/512) for the three count
+       histories. Balance and constant corrections start at zero. */
+    for (unsigned i = 1; i < 128; i++)
+        g->correction[i][0] = g->correction[i][1] = g->correction[i][2] = 640;
     for (unsigned width = 1; width <= 128; width *= 2)
         for (unsigned i = width; i < 2 * width; i++)
-            g->available[i] = g->all[i] = (uint16_t)(128u / width);
+            g->available[i] = g->all[i] = (uint8_t)(128u / width);
 }
 
 /* Start each opcode at one unit and add two per occurrence. Every
@@ -190,13 +198,13 @@ static void open_guard(guard_history *g, unsigned op)
     unsigned id = op & 127u;
     if (g->clock == PERIOD) {
         for (unsigned i = 128; i < 256; i++) {
-            g->all[i] = (uint16_t)(1u | (g->all[i] >> 1));
+            g->all[i] = (uint8_t)(1u | (g->all[i] >> 1));
             if (g->available[i])
                 g->available[i] = g->all[i];
         }
         for (unsigned i = 127; i; i--) {
-            g->all[i] = (uint16_t)(g->all[2 * i] + g->all[2 * i + 1]);
-            g->available[i] = (uint16_t)(g->available[2 * i] + g->available[2 * i + 1]);
+            g->all[i] = (uint8_t)(g->all[2 * i] + g->all[2 * i + 1]);
+            g->available[i] = (uint8_t)(g->available[2 * i] + g->available[2 * i + 1]);
         }
         g->clock = 0;
     }
@@ -206,7 +214,7 @@ static void open_guard(guard_history *g, unsigned op)
         change = g->open[id]++ ? 0 : -(int)g->all[op];
     for (unsigned j = op; j; j >>= 1) {
         g->all[j] += 2;
-        g->available[j] = (uint16_t)(g->available[j] + change);
+        g->available[j] = (uint8_t)(g->available[j] + change);
     }
 }
 
@@ -216,7 +224,7 @@ static void close_guard(guard_history *g, unsigned op)
     if (id >= SHORT_TAG && !--g->open[id]) {
         unsigned mass = g->all[128 + id];
         for (unsigned j = 128 + id; j; j >>= 1)
-            g->available[j] = (uint16_t)(g->available[j] + mass);
+            g->available[j] = (uint8_t)(g->available[j] + mass);
     }
 }
 
@@ -389,17 +397,48 @@ static int mass_score(const guard_history *g, unsigned i)
     return 10 * total + 16 * (available - total);
 }
 
+/* The odds for different bit prefixes can lean in different
+   directions. Adjust each estimate by its error after observing
+   the actual bit. The term is at most 4 * 256, the error below
+   4096. Translate by a multiple of the divisor so the shift has
+   a positive operand. Round to nearest, ties toward positive values. */
+static inline void adjust(int16_t *weight, int term, int error)
+{
+    int change = ((term * error + 16384 + (1 << 23)) >> 15) - 256;
+    int value = *weight + change;
+    *weight = (int16_t)(value < -8192 ? -8192 : value > 8192 ? 8192 : value);
+}
+
 static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, unsigned value)
 {
     guard_history *g = &p->extra.short_op.history;
     unsigned prefix = 1;
     for (unsigned i = 7; i-- > 0;) {
         counts a = p->op[prefix], b = group[prefix], d = side[prefix];
-        unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
-        int score = 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d] +
-                    mass_score(g, 2 * prefix) - mass_score(g, 2 * prefix + 1);
+        int score = mass_score(g, 2 * prefix) - mass_score(g, 2 * prefix + 1);
+        int16_t *w = g->correction[prefix];
+        int balance = 0;
+        /* Each prefix gets its own blend of the shared, depth and
+           parent counts. The last two terms correct for the relative
+           masses and for any remaining tendency toward one side. */
+        if (c->calibrated) {
+            balance = 4 * (g->log2[g->all[2 * prefix]] - g->log2[g->all[2 * prefix + 1]]);
+            score += (w[0] * g->local[a] + w[1] * g->local[b] + w[2] * g->local[d] +
+                      w[3] * balance + w[4] * 128) / 512;
+        } else {
+            unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
+            score += 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d];
+        }
         unsigned split = from_odds(g, score);
         unsigned v = code_bit(c, split, (value >> i) & 1u);
+        if (c->calibrated) {
+            int error = (int)((1u - v) * SCALE) - (int)split;
+            adjust(w, g->local[a], error);
+            adjust(w + 1, g->local[b], error);
+            adjust(w + 2, g->local[d], error);
+            adjust(w + 3, balance, error);
+            adjust(w + 4, 128, error);
+        }
         p->op[prefix] = g->next[v][a];
         group[prefix] = g->next[v][b];
         side[prefix] = g->next[v][d];
@@ -1054,11 +1093,12 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.use_rules = true;
         c.branch = rules->branch;
         c.by_depth = rules->by_depth;
-        c.discount = rules->discount;
+        c.discount = rules->discount || rules->calibrated;
         c.scoped = rules->scoped;
         c.longer = rules->longer;
         c.shape_context = rules->shape_context;
         c.relative = rules->relative;
+        c.calibrated = rules->calibrated;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -1099,7 +1139,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     }
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
-    unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u);
+    unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
+                     (c.calibrated ? CALIBRATED : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1215,23 +1256,30 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
             trial.step[0] = (uint16_t)best;
         }
     }
-    /* The shape and argument columns are independent. Compare
-       each extension on the best complete stream so far, including
-       the marker that they share. */
+    /* Compare each extension on the best complete stream so far,
+       including the marker that they share. Keep the earlier guard
+       choice for the size report even if calibration adds discounts. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        unsigned passes = streams.size[TREE_IN] || streams.size[TREE_LT] ? 2u : 1u;
-        for (unsigned pass = 0; pass < passes; pass++) {
+        for (unsigned pass = 0; pass < 3; pass++) {
             clarus_tree_rules trial = *rules;
-            if (pass == 0)
+            size_t *saving;
+            if (pass == 0) {
                 trial.shape_context = true;
-            else
+                saving = &trial.shape_saving;
+            } else if (pass == 1) {
+                if (!streams.size[TREE_IN] && !streams.size[TREE_LT])
+                    continue;
                 trial.relative = true;
+                saving = &trial.argument_saving;
+            } else {
+                if (!streams.dense || !streams.indexed)
+                    continue;
+                trial.calibrated = true;
+                saving = &trial.calibration_saving;
+            }
             size_t n = encode(streams, candidate, size, NULL, &trial);
             if (n && n < size) {
-                if (pass == 0)
-                    trial.shape_saving = size - n;
-                else
-                    trial.argument_saving = size - n;
+                *saving = size - n;
                 memcpy(dst, candidate, n);
                 size = n;
                 *rules = trial;
@@ -1276,11 +1324,12 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE)) ||
-                length < 7u + c.nstep * 2u)
+            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE | CALIBRATED)) ||
+                ((src[1] & CALIBRATED) && !c.discount) || length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
             c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
             c.relative = (src[1] & RELATIVE) != 0;
+            c.calibrated = (src[1] & CALIBRATED) != 0;
             c.pos += 2;
         }
         for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {

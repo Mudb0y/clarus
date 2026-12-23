@@ -3971,7 +3971,10 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         if (stats->direct)
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
-        size_t guard_size = tree_len + r->history_saving + r->shape_saving + r->argument_saving;
+        size_t guard_size = tree_len + r->history_saving + r->shape_saving +
+                            r->argument_saving + r->calibration_saving;
+        if (r->calibrated)
+            fprintf(fp, "  correcting guard odds by prefix saved %zu bytes\n", r->calibration_saving);
         if (r->relative)
             fprintf(fp, "  relative thresholds and new set markers saved %zu bytes\n", r->argument_saving);
         if (r->shape_context)

@@ -586,6 +586,33 @@ with 16 repeats gave 2,339 to 2,321 ms summed first-use CPU and
 dumps, 576 voice cases, 150 stage traces and five kernel speech
 hashes matched.
 
+#### Calibrating guard frequencies
+
+Grouping short comparisons by feature already puts related codes
+near each other. Trying 42 orders, including sorting by frequency,
+argument or operator, saved at most 1,064 bytes in aggregate even
+with a separate choice for each section. Instead, the packer can
+[adjust its frequency estimates](FORMATS.md#59-compiled-clm-layout)
+as it processes the section. Each prefix of the seven-bit guard
+code has five integer weights. The initial weights are the same
+in every language. No estimates survive after unpacking.
+
+The total and available frequencies cannot exceed 254. Storing
+each in one byte left enough space for the weights without growing
+the 434,384-byte decoder workspace on x86-64. Retaining the
+previous frequency calculation underneath the adjustments saved
+592 more bytes in replay, but took about 20 ms more to decompress
+all 45 sections on a pinned CPU.
+
+All 43 eligible sections used this encoding. Against `141b866`,
+compressed instruction streams went from 2,961,287 to 2,943,911
+bytes, family data from 7,362,612 to 7,344,426 and the Linux
+library from 8,375,832 to 8,358,360. There is a startup cost.
+Seven paired rounds pinned to one CPU with 16 repeats gave
+2,059 to 2,165 ms summed first-use CPU and 77.50 to 78.17 ms
+warm. All expanded sections, diagnostic dumps, 576 voice cases,
+150 stage traces and five kernel speech hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

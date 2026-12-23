@@ -1052,15 +1052,30 @@ static void test_shape_context(void)
         .data = { shape, op, NULL, NULL, NULL, leaf },
         .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
     };
-    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
-    for (unsigned i = 0; i < sizeof shape; i++)
-        CHECK_EQ(shape[i], i < 32 ? 0 : i < 64 ? 255 : 128);
-    for (unsigned i = 0; i < sizeof op; i++)
-        CHECK_EQ(op[i], 255);
-    for (unsigned i = 0; i < sizeof leaf; i++)
-        CHECK_EQ(leaf[i], i % 8 + 1);
-    for (size_t cut = 0; cut < sizeof encoded; cut++)
-        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    /* The repeated short guard fills the frequency counts under
+       discounting and exercises both sides of the calibrated bits. */
+    uint8_t adjusted[] = {
+        0xA1, 0x05, 0x50, 0x01, 0x80, 0x14, 0x95, 0xF6, 0x9E, 0x95, 0x93, 0x36,
+        0xE2, 0x5E, 0xD1, 0xFC, 0xC1, 0xE9, 0xAB, 0x7B, 0x9B, 0xC4, 0x72, 0x4F,
+        0x71, 0x6F, 0x85, 0xA1, 0xD0, 0xB2, 0x11, 0xF0
+    };
+    for (unsigned mode = 0; mode < 2; mode++) {
+        const uint8_t *src = mode ? adjusted : encoded;
+        size_t size = mode ? sizeof adjusted : sizeof encoded;
+        memset(op, 0, sizeof op);
+        memset(leaf, 0, sizeof leaf);
+        CHECK_EQ(clarus_tree_decode(streams, src, size), CLARUS_E_OK);
+        for (unsigned i = 0; i < sizeof shape; i++)
+            CHECK_EQ(shape[i], i < 32 ? 0 : i < 64 ? 255 : 128);
+        for (unsigned i = 0; i < sizeof op; i++)
+            CHECK_EQ(op[i], 255);
+        for (unsigned i = 0; i < sizeof leaf; i++)
+            CHECK_EQ(leaf[i], i % 8 + 1);
+        for (size_t cut = 0; cut < size; cut++)
+            CHECK_EQ(clarus_tree_decode(streams, src, cut), CLARUS_E_DATA);
+    }
+    adjusted[0] = 0xC1;  /* calibration requires open-guard discounts */
+    CHECK_EQ(clarus_tree_decode(streams, adjusted, sizeof adjusted), CLARUS_E_DATA);
     encoded[3] = 0;  /* zero step */
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
     encoded[3] = 1;

@@ -935,8 +935,9 @@ compression only.
 **Column extensions.** In compact depth groups with at least one
 step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
-byte is 1 for ending counts, 2 for relative arguments or 3 for both.
-The marker does not count as a step and leaves the first step’s
+byte combines 1 for ending counts, 2 for relative arguments and
+4 for guard calibration. Zero and unknown flags are invalid.
+The marker does not count as a step and leaves the first step's
 older-list flag available.
 
 **Endings in context.** Bit 0 changes only the shape bits.
@@ -977,8 +978,28 @@ escape, add the escape tag (7 or 31) to its extension byte.
   number modulo eight. First bytes share the usual threshold prior.
   EQ retains its ordinary byte coding.
 
+**Guard calibration.** Bit 2 requires open-guard discounts. Retain
+the difference of the two mass terms but replace the other terms
+in the opcode estimate. Each bit prefix has five signed weights,
+initially `(640, 640, 640, 0, 0)`. For each bit take these five inputs.
+
+* The shared, depth-group and parent values of R, each multiplied
+  by three when both counts are positive or by four otherwise.
+* Four times the difference between L of the total mass for zero
+  and L of the total mass for one.
+* The constant 128.
+
+Add the sum of input times weight divided by 512, rounded toward
+zero, to the mass difference. Use the usual rounding and tail table.
+After observing the bit, take the difference between the observed
+zero frequency (4096 for zero or 0 for one) and the estimated split.
+For each input add the difference times that input divided by 32768
+to its weight. Round the change to nearest, breaking ties toward
+positive values. Limit each resulting weight to −8192 through 8192.
+Both sides start fresh for each section.
+
 The compiler tries each extension on the best complete encoding so
-far. The two extensions share the same two bytes when both help.
+far. All enabled extensions share the same two bytes.
 
 **Direct masks.** Without the state flag, for formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use
