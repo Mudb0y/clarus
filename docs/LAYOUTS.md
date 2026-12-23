@@ -295,7 +295,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–8.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–9.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides
@@ -377,6 +377,37 @@ have their own rules and data.
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
   to choose a sequence. None of these requires a binary decision tree.
+
+### Time to check edits
+
+The host compiler interns conditions by name while reading rules and
+by feature position when binding the diagnostic maps. First use still
+sets the number. For each categorical feature, the verifier starts
+with all intervals in one group. Each distinct condition splits existing
+groups into members and nonmembers. The first interval in each final
+group supplies the same witness as the pairwise comparison. When
+checking smaller regions, the verifier skips rows already ruled out
+for their entire parent region.
+
+On the same x86-64 Linux host, two runs using the rules from `c6bc5ae`
+gave these mean user CPU times in seconds. All 302 compiled sections
+and all region counts matched. These times cover a single language
+compile, including proofs and packing, before family compression.
+
+| Language | Linear lookup | Indexed conditions | Indexed conditions and faster proofs |
+|---|---:|---:|---:|
+| Finnish | 7.14 | 3.57 | 2.44 |
+| Japanese | 1.99 | 1.19 | 0.73 |
+| Brazilian Portuguese | 4.46 | 2.02 | 1.27 |
+
+Run the host compiler from the build you want to measure. In Bash,
+substitute `jajp` or `ptbr` for `fifi` to time the other two.
+
+```sh
+d=lang/fifi/data
+time taskset -c 10 zig-out/host/clarus-datac --fuse-rules -o /tmp/fifi.pack lang/voice.rules \
+  "$d"/{phones.tsv,phones-features.tsv,mouth.tsv,codes-core.tsv,codes.tsv,*.layout,*.rules}
+```
 
 ## Compile and verify a single stage
 

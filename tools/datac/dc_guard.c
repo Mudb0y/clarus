@@ -284,35 +284,38 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r, projectio
         axis *a = r->axes + j;
         if (r->ordered[a->pos])
             continue;
-        size_t used = 0;
-        for (size_t i = 0; i < a->n; i++) {
-            size_t k;
-            for (k = 0; k < used; k++) {
-                int p;
-                for (p = 0; p < s->nref + s->header.terms; p++) {
-                    const dc_predicate *t = p < s->nref ? &s->ref[p].test : &s->tests[p - s->nref];
-                    if (t->op == CLM_N_LEAF || t->pos != a->pos)
-                        continue;
-                    r->v[a->pos] = a->cut[k];
-                    bool x = test(t, r->v);
-                    r->v[a->pos] = a->cut[i];
-                    if (test(t, r->v) != x)
-                        break;
+        /* Refine the partition one distinct test at a time. Two
+           intervals stay together only if every answer so far agrees.
+           Number each class at its first interval to preserve witnesses
+           and coverage order. Arena allocations start at zero. */
+        uint8_t *group = a->pos == report->pos ? report->group : clarus_datac_alloc(dc, a->n);
+        for (unsigned p = 0; p < s->header.total; p++) {
+            const dc_predicate *t = s->tests + p;
+            if (t->pos != a->pos)
+                continue;
+            uint8_t next[64][2] = { 0 };
+            unsigned classes = 0;
+            for (size_t i = 0; i < a->n; i++) {
+                r->v[a->pos] = a->cut[i];
+                uint8_t *id = &next[group[i]][test(t, r->v)];
+                if (!*id) {
+                    if (classes == 64) {
+                        clarus_datac_error(dc, s->file, s->line, "more than 64 classes on feature '%s'", a->name);
+                        return false;
+                    }
+                    *id = (uint8_t)++classes;
                 }
-                if (p == s->nref + s->header.terms)
-                    break;
+                group[i] = (uint8_t)(*id - 1);
             }
-            if (a->pos == report->pos)
-                report->group[i] = (uint8_t)k;
-            if (k == used)
-                a->cut[used++] = a->cut[i];
+            if (classes == a->n)
+                break;
         }
+        size_t used = 0;
+        for (size_t i = 0; i < a->n; i++)
+            if (group[i] == used)
+                a->cut[used++] = a->cut[i];
         a->n = used;
         r->v[a->pos] = a->cut[0];
-        if (used > 64) {
-            clarus_datac_error(dc, s->file, s->line, "more than 64 classes on feature '%s'", a->name);
-            return false;
-        }
     }
     return true;
 }
@@ -547,10 +550,10 @@ static int truth(const proof *q, unsigned op)
 /* Find the first rule whose answer is fixed over this region.
    A known false condition can exclude a whole conjunction even
    if an earlier test on that line is still undecided. */
-static int choose(const proof *q, const proof_rows *list, int *split)
+static int choose(const proof *q, const proof_rows *list, int *split, unsigned *start)
 {
     const dc_clause *rows = list->rows;
-    for (unsigned j = 0; j < list->count;) {
+    for (unsigned j = *start; j < list->count;) {
         int unknown = -1;
         unsigned k;
         for (k = 0; k < rows[j].n; k++) {
@@ -562,6 +565,7 @@ static int choose(const proof *q, const proof_rows *list, int *split)
                 unknown = (int)(op & DC_TEST_ID);
         }
         if (k == rows[j].n) {
+            *start = j;
             *split = unknown;
             return unknown < 0 ? (int)j : -1;
         }
@@ -817,19 +821,25 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, unsi
     return true;
 }
 
+/* A row excluded in a region is still excluded after any split.
+   Give both children the same first candidate in each ordered list. */
+typedef struct proof_start {
+    unsigned traces, rules, spans, contour;
+} proof_start;
+
 /* Host only. Each split fixes one additional predicate, so depth
    cannot exceed the number of tests in the bound program. */
-static bool prove_region(proof *q)
+static bool prove_region(proof *q, proof_start start)
 {
     const dc_select *s = q->s;
     int split = -1;
-    int trace = choose(q, &q->traces, &split);
+    int trace = choose(q, &q->traces, &split, &start.traces);
     if (trace >= 0) {
-        int j = choose(q, &q->rules, &split), span = 0, point = 0;
+        int j = choose(q, &q->rules, &split, &start.rules), span = 0, point = 0;
         if (j >= 0 && s->band)
-            span = choose(q, &q->spans, &split);
+            span = choose(q, &q->spans, &split, &start.spans);
         if (j >= 0 && q->contour.count && (s->rules[j].result & DC_FROM_CONTOUR))
-            point = choose(q, &q->contour, &split);
+            point = choose(q, &q->contour, &split, &start.contour);
         if (j >= 0 && span >= 0 && point >= 0) {
             if (q->collect_positions) {
                 q->cells++;
@@ -848,10 +858,10 @@ static bool prove_region(proof *q)
         interval saved = *bounds;
         /* An undecided cut has lo < arg <= hi, so arg - 1 fits. */
         bounds->hi = t->arg - 1;
-        if (!prove_region(q))
+        if (!prove_region(q, start))
             return false;
         *bounds = (interval){ t->arg, saved.hi };
-        if (!prove_region(q))
+        if (!prove_region(q, start))
             return false;
         *bounds = saved;
         return true;
@@ -859,10 +869,10 @@ static bool prove_region(proof *q)
     uint64_t *a = q->allowed + t->pos;
     uint64_t saved = *a;
     *a = saved & q->matches[split];
-    if (!prove_region(q))
+    if (!prove_region(q, start))
         return false;
     *a = saved & ~q->matches[split];
-    if (!prove_region(q))
+    if (!prove_region(q, start))
         return false;
     *a = saved;
     return true;
@@ -924,12 +934,12 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     }
     bool valid = true;
     if (q.collect_positions) {
-        valid = prove_region(&q);
+        valid = prove_region(&q, (proof_start){ 0 });
         q.collect_positions = false;
         q.cells = 0;
     }
     if (valid)
-        valid = prove_region(&q);
+        valid = prove_region(&q, (proof_start){ 0 });
     free_rows(&q.contour);
     free_rows(&q.traces);
     free_rows(&q.spans);
