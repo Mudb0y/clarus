@@ -437,9 +437,10 @@ rebuild to recover the reference speech.
   base for a local exception. The optional step affects only H.
 * With `base NAME` the conditions must fix one `syllable-in-phrase` index n and one
   `phrase-syllables` count S with `0 <= n < S`. Earlier alternatives
-  can narrow the range. If several positions reach a single rule,
-  split it or give a number. For example, entry 27 above shares its
-  numeric base with other phrase positions.
+  can narrow the range. For consecutive points see
+  [applying a curve to a range](#applying-a-curve-to-a-range).
+  Otherwise split the rule or give a number. For example, entry 27
+  above shares its numeric base with other phrase positions.
 * Use `by-role NAME` to add the position constraints in the table
   below. It accepts a curve name and the same optional H step as
   `base`. The compiler must find exactly one possible pair of index
@@ -466,6 +467,40 @@ at 1/3. A nuclear syllable may also be first, so that same length alone
 does not determine its position. The compiled answer applies to the
 whole rule, even when a diagnostic query supplies an index that would
 never occur in speech. Reference checks still cover those inputs.
+
+### Applying a curve to a range
+
+When consecutive points follow the same curve, write one result
+with `for lengths` or `for positions`. For example, the
+[Mainland Mandarin program](../lang/zhcn/data/heights-ordinary.rules)
+uses this line where earlier conditions have fixed the syllable index
+at 3 and excluded phrases longer than 12 syllables.
+
+```text
+when phrase-syllables=at-least-10 -> base floor for lengths 10..12
+```
+
+The compiler evaluates `floor` at 3/10, 3/11 and 3/12. Each length
+gets its own rounded base. To vary the index in a phrase of length
+three, the following line uses 1/3 and 2/3.
+
+```text
+when phrase-syllables=3 syllable-in-phrase=1..2 -> base fall for positions 1..2
+```
+
+Declare the curve before using it. Use one tonal point per column
+heading and put the range after any `+4` or `-4` adjustment. A range
+can follow a named `base` or `by-role` in a `when` or `otherwise` line,
+including in a shared pattern. It describes the inputs that reach the
+line after earlier choices. The conditions must still select those
+inputs. Both endpoints are included. Every value must occur, in
+ascending order, with exactly one possible position and length after
+the normal role checks. Missing points and ambiguous points are errors.
+
+The two Mandarin varieties use 1,475 ranges in place of 3,143
+individual answers. The shorter spelling preserves the original
+compiled programs and their diagnostic numbers. The viewer reports
+the shared line and the particular fraction selected by the input.
 
 The names describe the measured register. `floor` is the lowest,
 `low` and `lift` are above it, followed by `middle`, `rise`, `high`

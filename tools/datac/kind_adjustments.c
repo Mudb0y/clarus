@@ -1087,6 +1087,13 @@ static bool apply_pattern(const pattern *p, dc_select *dst, const dc_clause *pre
     if (!src || dst->header.rules + src->header.rules > UINT16_MAX)
         return false;
     reserve_rows(dst, dst->header.rules + src->header.rules);
+    for (const dc_decline_run *run = src->runs; run; run = run->next) {
+        dc_decline_run *copy = clarus_datac_alloc(dst->dc, sizeof *copy);
+        *copy = *run;
+        copy->row += dst->header.rules;
+        copy->next = dst->runs;
+        dst->runs = copy;
+    }
     for (unsigned i = 0; i < src->header.rules; i++) {
         unsigned r = dst->header.rules++;
         dc_clause *row = dst->rules + r;
@@ -1297,6 +1304,42 @@ static bool height_step(dc_select *s, const clarus_datac_file *f, unsigned r, in
     }
     s->lines[r + 1] = line;
     s->header.rules++;
+    return true;
+}
+
+/* A named tonal curve varies over one coordinate. Preserve the
+   surrounding conditions and the source line for every interpolated
+   point. The final row inherits any fallback outside the role's valid
+   geometry, just as a handwritten by-role clause would. */
+static bool height_run(dc_select *s, unsigned r, int line, char **answer, int n, dc_decline *curves)
+{
+    bool lengths = !strcmp(answer[n - 2], "lengths");
+    char *start = answer[n - 1], *end = strstr(start, "..");
+    if (strcmp(s->file->kind_arg, "tonal") || (!lengths && strcmp(answer[n - 2], "positions")) || !end)
+        return false;
+    *end = 0;
+    long long lo, hi;
+    if (!clarus_datac_int(start, lengths ? 1 : 0, UINT16_MAX - 1, &lo) ||
+        !clarus_datac_int(end + 2, lo + 1, UINT16_MAX, &hi) ||
+        hi - lo >= CLM_EXT_SIGN || r + (unsigned)(hi - lo) >= UINT16_MAX)
+        return false;
+    dc_clause row = s->rules[r];
+    if (!dc_height_action(s->file, answer, n - 3, 1, 0, false, curves, &row.result) || !(row.result >> 16))
+        return false;
+    dc_decline_run *run = clarus_datac_alloc(s->dc, sizeof *run);
+    *run = (dc_decline_run){ s->runs, r, (int)lo, (int)hi, lengths };
+    s->runs = run;
+    reserve_rows(s, r + (unsigned)(hi - lo) + 1);
+    for (int i = run->lo; i <= run->hi; i++, r++) {
+        s->rules[r] = row;
+        s->lines[r] = line;
+        if (i < run->hi) {
+            dc_predicate t = { .name = lengths ? "p_nsyl" : "syl_in_phrase", .op = CLM_N_LT, .arg = i + 1 };
+            if (!add_test(s, &s->rules[r], t, true))
+                return false;
+            s->header.rules++;
+        }
+    }
     return true;
 }
 
@@ -1959,7 +2002,10 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 else if (strcmp(value, split ? "single" : "off"))
                     goto bad;
             } else if (section == DC_HEIGHTS) {
-                if (count == 1 && n == arrow + 5 && !strcmp(w[arrow + 3], "if")) {
+                if (count == 1 && n >= arrow + 6 && !strcmp(w[n - 3], "for")) {
+                    if ((!s->contour && !defining) || !height_run(s, r, line, w + arrow + 1, n - arrow - 1, curves))
+                        goto bad;
+                } else if (count == 1 && n == arrow + 5 && !strcmp(w[arrow + 3], "if")) {
                     if (!height_step(s, f, r, line, w + arrow + 1, groups))
                         goto bad;
                 } else if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, curves, &row[j]->result)) {

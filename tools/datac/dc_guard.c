@@ -1041,6 +1041,17 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
                 extra.rules[j].ops[k] += (uint16_t)offset;
         if (!prove(dc, &view, NULL, 0))
             return false;
+        for (const dc_decline_run *run = s->runs; run; run = run->next) {
+            const dc_decline_point *p = s->decline + run->row;
+            for (int i = run->lo; i <= run->hi; i++, p++) {
+                if (!p->line || (run->lengths ? p->length : p->syllable) != i) {
+                    clarus_datac_error(dc, s->file, s->lines[run->row],
+                                       "decline for %s does not cover %s %d", s->name,
+                                       run->lengths ? "phrase length" : "syllable position", i);
+                    return false;
+                }
+            }
+        }
         for (unsigned j = 0; j < s->header.rules; j++)
             s->rules[j].result &= DC_FROM_CONTOUR - 1u;
         return true;

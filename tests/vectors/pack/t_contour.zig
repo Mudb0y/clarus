@@ -126,7 +126,55 @@ pub fn main(init: std.process.Init) !void {
             t.report("lost phrase position {s} {s} {s}", .{ item[0], answer.stdout, answer.stderr });
     }
 
+    // Each run has one editable answer and a separate interpolated
+    // value for every length or position. The last point in a run
+    // must not catch inputs outside the enclosing conditions.
+    const runs =
+        \\decline fall 1600 400
+        \\contour nuclear.1 ordinary.1 final.1
+        \\otherwise -> 100 104 108
+        \\pattern two-lengths
+        \\when syllable-in-phrase=1 phrase-syllables=2..3 -> base fall +4 for lengths 2..3
+        \\end
+        \\nuclear.1
+        \\when next-tone=3 -> base 16
+        \\apply two-lengths
+        \\otherwise -> base 8
+        \\ordinary.1
+        \\within phrase-syllables=3 syllable-in-phrase=1..2
+        \\  otherwise -> base fall for positions 1..2
+        \\end
+        \\otherwise -> base 8
+        \\final.1
+        \\when phrase-syllables=2..3 -> by-role fall -4 for lengths 2..3
+        \\otherwise -> base 8
+    ;
+    try t.write(edit, t.fmt("{s}{s}\n", .{ header, runs }));
+    const expanded = try t.run(&compile, .{});
+    if (expanded.status != 0) t.report("could not compile curve runs {s}", .{expanded.stderr});
+    for ([_][4][]const u8{
+        .{ "pitch/h-n0", "p_nsyl=2", "syl_in_phrase=1", "tone 800 104" },
+        .{ "pitch/h-n0", "p_nsyl=3", "syl_in_phrase=1", "tone 1008 104" },
+        .{ "pitch/h-n0", "p_nsyl=4", "syl_in_phrase=1", "tone 8 100" },
+        .{ "pitch/h-o0", "p_nsyl=3", "syl_in_phrase=1", "tone 1008 104" },
+        .{ "pitch/h-o0", "p_nsyl=3", "syl_in_phrase=2", "tone 632 104" },
+        .{ "pitch/h-o0", "p_nsyl=3", "syl_in_phrase=0", "tone 8 104" },
+        .{ "pitch/h-l0", "p_nsyl=2", "syl_in_phrase=-1", "tone 800 104" },
+        .{ "pitch/h-l0", "p_nsyl=3", "syl_in_phrase=2147483647", "tone 632 104" },
+    }) |item| {
+        const answer = try t.run(&.{ dc, "--explain", item[0], "--pack", pack, item[1], item[2] }, .{});
+        if (answer.status != 0 or std.mem.find(u8, answer.stdout, item[3]) == null)
+            t.report("incorrect curve run {s} {s} {s}", .{ item[0], answer.stdout, answer.stderr });
+    }
+
     const invalid = [_][]const u8{
+        // Two possible lengths and two declared points, but the second
+        // reachable length is four. The declared run must agree exactly.
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=3 -> base 8\nwhen phrase-syllables=2..4 -> by-role low for lengths 2..3\notherwise -> base 8",
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=2..3 -> by-role low for lengths 1..3\notherwise -> base 8",
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=2..3 -> by-role low for positions 2..3\notherwise -> base 8",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\nwhen syllable-in-phrase=1 phrase-syllables=2..3 -> base low for lengths 3..2\notherwise -> base 8",
+        "contour first.1\notherwise -> 100\nfirst.1\nwhen phrase-syllables=2..3 -> base 800 for lengths 2..3\notherwise -> base 8",
         "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\notherwise -> by-role low",
         "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen syllable-in-phrase=2 phrase-syllables=2 -> by-role low\notherwise -> base 8",
         "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=1 -> by-role low\notherwise -> base 8",

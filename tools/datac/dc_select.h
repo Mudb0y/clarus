@@ -67,11 +67,22 @@ typedef struct dc_decline {
     bool used;
 } dc_decline;
 
+/* A single source line can apply a decline curve to a run of phrase
+   lengths or syllable positions. Check the stated coordinates after
+   the complete selector has established which inputs reach the line. */
+typedef struct dc_decline_run {
+    struct dc_decline_run *next;
+    unsigned row;
+    int lo, hi;
+    bool lengths;
+} dc_decline_run;
+
 typedef struct dc_select {
     struct dc_select *next;
     struct dc_select *contour;      /* host-only source of H for tonal heights */
     int *contour_line;              /* one controlling line per base, zero for literal pairs */
     const dc_decline *curves;
+    dc_decline_run *runs;
     dc_decline_point *decline;
     const clarus_datac_file *file;
     const char *name;
