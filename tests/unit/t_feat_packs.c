@@ -7,6 +7,9 @@
  * its name, kind and vocabulary compared with the list's; and every model's own `check` lines are
  * run through the C evaluator. Languages without a model have nothing to check here.
  */
+#include <stdlib.h>
+#include <string.h>
+
 #include "test.h"
 
 #include "lang/lang.h"
@@ -76,6 +79,51 @@ static void check_order(const clarus_clm *m)
             CHECK(compact_tests(p + out[i].a, out + i));
 }
 
+/* Only the embedded form can share a directory. Check each range
+   independently and compare with the original inline directory. */
+static void check_directory(const clarus_lang *lg, const clarus_pack *opened)
+{
+    _Alignas(8) clarus_pk_header h;
+    clarus_pack p;
+    memcpy(&h, lg->pack, sizeof h);
+    if (h.format != CLARUS_PACK_FORMAT_DIRECTORY)
+        return;
+
+    CHECK_EQ(*lg->pack_size, sizeof h);
+    CHECK_EQ(h.nsection, opened->nsection);
+    CHECK_EQ(h.content_hash, clarus_pack_hash(opened->dir, opened->nsection * sizeof *opened->dir,
+                                              CLARUS_FNV_SEED));
+    h.reserved[2]++;
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+    h.reserved[2] = UINT32_MAX - UINT32_MAX % sizeof *p.dir;
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+    memcpy(&h, lg->pack, sizeof h);
+    h.content_hash ^= 1;
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+    h.content_hash ^= 1;
+    h.reserved[1] = h.reserved[0];
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+    h.reserved[1] = UINT32_MAX;
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+    memcpy(&h, lg->pack, sizeof h);
+    h.nsection = UINT32_MAX;
+    CHECK_EQ(clarus_pack_open(&p, &h, sizeof h), CLARUS_E_DATA);
+
+    memcpy(&h, lg->pack, sizeof h);
+    h.format = CLARUS_PACK_FORMAT_POOL;
+    h.reserved[1] = h.reserved[2] = 0;
+    h.total_size = (uint32_t)(sizeof h + opened->nsection * sizeof *opened->dir);
+    uint8_t *copy = malloc(h.total_size);
+    CHECK(copy != NULL);
+    if (copy) {
+        memcpy(copy, &h, sizeof h);
+        memcpy(copy + sizeof h, opened->dir, h.total_size - sizeof h);
+        CHECK_EQ(clarus_pack_open(&p, copy, h.total_size), CLARUS_E_OK);
+        CHECK(p.base == opened->base && p.size == opened->size && p.nsection == opened->nsection);
+        free(copy);
+    }
+}
+
 int main(void)
 {
     int n = clarus_lang_count(), models = 0;
@@ -88,7 +136,11 @@ int main(void)
         CHECK(lg != NULL);
         if (lg == NULL)
             continue;
-        CHECK_EQ(clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
+        int rc = clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL);
+        CHECK_EQ(rc, CLARUS_E_OK);
+        if (rc != CLARUS_E_OK)
+            continue;
+        check_directory(lg, &d.pack);
         for (int m = 0; m < CLARUS_MODEL_N; m++) {
             uint32_t total = 0;
             int set, index;

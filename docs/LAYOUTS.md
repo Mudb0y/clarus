@@ -239,6 +239,27 @@ against the installed archive. A Finnish-only archive and the two
 all-language archives produced the same 39,468 samples for a Finnish
 sentence containing a number.
 
+#### Sharing embedded section directories
+
+The 15 headers used to repeat the complete section directories,
+including names like `model/pitch` and schemas shared across languages.
+The compiler now compares the inline size with a separate
+[directory chunk](FORMATS.md#31-embedded-language-families) using
+zero, one or two literal context bits. It verifies the complete decoded
+bytes before using it. Resolving this chunk before a family preserves
+the option to delay sections used only by the other locale.
+
+The 317 directory entries took 12,680 bytes inline and 2,453 bytes
+compressed. The decoded directory occupies 12,680 bytes in the
+process cache until release. Family totals still exclude directories.
+Against `14b9871`, the native library went from 8,026,984 to
+8,017,000 bytes. Six paired rounds on one CPU under concurrent
+load gave 2,684 to 2,608 ms summed first-use CPU and 75.51 to 73.41 ms
+warm. Opening all locales in forward and reverse order across a cache
+release yielded 64,406,432 identical directory and section bytes.
+All 302 expanded sections, 15 diagnostic dumps, 576 voice cases,
+150 stage traces and five kernel hashes matched.
+
 #### Japanese morae
 
 The [kana table](../lang/ja/src/kana.c) groups each row by onset

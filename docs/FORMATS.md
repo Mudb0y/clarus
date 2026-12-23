@@ -198,6 +198,17 @@ family and writes a comment with the byte counts above each generated C array. T
 encoding is private to the compiled library. The source data, standalone `.pack` files, model
 formats and public API are unchanged.
 
+An embedded `CLPK` header names its family in the first reserved
+word. Format `0x504C4332` places the directory after that header.
+Format `0x504C4333` stores only the 32-byte header. The two remaining
+words identify the last chunk of the bundle and the byte offset of
+this directory within it. That chunk is a separate LZMA1 stream of
+unaltered 40-byte directory entries. The reader checks the entry
+boundary, remaining length and directory hash before requesting the
+family. It releases the shared directory with the cached families.
+The family byte counts exclude both forms of directory. The library
+size includes them.
+
 Families with a segment VM program place source manifests last in the
 shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.

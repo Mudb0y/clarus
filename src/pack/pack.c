@@ -47,7 +47,6 @@ static bool name_ok(const char *name)
 #ifndef CLARUS_HOST_TOOL
 extern const clarus_pk_bundle clarus_pack_bundle;
 
-enum { CLARUS_PK_CACHE_MAX = 64 };
 static clarus_mutex pk_cache_lock = CLARUS_MUTEX_INIT(pk_cache_lock);
 static struct {
     atomic_int     ready;  /* All sections published. Partial families stay under the lock. */
@@ -171,13 +170,31 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
 
     if ((size_t)h->total_size != n || (n & 7u) != 0)
         return CLARUS_E_DATA;
-    if (h->reserved[1] != 0 || h->reserved[2] != 0)
-        return CLARUS_E_DATA;
-    if (h->nsection > (n - sizeof *h) / sizeof *dir)
-        return CLARUS_E_DATA;
-    if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
-        return CLARUS_E_DATA;
-    dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
+    if (h->format == CLARUS_PACK_FORMAT_DIRECTORY) {
+        /* The last chunk holds the unfiltered directory arrays. Resolve
+           it first, without requesting any sections of another locale. */
+        uint32_t id = h->reserved[1], off = h->reserved[2];
+        if (n != sizeof *h || h->reserved[0] >= id || id >= clarus_pack_bundle.nchunk ||
+            id + 1 != clarus_pack_bundle.nchunk || !clarus_pack_bundle.chunk ||
+            clarus_pack_bundle.chunk[id].filt_size || off % sizeof *dir)
+            return CLARUS_E_DATA;
+        rc = resolve_chunk(id, NULL, &pool_data, &pool_size);
+        if (rc != CLARUS_E_OK)
+            return rc;
+        if (!pool_data || off > pool_size || h->nsection > (pool_size - off) / sizeof *dir)
+            return CLARUS_E_DATA;
+        dir = (const clarus_pk_dirent *)(const void *)(pool_data + off);
+        if (clarus_pack_hash(dir, h->nsection * sizeof *dir, CLARUS_FNV_SEED) != h->content_hash)
+            return CLARUS_E_DATA;
+    } else {
+        if (h->reserved[1] != 0 || h->reserved[2] != 0)
+            return CLARUS_E_DATA;
+        if (h->nsection > (n - sizeof *h) / sizeof *dir)
+            return CLARUS_E_DATA;
+        if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
+            return CLARUS_E_DATA;
+        dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
+    }
     const clarus_pack wanted = { .dir = dir, .nsection = h->nsection };
     rc = resolve_chunk(h->reserved[0], &wanted, &pool_data, &pool_size);
     if (rc != CLARUS_E_OK)
@@ -217,7 +234,7 @@ int clarus_pack_open(clarus_pack *p, const void *bytes, size_t n)
         return CLARUS_E_DATA;
     if (memcmp(h->magic, CLARUS_PACK_MAGIC, 4) != 0)
         return CLARUS_E_DATA;
-    if (h->format == CLARUS_PACK_FORMAT_POOL)
+    if (h->format == CLARUS_PACK_FORMAT_POOL || h->format == CLARUS_PACK_FORMAT_DIRECTORY)
         return open_pooled(p, h, bytes, n);
     if (h->format != CLARUS_PACK_FORMAT)
         return CLARUS_E_DATA;

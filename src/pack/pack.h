@@ -6,7 +6,8 @@
  * time). Tools and tests can supply an external pack buffer via clarus_core_cfg.pack_override
  * without relinking.
  *
- * A pack is one contiguous little-endian block with no pointers in it:
+ * Embedded headers select a family and optionally a shared directory
+ * chunk. A standalone pack is one contiguous little-endian block:
  *
  *   header     magic "CLPK", format version, total size, section count, content hash
  *   directory  one clarus_pk_dirent per section
@@ -48,6 +49,8 @@
 #define CLARUS_PACK_MAGIC       "CLPK"
 #define CLARUS_PACK_FORMAT      1u
 #define CLARUS_PACK_FORMAT_POOL 0x504C4332u
+#define CLARUS_PACK_FORMAT_DIRECTORY 0x504C4333u
+#define CLARUS_PK_CACHE_MAX 64u
 #define CLARUS_PACK_NAME_N      24
 
 typedef struct clarus_pk_chunk {
@@ -69,9 +72,9 @@ typedef struct clarus_pk_header {
     uint32_t format;                /* CLARUS_PACK_FORMAT                             */
     uint32_t total_size;            /* bytes, header included                      */
     uint32_t nsection;
-    uint32_t content_hash;          /* FNV-1a, 32 bits, over the bytes after the header: a build
+    uint32_t content_hash;          /* FNV-1a over the directory (plus standalone data), a build
                                        check against truncation, not a security measure */
-    uint32_t reserved[3];           /* zero                                        */
+    uint32_t reserved[3];           /* embedded family and directory references, otherwise zero */
 } clarus_pk_header;                    /* 32 bytes */
 
 typedef struct clarus_pk_dirent {
