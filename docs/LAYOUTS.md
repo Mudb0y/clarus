@@ -37,6 +37,31 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Sharing repeated answers
+
+[Format 9](FORMATS.md#59-compiled-clm-layout) gives repeated results
+short local IDs in groups of 1,024 instructions. In 43 of 45 sections
+the savings cover both the list of values and its directory. The other
+two keep literal answers. Compared with `a1aa170`, instructions fell
+from 6,119,023 to 4,843,195 bytes. The new lists cost 396,432 bytes.
+Total expanded size fell by 879,392 bytes to 9,021,076. Run
+`tools/dev/compare_packs.py --expand-answers` on both build logs to
+recreate the original literals and positions in all 302 sections.
+
+The loader rebuilds lists from the existing compressed literals with
+about 4 KiB of temporary heap space. Encoding the IDs directly loses
+repetitions at group boundaries. Trials of per-output ranks, sparse
+dictionaries and biases also increased compressed size. The retained
+encoding kept all 3,115,028 bytes of instruction streams at the same
+size. The library grew by 1,504 bytes to 9,426,056.
+
+In five interleaved rounds with 15 warm repeats, first-use CPU time
+summed over the languages rose from 1,984.9 to 2,025.8 ms and warm
+CPU time went from 75.35 to 75.52 ms. Summed anonymous memory across
+15 independent loads fell from 73,932 to 72,956 KiB.
+
+#### Page index and lookup
+
 [Format 8](FORMATS.md#59-compiled-clm-layout) keeps the 32-instruction
 blocks and shares one absolute offset across 16 blocks. The index
 shrank from 1,222,692 to 840,680 bytes. All 45 ordered sections fit,

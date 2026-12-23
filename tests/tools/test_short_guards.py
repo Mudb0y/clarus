@@ -6,13 +6,11 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
-from bench_branches import expand_guards, expand_masks, expand_pages
+from bench_branches import expand_answers, expand_guards, expand_masks, expand_pages
 
 
 def section(short):
     """Two outputs sharing a block. Hand-encode both sides of the comparison."""
-    data = bytearray(136)
-    data[:4] = b'CLMB'
     # Sixteen guards followed by seventeen answers. Leave the final
     # answer in its long form to catch accidental literal rewrites.
     guards = bytes([224, 255] if short else [131, 0, 191, 35, 125]) * 8
@@ -27,16 +25,46 @@ def section(short):
     index = struct.pack('<6I', 0, 0, 131072, len(block), 0, 65536)
     tables = {1: (rows, 2), 2: (first + second, len(first + second)), 3: (bytes(8), 1),
               11: (ints, len(ints) // 4), 14: (index, 6)}
+    return assemble(tables, 6 if short else 5)
+
+
+def assemble(tables, version):
+    data = bytearray(136)
+    data[:4] = b'CLMB'
     for i in range(15):
         body, count = tables.get(i, (b'', 0))
         struct.pack_into('<II', data, 16 + 8 * i, len(data), count)
         data.extend(body)
         data.extend(bytes(-len(data) % 4))
-    struct.pack_into('<II', data, 4, 6 if short else 5, len(data))
+    struct.pack_into('<II', data, 4, version, len(data))
     return data
 
 
 class ShortGuards(unittest.TestCase):
+    def test_local_answers(self):
+        def model(pooled):
+            pair = bytes([224, 0]) if pooled else bytes([224, 125, 0, 128])
+            block = pair * 16
+            rows = struct.pack('<IB3xIII', 0, 16, 0, 0, 17)
+            rows += struct.pack('<IB3xIII', 0, 17, len(block) + 1, 33, 1)
+            code = block + (bytes([1, 0]) if pooled else bytes([7, 125, 0, 128]))
+            index = struct.pack('<5I', 0, 2 << 22, 0, (1 << 22) | len(block), 0)
+            tables = {1: (rows, 2), 2: (code, len(code)), 11: (bytes([0, 3, 0, 0]) * 32, 32),
+                      14: (index, 5)}
+            if pooled:
+                tables[4] = struct.pack('<IIhh', 4, 6, -32768, 7), 3
+            return assemble(tables, 9 if pooled else 8)
+
+        data = model(True)
+        self.assertEqual(expand_answers(data), model(False))
+        bits, = struct.unpack_from('<I', data, 16 + 8 * 4)
+        code, = struct.unpack_from('<I', data, 16 + 8 * 2)
+        for field in (bits, bits + 4, code + 33, len(data) - 8):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'answer|offset'):
+                damaged = data.copy()
+                damaged[field] ^= 4
+                expand_answers(damaged)
+
     def test_paged_index(self):
         expected = section(True)
         expected[4] = 7

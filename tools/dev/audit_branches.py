@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import struct
 
-from bench_branches import Reader, guard_table
+from bench_branches import Reader, answer_groups, guard_table
 from compare_packs import packs, sections
 
 
@@ -39,9 +39,10 @@ def visit(reader, counts, ordered):
 
 def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
-    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8):
-        raise ValueError("expected a format 3 through 8 model")
+    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8, 9):
+        raise ValueError("expected a format 3 through 9 model")
     guards = guard_table(model)
+    groups = answer_groups(model)
     table, count, nodes, size = struct.unpack_from("<IIII", model, 24)
     strings, = struct.unpack_from("<I", model, 16 + 13 * 8)
     row = struct.Struct("<IB2xBIII")
@@ -54,7 +55,7 @@ def outputs(model):
         if (not ordered and source != 1) or start >= size or (ordered and (start != end or span != ordinal)):
             raise ValueError("expected fused rule instructions")
         label = model[strings + name:model.index(b"\0", strings + name)].decode()
-        reader = Reader(memoryview(model)[nodes + start:nodes + size], guards)
+        reader = Reader(memoryview(model)[nodes + start:nodes + size], guards, groups, ordinal)
         counts = Counter({"ordered" if ordered else "trees": 1})
         visit(reader, counts, ordered)
         counts["bytes"] = reader.pos
@@ -81,8 +82,10 @@ def main():
                 stage = name.removeprefix("model/")
                 if stage in ("timing", "targets", "pitch"):
                     n = [struct.unpack_from("<I", model, 20 + i * 8)[0] for i in range(15)]
+                    answers = 4*n[4] if model[4] == 9 else 0
                     storage.update(sections=1, expanded=len(model), instructions=n[2], index=n[14]*4,
-                                   sets=n[3], mask_bytes=8*n[3] + 4*n[4], records=max(n[5]-1, 0),
+                                   sets=n[3], mask_bytes=8*n[3] + 4*n[4] - answers, answer_bytes=answers,
+                                   records=max(n[5]-1, 0),
                                    record_bytes=4*n[5] + 2*n[6])
                 for label, counts in outputs(model):
                     rows[f"{stage}/{label}"].update(counts)

@@ -1891,9 +1891,8 @@ static void blob_uleb(blob *b, int t, uint32_t v)
     memcpy(blob_add(b, t, n), buf, n);
 }
 
-static void row_result(blob *b, int32_t v)
+unsigned dc_row_result(uint8_t buf[5], int32_t v)
 {
-    uint8_t buf[5];
     uint32_t n;
 
     if (v >= 0 && v < 48) {
@@ -1929,6 +1928,13 @@ static void row_result(blob *b, int32_t v)
         buf[4] = (uint8_t)(u >> 24);
         n = 5;
     }
+    return n;
+}
+
+static void row_result(blob *b, int32_t v)
+{
+    uint8_t buf[5];
+    unsigned n = dc_row_result(buf, v);
     memcpy(blob_add(b, CLM_T_NODE, n), buf, n);
 }
 
@@ -2273,7 +2279,7 @@ static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table)
     int32_t arg;
     for (uint32_t pos = 0; pos < size;) {
         uint32_t start = pos;
-        if (!clm_row_token(code, size, &pos, &op, &feat, &arg))
+        if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg))
             return false;
         if (op != CLM_N_LEAF) {
             unsigned key = short_key(op, feat, arg);
@@ -2327,7 +2333,7 @@ static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table)
         uint32_t before = pos;
         for (uint32_t j = 0; j < 2u * (uint32_t)o->nleaf - 1u; j++) {
             uint32_t start = pos;
-            if (!clm_row_token(code, size, &pos, &op, &feat, &arg)) {
+            if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg)) {
                 ERR(m, o->line, "invalid ordered row during compaction");
                 return false;
             }
@@ -2376,6 +2382,67 @@ static bool pack_masks(clarus_datac *dc, blob *b)
     }
     memcpy(b->tab[CLM_T_SET], masks, (size_t)count * sizeof *sets);
     b->n[CLM_T_BITS] = 0;
+    return true;
+}
+
+/* Share repeated results within groups of adjacent blocks. The map is
+   reconstructed from the original values when unpacking the family.
+   Keep literal answers if the table would cost more than it saves. */
+static bool pack_answers(model *m, blob *b, uint32_t count, uint32_t *offsets)
+{
+    clarus_datac *dc = m->dc;
+    uint32_t size = b->n[CLM_T_NODE], pos = 0, at = 0, ordinal = 0;
+    const uint8_t *code = b->tab[CLM_T_NODE];
+    uint8_t *compact = clarus_datac_alloc(dc, size);
+    uint8_t *data = clarus_datac_alloc(dc, size);
+    uint32_t *starts = clarus_datac_alloc(dc, (size_t)m->nout * sizeof *starts);
+    uint32_t *sizes = clarus_datac_alloc(dc, (size_t)m->nout * sizeof *sizes);
+    clm_answers *a = clarus_datac_alloc(dc, sizeof *a);
+    if (!clarus_clm_answers_begin(a, count, data, size / 4u))
+        return false;
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = m->out + i;
+        if (!unbound(o) && !(o->select && o->select->fused))
+            continue;
+        starts[i] = at;
+        uint32_t before = a->used, groups = a->groups;
+        for (uint32_t j = 0; j < 2u * (uint32_t)o->nleaf - 1u; j++) {
+            uint32_t start = pos;
+            uint8_t op;
+            uint16_t feat;
+            int32_t arg;
+            if (!clm_row_token(false, code, size, &pos, &op, &feat, &arg))
+                return false;
+            if (op == CLM_N_LEAF) {
+                unsigned n = clarus_clm_intern(a, ordinal, arg, compact + at, size - at);
+                if (!n)
+                    return false;
+                at += n;
+            } else {
+                if (pos - start > size - at)
+                    return false;
+                memcpy(compact + at, code + start, pos - start);
+                at += pos - start;
+            }
+            ordinal++;
+        }
+        sizes[i] = at - starts[i] + 2u * (a->used - before) + 4u * (a->groups - groups);
+        if (!groups)
+            sizes[i] += 4u;  /* directory sentinel */
+        if (ordinal == count)
+            sizes[i] += 2u * (a->used & 1u);  /* final padding */
+    }
+    uint32_t words = (a->used + 1u) / 2u;
+    if (pos != size || ordinal != count || words * 4u >= size - at)
+        return false;
+    memcpy(blob_add(b, CLM_T_BITS, words), data, words * 4u);
+    memcpy(b->tab[CLM_T_NODE], compact, at);
+    b->n[CLM_T_NODE] = at;
+    for (int i = 0; i < m->nout; i++) {
+        offsets[i] = starts[i];
+        if (m->out[i].select && m->out[i].select->fused)
+            m->out[i].select->program_bytes = sizes[i];
+    }
     return true;
 }
 
@@ -2654,9 +2721,14 @@ static uint8_t *write_model(model *m, size_t *size)
                         b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, small)) {
                     format = CLARUS_CLM_FORMAT_PAGES;
                     b.n[CLM_T_YES] = small;
+                    if (pack_answers(m, &b, ordinal, row_off)) {
+                        format = CLARUS_CLM_FORMAT_ANSWERS;
+                        if (!clarus_clm_row_index(format, b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, small))
+                            ERR(m, 0, "could not index shared answers");
+                    }
                 }
             }
-            if (format != CLARUS_CLM_FORMAT_PAGES &&
+            if (!clm_paged_format(format) &&
                 !clarus_clm_row_index(format, b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words))
                 ERR(m, 0, "could not index ordered rules");
         }
@@ -3611,6 +3683,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             printf("\n");
         } else if (clm_rows(o->type)) {
             uint32_t pos = o->a;
+            uint32_t ordinal = o->b;
             printf("rows %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_ROWS_REC ? "record" : unit, (unsigned)o->c);
             for (uint32_t row = 0; row < o->c; row++) {
@@ -3619,7 +3692,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                     uint8_t op;
                     uint16_t f;
                     int32_t arg;
-                    if (!clm_read_row(h, &pos, &op, &f, &arg))
+                    if (!clm_read_row(h, ordinal++, &pos, &op, &f, &arg))
                         return;
                     if (op == CLM_N_LEAF) {
                         printf(" -> %d\n", (int)arg);

@@ -181,8 +181,99 @@ static bool check_uses(checker *k, clarus_clm_schema schema, void *ctx)
     return hash == h->bound;
 }
 
+/* The compiler and family loader see answers in the same order. Keep
+   the first occurrence of each value. Slots contain ID + 1, so a zero
+   always ends a search. The table can never be more than half full. */
+bool clarus_clm_answers_begin(clm_answers *a, uint32_t count, uint8_t *data, uint32_t words)
+{
+    uint32_t header = clm_answer_groups(count) + 1u;
+    if (header > words || words > UINT32_MAX / 2u)
+        return false;
+    a->data = data;
+    a->count = count;
+    a->used = header * 2u;
+    a->limit = words * 2u;
+    a->groups = 0;
+    a->first = 0;
+    memcpy(data, &a->used, 4);
+    return true;
+}
+
+unsigned clarus_clm_intern(clm_answers *a, uint32_t ordinal, int32_t value, uint8_t *dst, uint32_t space)
+{
+    uint32_t group = ordinal / CLM_ANSWER_GROUP;
+    if (ordinal >= a->count || value < INT16_MIN || value > INT16_MAX || !space)
+        return 0;
+    if (group == a->groups) {
+        a->groups++;
+        a->first = a->used;
+        memset(a->slots, 0, sizeof a->slots);
+    } else if (group + 1u != a->groups) {
+        return 0;
+    }
+
+    unsigned slot = (uint16_t)value % CLM_ANSWER_SLOTS;
+    unsigned id = 0;
+    while (a->slots[slot]) {
+        id = a->slots[slot] - 1u;
+        int16_t old;
+        memcpy(&old, a->data + 2u * (a->first + id), 2);
+        if (old == value)
+            break;
+        slot = (slot + 1u) % CLM_ANSWER_SLOTS;
+    }
+    if (!a->slots[slot]) {
+        int16_t v = (int16_t)value;
+        if (a->used >= a->limit || a->used - a->first >= CLM_ANSWER_GROUP)
+            return 0;
+        id = a->used - a->first;
+        a->slots[slot] = (uint16_t)(id + 1u);
+        memcpy(a->data + 2u * a->used++, &v, 2);
+        memcpy(a->data + 4u * a->groups, &a->used, 4);
+    }
+    if (id < CLM_DIRECT_ANSWERS) {
+        dst[0] = (uint8_t)id;
+        return 1;
+    }
+    if (space < 2)
+        return 0;
+    id -= CLM_DIRECT_ANSWERS;
+    dst[0] = (uint8_t)(CLM_DIRECT_ANSWERS + (id >> 8));
+    dst[1] = (uint8_t)id;
+    return 2;
+}
+
+bool clarus_clm_answer(const uint8_t *data, uint32_t words, uint32_t ordinal, int32_t *id)
+{
+    uint32_t group = ordinal / CLM_ANSWER_GROUP;
+    uint32_t offsets[2];
+    int16_t value;
+    if (group + 1u >= words)
+        return false;
+    memcpy(offsets, data + 4u * group, sizeof offsets);
+    if (offsets[1] > 2u * words || offsets[0] > offsets[1] || (uint32_t)*id >= offsets[1] - offsets[0])
+        return false;
+    memcpy(&value, data + 2u * (offsets[0] + (uint32_t)*id), 2);
+    *id = value;
+    return true;
+}
+
+static bool check_answers(const clm_hdr *h, uint32_t instructions)
+{
+    uint32_t n = clm_answer_groups(instructions), words = COUNT(h, CLM_T_BITS);
+    const uint32_t *off = TAB(h, CLM_T_BITS, uint32_t);
+    if (n >= words || off[0] != 2u * (n + 1u))
+        return false;
+    for (uint32_t i = 0; i < n; i++)
+        if (off[i + 1] <= off[i] || off[i + 1] - off[i] > CLM_ANSWER_GROUP)
+            return false;
+    return off[n] <= 2u * words && 2u * words - off[n] < 2u;
+}
+
 static bool check_sets(const clm_hdr *h)
 {
+    if (h->format == CLARUS_CLM_FORMAT_ANSWERS)
+        return true;  /* BITS belongs to the instruction stream. */
     if (clm_mask_format(h->format))
         return COUNT(h, CLM_T_BITS) == 0;
     if (clm_is_code(h->format)) {
@@ -822,7 +913,7 @@ static void put_block(uint8_t *index, uint32_t i, bool paged, const clm_row_bloc
 static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
                       const uint8_t *index, uint8_t *dst, uint32_t words)
 {
-    bool paged = format == CLARUS_CLM_FORMAT_PAGES;
+    bool paged = clm_paged_format(format);
     uint32_t pos = 0, depth = 0, n = 0, base = 0;
     uint32_t blocks = paged ? (words - clm_page_count(words)) / 2u : words / 3u;
     if (blocks > UINT32_MAX / CLM_ROW_STRIDE + 1u || clm_index_words(format, blocks) != words)
@@ -848,7 +939,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             uint8_t op;
             uint16_t feat;
             int32_t arg;
-            if (!clm_row_token(code, len, &pos, &op, &feat, &arg))
+            if (!clm_row_token(format == CLARUS_CLM_FORMAT_ANSWERS, code, len, &pos, &op, &feat, &arg))
                 return false;
             if (op != CLM_N_LEAF) {
                 b.open |= UINT32_C(1) << (31u - j);
@@ -918,7 +1009,7 @@ static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32
         uint8_t op;
         uint16_t feat;
         int32_t arg;
-        if (!clm_read_row(h, pos, &op, &feat, &arg))
+        if (!clm_read_row(h, *ordinal, pos, &op, &feat, &arg))
             return false;
         (*ordinal)++;
         if (op == CLM_N_LEAF) {
@@ -1051,6 +1142,7 @@ static bool check_outputs(const checker *k)
         return code_end == COUNT(h, CLM_T_NODE);
     if (clm_row_format(h->format))
         return ordinal && code_end == COUNT(h, CLM_T_NODE) &&
+               (h->format != CLARUS_CLM_FORMAT_ANSWERS || check_answers(h, ordinal)) &&
                row_index(h->format, TAB(h, CLM_T_NODE, uint8_t), code_end,
                          TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
@@ -1311,6 +1403,14 @@ static const uint8_t row_width[] = {
     GUARDS, GUARDS, GUARDS,                                             /* 128..223 */
     EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1)                             /* 224..255 */
 };
+static const uint8_t pooled_width[] = {
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1),
+    1, 1, 1, 1, 2, 2, 2, 2,                                           /* 120..127 */
+    GUARDS, GUARDS, GUARDS,
+    EIGHT(1), EIGHT(1), EIGHT(1), EIGHT(1)
+};
+_Static_assert(sizeof pooled_width == 256 && CLM_DIRECT_ANSWERS == 124, "pooled answer widths");
 #undef GUARDS
 #undef EIGHT
 _Static_assert(sizeof row_width == 256, "width for every ordered tag");
@@ -1324,22 +1424,25 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
     const clm_row_block *blocks = TAB(h, CLM_T_YES, clm_row_block);
     const clm_page_block *small = TAB(h, CLM_T_YES, clm_page_block);
-    bool paged = h->format == CLARUS_CLM_FORMAT_PAGES;
+    bool paged = clm_paged_format(h->format);
+    bool pooled = h->format == CLARUS_CLM_FORMAT_ANSWERS;
+    const uint8_t *widths = pooled ? pooled_width : row_width;
     uint32_t pos = o->a, ordinal = o->b, depth = 0;
     for (;;) {
         /* check_rows has already checked each feature, dictionary
            reference and operand, including the final ULEB byte. */
         uint8_t tag = code[pos++];
         if (tag < 128) {
-            uint8_t kind;
-            uint16_t unused;
-            uint32_t next, jump;
             int32_t result = 0;
             /* Consumed instructions = guards + answers, and the active
                prefix length = guards - answers. */
             if (entry)
                 *entry = (ordinal - o->b - depth) / 2;
-            (void)clm_v2_decode_node(code, COUNT(h, CLM_T_NODE), pos - 1u, &kind, &unused, &result, &next, &jump);
+            if (pooled) {
+                uint32_t first = TAB(h, CLM_T_BITS, uint32_t)[ordinal / CLM_ANSWER_GROUP];
+                return TAB(h, CLM_T_BITS, int16_t)[first + clm_answer_id(code + pos - 1u)];
+            }
+            (void)clm_literal(code, COUNT(h, CLM_T_NODE), &pos, tag, &result);
             return result;
         }
         ordinal++;
@@ -1406,7 +1509,7 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
         }
         do {
             tag = code[pos];
-            unsigned width = row_width[tag];
+            unsigned width = widths[tag];
             depth += 2u * (tag >> 7) - 1u;
             pos += width & 7u;
             if (width & code[pos - 1u] & 128u)

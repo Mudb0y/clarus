@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_PAGES + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_ANSWERS + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1914,6 +1914,91 @@ static void test_pages(void)
     CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, peak, sizeof peak, wide, 7));
 }
 
+/* Hand-encode the boundary cases independently of the compiler and
+   the family loader. Group 1 begins at pair 512 and reuses ID zero. */
+static void test_answers(void)
+{
+    enum { PAIRS = 516, WORDS = 2 * 33 + 3, VALUES = 6 + PAIRS };
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use = { .set = SET, .kind = 1 };
+    clm_out out = { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = PAIRS + 1 };
+    clm_guard dict[32];
+    int32_t feat[CLARUS_CLM_POS_MAX] = { 0 };
+    clarus_clm m;
+    size_t size;
+    for (unsigned i = 0; i < 32; i++)
+        dict[i] = (clm_guard){ 0, CLM_N_EQ, (int16_t)i };
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], &use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &out, sizeof out);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+
+    uint8_t *code = tab[CLM_T_NODE] = malloc(3 * PAIRS + 1);
+    n[CLM_T_BITS] = VALUES * 2;
+    tab[CLM_T_BITS] = calloc(VALUES, 2);
+    const uint32_t offsets[] = { 6, 6 + 512, VALUES };
+    memcpy(tab[CLM_T_BITS], offsets, sizeof offsets);
+    unsigned at = 0;
+    for (unsigned i = 0; i < PAIRS; i++) {
+        unsigned id = i % 512;
+        code[at++] = i == 123 ? 225 : i == 124 ? 226 : i == 380 ? 227 : i == 512 ? 228 : 224;
+        if (id < 124)
+            code[at++] = (uint8_t)id;
+        else {
+            code[at++] = (uint8_t)(124 + (id - 124) / 256);
+            code[at++] = (uint8_t)(id - 124);
+        }
+        int16_t v = (int16_t)((int)i - 260);
+        memcpy(tab[CLM_T_BITS] + 12 + i * 2, &v, 2);
+    }
+    code[at++] = 2;
+    n[CLM_T_NODE] = at;
+    n[CLM_T_YES] = WORDS * 4;
+    tab[CLM_T_YES] = calloc(WORDS, 4);
+    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_ANSWERS, code, at, tab[CLM_T_YES], WORDS));
+    uint8_t *b = v2_finish(tab, n, CLARUS_CLM_FORMAT_ANSWERS, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    const int32_t values[] = { -260, -137, -136, 120, 252, 254 };
+    const uint32_t entries[] = { 0, 123, 124, 380, 512, 516 };
+    for (int i = 0; i < 6; i++) {
+        int32_t result = -1;
+        uint32_t entry = UINT32_MAX;
+        feat[0] = i;
+        CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, values[i]);
+        CHECK_EQ(entry, entries[i]);
+    }
+    uint32_t *dir = TB_TAB(b, CLM_T_BITS, uint32_t);
+    for (unsigned i = 0; i < 3; i++) {
+        dir[i] ^= 2;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        dir[i] ^= 2;
+    }
+    code = TB_TAB(b, CLM_T_NODE, uint8_t);
+    code[at - 1] = 4;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    code[at - 1] = 124;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    free(b);
+
+    clm_answers a;
+    uint8_t data[12], token[2];
+    CHECK(!clarus_clm_answers_begin(&a, 1025, data, 2));
+    CHECK(clarus_clm_answers_begin(&a, 6, data, 3));
+    CHECK(!clarus_clm_intern(&a, 0, 32768, token, 1));
+    CHECK(!clarus_clm_intern(&a, 0, -32769, token, 1));
+    CHECK(!clarus_clm_intern(&a, 0, 7, token, 0));
+    CHECK_EQ(clarus_clm_intern(&a, 0, 7, token, 1), 1u);
+    CHECK_EQ(token[0], 0);
+    CHECK_EQ(clarus_clm_intern(&a, 1, 2055, token, 1), 1u);
+    CHECK_EQ(token[0], 1);
+    CHECK_EQ(clarus_clm_intern(&a, 2, 7, token, 1), 1u);
+    CHECK_EQ(token[0], 0);
+    CHECK(!clarus_clm_intern(&a, 3, -7, token, 1));
+    CHECK(!clarus_clm_intern(&a, 6, 7, token, 1));
+}
+
 static void test_ranks(void)
 {
     static rtree tr[R_TREES];
@@ -2216,6 +2301,7 @@ int main(void)
     test_v2(CLARUS_CLM_FORMAT_V2);
     test_v2(CLARUS_CLM_FORMAT);
     test_pages();
+    test_answers();
     test_ranks();
     return clarus_test_end();
 }

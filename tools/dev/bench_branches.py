@@ -51,7 +51,7 @@ def leaf(x):
 
 def guard_table(model):
     """Expand the last 32 INT words into ordinary format 5 comparisons."""
-    if struct.unpack_from('<I', model, 4)[0] not in (6, 7, 8):
+    if struct.unpack_from('<I', model, 4)[0] not in (6, 7, 8, 9):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     if count < 32:
@@ -68,8 +68,39 @@ def guard_table(model):
     return table
 
 
+def answer_groups(model):
+    """Read format 9 signed answer lists, one per 1024 instructions."""
+    if struct.unpack_from('<I', model, 4)[0] != 9:
+        return ()
+    start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
+    header, = struct.unpack_from('<I', model, start)
+    if header < 4 or header % 2 or header > 2 * words:
+        raise ValueError('invalid answer directory')
+    offsets = struct.unpack_from(f'<{header // 2}I', model, start)
+    if 2 * words - offsets[-1] not in (0, 1):
+        raise ValueError('invalid answer length')
+    groups = []
+    for lo, hi in zip(offsets, offsets[1:]):
+        if not 0 < hi - lo <= 1024 or hi > 2 * words:
+            raise ValueError('invalid answer group')
+        values = struct.unpack_from(f'<{hi - lo}h', model, start + 2 * lo)
+        if len(set(values)) != len(values):
+            raise ValueError('duplicate answer')
+        groups.append(values)
+    return groups
+
+
+def expand_answers(model):
+    """Restore format 8 literals and page offsets from local answer IDs."""
+    groups = answer_groups(model)
+    if not groups:
+        return model
+    return expand_rows(model, guard_table(model), groups)
+
+
 def expand_pages(model):
     """Reconstruct format 7 absolute offsets and full skip distances."""
+    model = expand_answers(model)
     if struct.unpack_from('<I', model, 4)[0] != 8:
         return model
     offset, words = struct.unpack_from('<II', model, 16 + 8 * 14)
@@ -136,11 +167,20 @@ def expand_guards(model):
     table = guard_table(model)
     if not table:
         return model
+    return expand_rows(model, table, ())
+
+
+def expand_rows(model, table, groups):
+    """Change one instruction encoding and rebuild every affected offset."""
     spans = [struct.unpack_from('<II', model, 16 + 8 * i) for i in range(15)]
     parts = [bytearray(model[start:spans[i+1][0] if i < 14 else len(model)])
              for i, (start, _) in enumerate(spans)]
     outputs, code, ints, index = 1, 2, 11, 14
-    r = Reader(parts[code][:spans[code][1]], table)
+    r = Reader(parts[code][:spans[code][1]], table, groups)
+    words = spans[index][1]
+    blocks = (words - (words + 32) // 33) // 2 if groups else words // 3
+    if groups and words != 2 * blocks + (blocks + 15) // 16:
+        raise ValueError('invalid paged index length')
     expanded = bytearray()
     ordinal = 0
     for i in range(spans[outputs][1]):
@@ -153,33 +193,57 @@ def expand_guards(model):
         struct.pack_into('<I', parts[outputs], start + 8, len(expanded))
         for _ in range(2 * rows - 1):
             if ordinal % 32 == 0:
-                block = ordinal // 32 * 12
-                if struct.unpack_from('<I', parts[index], block)[0] != r.pos:
-                    raise ValueError('inconsistent block offset')
-                struct.pack_into('<I', parts[index], block, len(expanded))
-            # Preserve the exact encoding of answers, even when a shorter
-            # spelling exists. Only the guard references may change.
+                block = ordinal // 32
+                if groups:
+                    old_index = spans[index][0]
+                    page = 8 * blocks + 4 * (block // 16)
+                    info, = struct.unpack_from('<I', model, old_index + block * 8 + 4)
+                    base, = struct.unpack_from('<I', model, old_index + page)
+                    if base + (info & 4095) != r.pos:
+                        raise ValueError('inconsistent paged offset')
+                    if block % 16 == 0:
+                        new_base = len(expanded)
+                        struct.pack_into('<I', parts[index], page, new_base)
+                    delta = len(expanded) - new_base
+                    if delta > 4095:
+                        raise ValueError('page overflow')
+                    struct.pack_into('<I', parts[index], block * 8 + 4, (info & ~4095) | delta)
+                else:
+                    if struct.unpack_from('<I', parts[index], block * 12)[0] != r.pos:
+                        raise ValueError('inconsistent block offset')
+                    struct.pack_into('<I', parts[index], block * 12, len(expanded))
             start_pos = r.pos
             op = r.operand()
-            expanded.extend(r.data[start_pos:r.pos] if isinstance(op, int) else op)
+            original = r.data[start_pos:r.pos]
+            if groups:
+                expanded.extend(leaf(op) if isinstance(op, int) else original)
+            else:
+                expanded.extend(original if isinstance(op, int) else op)
             ordinal += 1
-    if r.pos != len(r.data) or spans[index][1] != 3 * ((ordinal + 31) // 32):
+    if r.pos != len(r.data) or blocks != (ordinal + 31) // 32 or (
+            len(groups) != (ordinal + 1023) // 1024 if groups else words != 3 * blocks):
         raise ValueError('inconsistent instruction or index length')
     parts[code] = expanded
     spans[code] = 0, len(expanded)
-    del parts[ints][-4 * len(table):]
-    spans[ints] = 0, spans[ints][1] - len(table)
+    if groups:
+        parts[4] = b''
+        spans[4] = 0, 0
+    else:
+        del parts[ints][-4 * len(table):]
+        spans[ints] = 0, spans[ints][1] - len(table)
     result = bytearray(model[:136])
     for i, part in enumerate(parts):
         struct.pack_into('<II', result, 16 + 8 * i, len(result), spans[i][1])
         result.extend(part)
         result.extend(bytes(-len(result) % 4))
-    struct.pack_into('<II', result, 4, 5, len(result))
+    struct.pack_into('<II', result, 4, 8 if groups else 5, len(result))
     return bytes(result)
 
 
 class Reader:
-    def __init__(self, data, guards=()):
+    def __init__(self, data, guards=(), groups=(), ordinal=0):
+        self.groups = groups
+        self.ordinal = ordinal
         self.data = data
         self.guards = guards
         self.short = 0
@@ -199,6 +263,16 @@ class Reader:
         start = self.pos
         op = self.data[start]
         self.pos += 1
+        if self.groups:
+            group = self.ordinal // 1024
+            self.ordinal += 1
+            if op < 128:
+                if op >= 124:
+                    op = 124 + (op - 124) * 256 + self.data[self.pos]
+                    self.pos += 1
+                if group >= len(self.groups) or op >= len(self.groups[group]):
+                    raise ValueError('invalid answer ID')
+                return self.groups[group][op]
         if op < 48:
             return op
         if op < 125:

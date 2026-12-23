@@ -321,7 +321,7 @@ static int explain_rows(const asked *a, int out, const clm_out *o, const int32_t
         uint8_t op;
         uint16_t f;
         int32_t arg;
-        if (!clm_read_row(a->h, &pos, &op, &f, &arg))
+        if (!clm_read_row(a->h, o->b + token, &pos, &op, &f, &arg))
             return -1;
         /* Preserve the original line numbers for a text import. */
         if (imported && matched == depth) {

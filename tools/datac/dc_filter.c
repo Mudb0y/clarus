@@ -548,7 +548,7 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
     return true;
 }
 
-/* Model formats 2 through 7 (src/pack/clm_int.h). The decoder rebuilds
+/* Model formats 2 through 9 (src/pack/clm_int.h). The decoder rebuilds
    CLM_T_YES from the instruction columns. verify_section_codec
    checks that the reconstructed table is identical. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
@@ -588,8 +588,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     }
 
     bool masks = clm_mask_format(format);
+    bool pooled = format == CLARUS_CLM_FORMAT_ANSWERS;
     if (masks) {
-        if (tn[CLM_T_BITS])
+        if (pooled != (tn[CLM_T_BITS] != 0))
             goto done;
     } else if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
@@ -633,10 +634,24 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             if ((b0 & 0x80u) == 0) {
                 uint32_t ll = b0 < 0x30u ? 1u : b0 < 0x7Du ? 2u : b0 < 0x7Fu ? 3u : 5u;
 
-                if (nlen - (p - 1u) < ll)
-                    goto done;
                 bit_acc = (uint8_t)((bit_acc << 1) | 1u);
-                fb_put_bytes(&lf, np + (p - 1u), ll);
+                if (pooled) {
+                    /* Preserve the distribution of values across groups.
+                       The loader interns them in the same order. */
+                    ll = 1u + (b0 >= CLM_DIRECT_ANSWERS);
+                    if (nlen - (p - 1u) < ll)
+                        goto done;
+                    int32_t value = (int32_t)clm_answer_id(np + (p - 1u));
+                    if (!clarus_clm_answer(sec + toff[CLM_T_BITS], tn[CLM_T_BITS], n_nodes - 1u, &value))
+                        goto done;
+                    uint8_t bytes[5];
+                    unsigned size = dc_row_result(bytes, value);
+                    fb_put_bytes(&lf, bytes, size);
+                } else {
+                    if (nlen - (p - 1u) < ll)
+                        goto done;
+                    fb_put_bytes(&lf, np + (p - 1u), ll);
+                }
                 p = (p - 1u) + ll;
             } else if (b0 >= CLM_SHORT_BASE) {
                 if (!clm_short_format(format))
@@ -800,6 +815,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             t == CLM_T_YES)
             continue;
         if (tbytes[t] == 0)
+            continue;
+        if (t == CLM_T_BITS && pooled)
             continue;
         if (t == CLM_T_BITS && packed && tn[CLM_T_SET] >= 128 &&
             encode_sets(sec + toff[CLM_T_SET], tn[CLM_T_SET], sec + toff[t],

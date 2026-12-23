@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Eight formats are defined (pack/clm.h):
+ * Nine formats are defined (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
@@ -23,6 +23,7 @@
  *   6  same as 5, with a dictionary of frequent conditions at the end of INT.
  *   7  same as 6, with two direct bit words per SET and an empty BITS table.
  *   8  same as 7, with two words per block and a byte offset per page in YES.
+ *   9  same as 8, with local return IDs in NODE and shared answers in BITS.
  *
  * Layer 1.
  */
@@ -38,7 +39,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_OUT,              /* clm_out        the outputs, in the order the text defines them     */
     CLM_T_NODE,             /* ordered guards and answers since format 5, earlier trees in pre-order */
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
-    CLM_T_BITS,             /* uint32_t       the bit masks of the sets                           */
+    CLM_T_BITS,             /* uint32_t       general set payloads or format 9 answer lists       */
     CLM_T_RECOFF,           /* uint32_t       where each record starts in CLM_T_RECVAL, and the
                                               end of the last: records + 1 numbers, or none       */
     CLM_T_RECVAL,           /* int16_t        the values of the pooled records                    */
@@ -81,7 +82,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 8) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 9) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -109,9 +110,14 @@ static inline bool clm_rows(unsigned type)
    no following jump. See docs/FORMATS.md. */
 enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127, CLM_SHORT_BASE = 224, CLM_SHORT_COUNT = 256 - CLM_SHORT_BASE };
 
+static inline bool clm_paged_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_PAGES || format == CLARUS_CLM_FORMAT_ANSWERS;
+}
+
 static inline bool clm_mask_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_MASKS || format == CLARUS_CLM_FORMAT_PAGES;
+    return format == CLARUS_CLM_FORMAT_MASKS || clm_paged_format(format);
 }
 
 static inline bool clm_short_format(uint32_t format)
@@ -175,7 +181,7 @@ static inline uint32_t clm_page_count(uint32_t words)
 
 static inline uint32_t clm_index_words(uint32_t format, uint32_t blocks)
 {
-    if (format == CLARUS_CLM_FORMAT_PAGES)
+    if (clm_paged_format(format))
         return 2u * blocks + (blocks + CLM_PAGE_BLOCKS - 1u) / CLM_PAGE_BLOCKS;
     return 3u * blocks;
 }
@@ -187,6 +193,34 @@ static inline uint32_t clm_row_words(uint32_t format, uint32_t instructions)
 }
 
 bool clarus_clm_row_index(uint32_t format, const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words);
+
+/* Every 1024 instructions start a new list of signed 16-bit answers.
+   The offset vector and its sentinel count halfwords from the beginning
+   of BITS. A two-byte ID can name every instruction in the group. */
+enum { CLM_ANSWER_GROUP = 1024, CLM_DIRECT_ANSWERS = 124, CLM_ANSWER_SLOTS = 2048 };
+_Static_assert(CLM_DIRECT_ANSWERS + (128 - CLM_DIRECT_ANSWERS) * 256 >= CLM_ANSWER_GROUP,
+               "every answer gets a local ID");
+
+typedef struct clm_answers {
+    uint8_t *data;
+    uint32_t first, used, limit, groups, count;
+    uint16_t slots[CLM_ANSWER_SLOTS];
+} clm_answers;
+
+static inline uint32_t clm_answer_groups(uint32_t count)
+{
+    return count / CLM_ANSWER_GROUP + (count % CLM_ANSWER_GROUP != 0);
+}
+
+bool clarus_clm_answers_begin(clm_answers *a, uint32_t count, uint8_t *data, uint32_t words);
+unsigned clarus_clm_intern(clm_answers *a, uint32_t ordinal, int32_t value, uint8_t *dst, uint32_t space);
+bool clarus_clm_answer(const uint8_t *data, uint32_t words, uint32_t ordinal, int32_t *id);
+
+static inline unsigned clm_answer_id(const uint8_t *code)
+{
+    return code[0] < CLM_DIRECT_ANSWERS ? code[0] :
+           CLM_DIRECT_ANSWERS + ((unsigned)code[0] - CLM_DIRECT_ANSWERS) * 256u + code[1];
+}
 enum { CLM_MAX_COUNT = 8 };
 
 static inline bool clm_tagged_blocks(unsigned type)
@@ -631,6 +665,42 @@ static inline bool clm_trace_step(const uint8_t *code, uint32_t end, uint32_t *a
     return true;
 }
 
+/* Literal answers in ordered programs, family columns and legacy
+   bytecode use the same encoding. The caller has consumed tag < 128. */
+static inline bool clm_literal(const uint8_t *code, uint32_t end, uint32_t *pos,
+                               uint8_t b0, int32_t *arg)
+{
+    uint32_t p = *pos;
+    int32_t v;
+
+    if (b0 < 0x30u) {
+        v = (int32_t)b0;
+    } else if (b0 < 0x7Du) {
+        if (p >= end)
+            return false;
+        v = 48 + (((int32_t)(b0 - 0x30u) << 8) | (int32_t)code[p++]);
+    } else if (b0 == 0x7Du) {
+        if (end - p < 2)
+            return false;
+        v = (int32_t)(int16_t)((uint16_t)code[p] | ((uint16_t)code[p + 1] << 8));
+        p += 2;
+    } else if (b0 == 0x7Eu) {
+        if (end - p < 2)
+            return false;
+        v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8));
+        p += 2;
+    } else {
+        if (end - p < 4)
+            return false;
+        v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8) |
+                      ((uint32_t)code[p + 2] << 16) | ((uint32_t)code[p + 3] << 24));
+        p += 4;
+    }
+    *arg = v;
+    *pos = p;
+    return true;
+}
+
 /*
  * Decodes one format 2 tree node at code[pos..end).
  *   Leaf:     (b0 & 0x80) == 0:
@@ -657,34 +727,10 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
     b0 = code[pos];
     p = pos + 1;
     if ((b0 & 0x80u) == 0) {
-        int32_t v;
-
-        if (b0 < 0x30u) {
-            v = (int32_t)b0;
-        } else if (b0 < 0x7Du) {
-            if (p >= end)
-                return false;
-            v = 48 + (((int32_t)(b0 - 0x30u) << 8) | (int32_t)code[p++]);
-        } else if (b0 == 0x7Du) {
-            if (end - p < 2)
-                return false;
-            v = (int32_t)(int16_t)((uint16_t)code[p] | ((uint16_t)code[p + 1] << 8));
-            p += 2;
-        } else if (b0 == 0x7Eu) {
-            if (end - p < 2)
-                return false;
-            v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8));
-            p += 2;
-        } else {
-            if (end - p < 4)
-                return false;
-            v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8) |
-                          ((uint32_t)code[p + 2] << 16) | ((uint32_t)code[p + 3] << 24));
-            p += 4;
-        }
+        if (!clm_literal(code, end, &p, b0, arg))
+            return false;
         *op = CLM_N_LEAF;
         *feat = 0;
-        *arg = v;
         *next = p;
         *no_pos = p;
         return true;
@@ -716,15 +762,27 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
 
 /* Read one ordered condition or answer. Literals share the format 2
    decoder. A condition ends immediately after its argument. */
-static inline bool clm_row_token(const uint8_t *code, uint32_t end, uint32_t *pos,
+static inline bool clm_row_token(bool pooled, const uint8_t *code, uint32_t end, uint32_t *pos,
                                 uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     if (*pos >= end)
         return false;
     uint8_t tag = code[*pos];
     if (tag < 128) {
-        uint32_t unused;
-        return clm_v2_decode_node(code, end, *pos, op, feat, arg, pos, &unused);
+        if (pooled) {
+            unsigned width = 1u + (tag >= CLM_DIRECT_ANSWERS);
+            if (width > end - *pos)
+                return false;
+            *op = CLM_N_LEAF;
+            *feat = 0;
+            *arg = (int32_t)clm_answer_id(code + *pos);
+            *pos += width;
+            return true;
+        }
+        *op = CLM_N_LEAF;
+        *feat = 0;
+        (*pos)++;
+        return clm_literal(code, end, pos, tag, arg);
     }
     (*pos)++;
     if (tag >= CLM_SHORT_BASE) {
@@ -749,11 +807,15 @@ static inline bool clm_row_token(const uint8_t *code, uint32_t end, uint32_t *po
 
 /* Indexing only needs the token kind. Execution, validation and source
    inspection also need its operands. Short guards are never recursive. */
-static inline bool clm_read_row(const clm_hdr *h, uint32_t *pos, uint8_t *op, uint16_t *feat, int32_t *arg)
+static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t *pos,
+                                uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     const uint8_t *base = (const uint8_t *)h;
-    if (!clm_row_token(base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
+    bool pooled = h->format == CLARUS_CLM_FORMAT_ANSWERS;
+    if (!clm_row_token(pooled, base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
         return false;
+    if (pooled && *op == CLM_N_LEAF)
+        return clarus_clm_answer(base + h->tab[CLM_T_BITS].off, h->tab[CLM_T_BITS].n, ordinal, arg);
     if (*op == CLM_N_SHORT) {
         const clm_span *ints = &h->tab[CLM_T_INT];
         if (!clm_short_format(h->format) || ints->n < CLM_SHORT_COUNT)

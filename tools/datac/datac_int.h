@@ -145,6 +145,7 @@ void dc_explain_pitch(const char *output, int32_t value);
 void dc_explain_voice(const clarus_datac *dc, const char *output, const int32_t *args);
 int dc_check_segments(clarus_datac *dc, bool check);
 int dc_compile_models(clarus_datac *dc, clarus_datac_file *const *file, int nfile);
+unsigned dc_row_result(uint8_t buf[5], int32_t value);
 bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);
 void dc_free(clarus_datac *dc);
