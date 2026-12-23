@@ -2187,6 +2187,29 @@ static bool read_alternates(const uint8_t *src, size_t size, size_t *pos,
     return written == cd->pool_off;
 }
 
+/* The high byte is grouped by spelling length. It tells us which
+   range of low score bytes to consume. Validate both dictionary ids
+   before exposing the shared word to either lookup. */
+CLARUS_NOINLINE static bool read_tagged_words(const uint8_t *src, const uint8_t *spans, uint8_t *dst,
+                                             uint32_t rows, unsigned scores, unsigned tags)
+{
+    uint32_t next[LENGTH_GROUPS], low[TAG_RANGES];
+    const uint8_t *high = src + rows;
+    clarus_pk_length_starts(spans, rows, next);
+    clarus_tag_starts(high, rows, next, low);
+    for (uint32_t i = 0; i < rows; i++) {
+        unsigned g = clarus_pk_length_group(&spans);
+        unsigned j = next[g]++;
+        uint8_t h = high[j];
+        unsigned k = clarus_tag_group(h) * LENGTH_GROUPS + g;
+        unsigned v = src[low[k]++] | ((unsigned)h << 8);
+        if ((v & (CLARUS_PK_SCORES - 1)) >= scores || (v >> CLARUS_PK_SCORE_BITS) >= tags)
+            return false;
+        fl_wr16(dst + 2u * i, (uint16_t)v);
+    }
+    return true;
+}
+
 CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -2443,14 +2466,25 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     op += 3;
                 }
             }
-        } else if (cm == TCOL_DICT_COMPACT || cm == TCOL_DICT_MATRIX || cm == TCOL_DICT_LENGTH) {
+        } else if (cm == TCOL_DICT_COMPACT || cm == TCOL_DICT_MATRIX ||
+                   cm == TCOL_DICT_LENGTH || cm == TCOL_PAIRED) {
             uint32_t bits = cd.param, nuniq = cd.nuniq;
             uint64_t idx_bytes, off_bytes, poff = 0;
 
             bool binary = cd.mode == CLARUS_PK_COL_COSTS;
-            if ((!binary && cd.mode != CLARUS_PK_COL_DICT) || nuniq == 0)
+            if (!nuniq)
                 return CLARUS_E_DATA;
-            if (bits == 0)
+            if (cm == TCOL_PAIRED) {
+                if (!spans || ncol != 3 || !c || cd.mode != CLARUS_PK_COL_PAIRED ||
+                    cmodes[1] != cm || cmodes[2] != cm ||
+                    bits != (c == 1 ? 0u : CLARUS_PK_SCORE_BITS) ||
+                    nuniq > (c == 1 ? CLARUS_PK_SCORES : CLARUS_PK_TAGS) ||
+                    (c == 2 && cd.index_off != fl_rd32(cp - sizeof cd + 4)))
+                    return CLARUS_E_DATA;
+                idx_bytes = c == 1 ? 2ull * nrow : 0;
+            } else if (!binary && cd.mode != CLARUS_PK_COL_DICT)
+                return CLARUS_E_DATA;
+            else if (bits == 0)
                 idx_bytes = 0;
             else if (bits == 1 || bits == 2 || bits == 4 || bits == 8)
                 idx_bytes = ((uint64_t)nrow * bits + 7u) / 8u;
@@ -2489,7 +2523,11 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     memcpy(dst + cd.pool_off, src + pos, (size_t)poff);
                 pos += (size_t)poff;
             }
-            if (cm == TCOL_DICT_LENGTH) {
+            if (cm == TCOL_PAIRED) {
+                if (c == 1 && !read_tagged_words(src + pos, spans, dst + cd.index_off, nrow,
+                                                 nuniq, fl_rd16(cp + sizeof cd + 2)))
+                    return CLARUS_E_DATA;
+            } else if (cm == TCOL_DICT_LENGTH) {
                 if (!spans || (bits != 8 && bits != 16))
                     return CLARUS_E_DATA;
                 uint32_t next[LENGTH_GROUPS];

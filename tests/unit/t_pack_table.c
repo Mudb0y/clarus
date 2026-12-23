@@ -255,6 +255,43 @@ static void test_hex(void)
     CHECK_EQ(clarus_pk_table_find(t, sz, "0000", 4), -1);
 }
 
+static void test_paired(void)
+{
+    /* A score above 255 shares the second byte with the tag. */
+    enum { SCORE = 50, POOL = SCORE + 4 * 258, TAG = POOL + 1, SIZE = TAG + 13 };
+    union { uint32_t align; uint8_t b[SIZE]; } table = { .b = { 0 } };
+    uint8_t *b = table.b;
+    const clarus_pk_table *t = (const clarus_pk_table *)(const void *)b;
+    put32(b, 1);
+    put32(b + 4, 2);
+    put32(b + 8, CLARUS_PK_TABLE_V2);
+    put32(b + 12, 16);
+    b[16] = b[32] = CLARUS_PK_COL_PAIRED;
+    b[33] = CLARUS_PK_SCORE_BITS;
+    put16(b + 18, 257);
+    put16(b + 34, 2);
+    put32(b + 20, 48);
+    put32(b + 36, 48);
+    put32(b + 24, SCORE);
+    put32(b + 28, POOL);
+    put32(b + 40, TAG);
+    put32(b + 44, TAG + 12);
+    put16(b + 48, 256 | (1u << CLARUS_PK_SCORE_BITS));
+    put32(b + POOL - 4, 1);
+    b[POOL] = '7';
+    put32(b + TAG + 8, 1);
+    b[TAG + 12] = 'v';
+    size_t n;
+    const uint8_t *p = clarus_pk_table_cell(t, SIZE, 0, 0, &n);
+    CHECK(p && n == 1 && *p == '7');
+    p = clarus_pk_table_cell(t, SIZE, 0, 1, &n);
+    CHECK(p && n == 1 && *p == 'v');
+    b[33] = 8;
+    CHECK(clarus_pk_table_cell(t, SIZE, 0, 1, NULL) == NULL);
+    b[48] = 1;
+    CHECK(clarus_pk_table_cell(t, SIZE, 0, 0, NULL) == NULL);
+}
+
 int main(void)
 {
     const clarus_pk_table *t = (const clarus_pk_table *)(const void *)buf.b;
@@ -299,5 +336,6 @@ int main(void)
     test_v2();
     test_front();
     test_hex();
+    test_paired();
     return clarus_test_end();
 }

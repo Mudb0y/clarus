@@ -1491,10 +1491,31 @@ static void test_length_columns(void)
     cf[17 + 33] = 8;
     cf[84 + 10] = 0;
     CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+
+    /* Share the second index, with score ids 1,0,1,1 and tag ids
+       0,1,0,1 in spelling order. For tag 1 the score of b comes
+       before the score of aa in the length-grouped input. */
+    enum { PAIR = 84 + 22 + 4, LEN = PAIR + 8 + 4 };
+    raw[32] = raw[48] = CLARUS_PK_COL_PAIRED;
+    raw[33] = 0;
+    raw[49] = CLARUS_PK_SCORE_BITS;
+    put32(raw + 36, 104);
+    raw[84] = raw[86] = 0;
+    memcpy(raw + 104, "\001\0\0\002\001\0\001\002", 8);
+    memcpy(cf + 17, raw, 64);
+    put32(cf + 13, LEN - 17);
+    cf[82] = cf[83] = TCOL_PAIRED;
+    memcpy(cf + 84, payload, PAIR - 84);
+    memcpy(cf + PAIR, "\001\001\001\0\0\002\002\0\001\001CD", 12);
+    fuzz_cf01(cf, LEN, raw, sizeof raw, 500);
+    static const unsigned bad[] = { 17 + 33, 17 + 49, 17 + 52, 83, PAIR, PAIR + 4, PAIR + 5 };
+    for (unsigned j = 0; j < CLARUS_COUNT(bad); j++) {
+        cf[bad[j]] ^= 4;
+        CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+        cf[bad[j]] ^= 4;
+    }
 }
 
-/* Four sorted words. Exercise a shared prefix, an extension, a new block,
-   a two-byte character and a three-byte delta in scalar space. */
 static void test_alternates(void)
 {
     /* Two rows with primary pronunciations b2 and a1. Only the first
@@ -1573,6 +1594,8 @@ static void test_hex_keys(void)
     }
 }
 
+/* Four sorted words. Exercise a shared prefix, an extension, a new block,
+   a two-byte character and a three-byte delta in scalar space. */
 static void test_sorted(void)
 {
     static const uint8_t words[] =

@@ -98,7 +98,8 @@ enum {
     TCOL_BLOCKED_RANKED   = 8,
     TCOL_DICT_LENGTH      = 9,
     TCOL_HEX_KEYS         = 10,
-    TCOL_ALTERNATES       = 11
+    TCOL_ALTERNATES       = 11,
+    TCOL_PAIRED           = 12
 };
 
 /* Only canonical uppercase text can be represented as a number
@@ -143,6 +144,36 @@ static inline void clarus_pk_length_starts(const uint8_t *spans, uint32_t rows, 
     starts[0] = 0;
     for (unsigned i = 1; i < LENGTH_GROUPS; i++)
         starts[i] = starts[i - 1] + counts[i - 1];
+}
+
+/* Keep the low score bytes for the most common parts of speech
+   together. Rare tags share one final range. */
+enum { TAG_GROUPS = 17, TAG_RANGES = LENGTH_GROUPS * TAG_GROUPS };
+
+static inline unsigned clarus_tag_group(uint8_t high)
+{
+    unsigned tag = high >> 1;
+    return tag < TAG_GROUPS ? tag : TAG_GROUPS - 1;
+}
+
+static inline void clarus_tag_starts(const uint8_t *high, uint32_t rows,
+                                     const uint32_t next[LENGTH_GROUPS], uint32_t low[TAG_RANGES])
+{
+    for (unsigned j = 0; j < TAG_RANGES; j++)
+        low[j] = 0;
+    /* Spelling order interleaves lengths. Keep a cursor for each
+       length inside a tag so that we can scatter both bytes at once. */
+    for (unsigned g = 0; g < LENGTH_GROUPS; g++) {
+        uint32_t end = g + 1 < LENGTH_GROUPS ? next[g + 1] : rows;
+        for (uint32_t j = next[g]; j < end; j++)
+            low[clarus_tag_group(high[j]) * LENGTH_GROUPS + g]++;
+    }
+    uint32_t start = 0;
+    for (unsigned j = 0; j < TAG_RANGES; j++) {
+        uint32_t count = low[j];
+        low[j] = start;
+        start += count;
+    }
 }
 
 /* A row of BMP scalars always fits a single-byte ULEB length. */

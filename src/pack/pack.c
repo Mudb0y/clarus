@@ -365,8 +365,11 @@ static const uint8_t *pk_col_cell(const uint8_t *base, size_t size, uint32_t nro
             *len = c->nuniq;
         return base + c->data_off + (size_t)row * c->nuniq;
     }
-    if (c->mode == CLARUS_PK_COL_DICT || c->mode == CLARUS_PK_COL_COSTS) {
-        uint32_t nuniq = c->nuniq, bits = c->param, id = 0, s0, s1;
+    bool paired = c->mode == CLARUS_PK_COL_PAIRED;
+    if (paired || c->mode == CLARUS_PK_COL_DICT || c->mode == CLARUS_PK_COL_COSTS) {
+        uint32_t nuniq = c->nuniq, bits = paired ? 16u : c->param, id = 0, s0, s1;
+        if (paired && c->param && c->param != CLARUS_PK_SCORE_BITS)
+            return NULL;
         uint64_t idx_bytes, off_bytes;
 
         if (nuniq == 0)
@@ -390,6 +393,8 @@ static const uint8_t *pk_col_cell(const uint8_t *base, size_t size, uint32_t nro
             id = base[c->index_off + row];
         } else if (bits == 16) {
             id = pk_rd16(base + c->index_off + (size_t)row * 2u);
+            if (paired)
+                id = c->param ? id >> CLARUS_PK_SCORE_BITS : id & (CLARUS_PK_SCORES - 1);
         } else if (bits != 0) {
             uint32_t per = 8u / bits;
             id = (base[c->index_off + row / per] >> ((row % per) * bits)) & ((1u << bits) - 1u);

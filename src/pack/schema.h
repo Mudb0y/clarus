@@ -300,8 +300,15 @@ enum {
     /* Embedded hexadecimal keys. param is the text width, nuniq is
        the number of 32-key groups. index_off holds 16-bit row bases,
        data_off the corresponding 32-bit presence masks. */
-    CLARUS_PK_COL_HEX      = 6
+    CLARUS_PK_COL_HEX      = 6,
+    /* Embedded dictionary pair. The two columns share one 16-bit
+       index per row, low nine bits for score and high seven for tag.
+       param is the right shift, either 0 or 9. */
+    CLARUS_PK_COL_PAIRED   = 7
 };
+
+enum { CLARUS_PK_SCORE_BITS = 9, CLARUS_PK_SCORES = 1 << CLARUS_PK_SCORE_BITS,
+       CLARUS_PK_TAGS = 65536 / CLARUS_PK_SCORES };
 
 /* An analysis has three little-endian words: the class with the
    reading length in its upper five bits, cost, and accent index.

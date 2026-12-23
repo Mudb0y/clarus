@@ -1329,12 +1329,13 @@ done:
     return result;
 }
 
-typedef struct reading_field {
-    size_t mode, length; /* offsets of the mode byte and payload length */
-} reading_field;
+typedef struct dictionary_fields {
+    size_t mode, length; /* reading mode byte and payload length */
+    size_t values;       /* filtered offset after the spelling column */
+} dictionary_fields;
 
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow,
-                                fbuf *out, reading_field *reading)
+                                fbuf *out, dictionary_fields *reading)
 {
     uint32_t *order = NULL;
     bool group = false;
@@ -2065,7 +2066,7 @@ fail:
     return false;
 }
 
-static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, reading_field *reading)
+static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, dictionary_fields *reading)
 {
     uint32_t nrow, ncol, cells, pool;
     size_t hdr_sz;
@@ -2097,6 +2098,8 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, readi
         cd.data_off  = dcf_rd32(cp + 8u);
         cd.pool_off  = dcf_rd32(cp + 12u);
 
+        if (c == 1 && reading)
+            reading->values = hdr_sz + ncol + pay.len;
         if (cd.mode == CLARUS_PK_COL_HEX) {
             size_t bytes = 4u * cd.nuniq;
             if (c || cd.data_off > raw_len || bytes > raw_len - cd.data_off)
@@ -2264,7 +2267,7 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, readi
                 continue;
             }
 
-            reading_field *field = c == 1 && ncol == 2 ? reading : NULL;
+            dictionary_fields *field = c == 1 && ncol == 2 ? reading : NULL;
             if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf, field)) {
                 if (field && field->length) {
                     field->mode += hdr_sz + ncol + pay.len;
@@ -3136,7 +3139,7 @@ done:
 }
 
 static void choose_kana(const uint8_t *source, size_t source_size, const uint8_t *small,
-                        size_t size, fbuf *filtered, const reading_field *field)
+                        size_t size, fbuf *filtered, const dictionary_fields *field)
 {
     const clarus_pk_table *table = (const clarus_pk_table *)small;
     const clarus_pk_col *col = (const clarus_pk_col *)(small + table->pool);
@@ -3168,6 +3171,157 @@ done:
     free(kana.data);
 }
 
+/* Rank each dictionary separately. Assigning small numbers to the
+   common scores leaves the low bit of most high bytes clear. */
+static bool rank_dictionary(const uint8_t *data, uint32_t rows, const clarus_pk_col *col,
+                            uint16_t *words, unsigned shift, clarus_pk_col *out,
+                            fbuf *table, fbuf *payload)
+{
+    unsigned count = col->nuniq;
+    letter_frequency *order = dc_grow(NULL, count * sizeof *order);
+    uint16_t *rank = dc_grow(NULL, count * sizeof *rank);
+    const uint8_t *ids = data + col->index_off;
+    const uint8_t *offsets = data + col->data_off;
+    bool ok = false;
+
+    for (unsigned j = 0; j < count; j++)
+        order[j] = (letter_frequency){ 0, (uint16_t)j };
+    for (uint32_t r = 0; r < rows; r++) {
+        unsigned id = shift ? ids[r] : dcf_rd16(ids + 2u * r);
+        if (id >= count)
+            goto done;
+        order[id].count++;
+    }
+    qsort(order, count, sizeof *order, by_frequency);
+    out->mode = CLARUS_PK_COL_PAIRED;
+    out->param = (uint8_t)shift;
+    out->nuniq = (uint16_t)count;
+    out->data_off = (uint32_t)table->len;
+    uint32_t pos = 0;
+    fb_put32(table, 0);
+    for (unsigned j = 0; j < count; j++) {
+        unsigned id = order[j].code;
+        rank[id] = (uint16_t)j;
+        uint32_t n = dcf_rd32(offsets + 4 * (id + 1)) - dcf_rd32(offsets + 4 * id);
+        pos += n;
+        fb_put32(table, pos);
+        fb_put_uleb(payload, n);
+    }
+    out->pool_off = (uint32_t)table->len;
+    for (unsigned j = 0; j < count; j++) {
+        unsigned id = order[j].code;
+        uint32_t start = dcf_rd32(offsets + 4 * id);
+        uint32_t end = dcf_rd32(offsets + 4 * (id + 1));
+        fb_put_bytes(table, data + col->pool_off + start, end - start);
+    }
+    fb_put_bytes(payload, table->data + out->pool_off, pos);
+    for (uint32_t r = 0; r < rows; r++) {
+        unsigned id = shift ? ids[r] : dcf_rd16(ids + 2u * r);
+        words[r] |= (uint16_t)(rank[id] << shift);
+    }
+    ok = true;
+
+done:
+    free(rank);
+    free(order);
+    return ok;
+}
+
+/* The input table has already survived a complete decode and byte
+   comparison. Reuse its spelling column and try sharing one index
+   between its word scores and parts of speech. */
+static uint8_t *pair_dictionaries(const uint8_t *data, uint32_t *bytes, fbuf *filtered, size_t values)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+    const clarus_pk_col *c = (const clarus_pk_col *)(data + t->pool);
+    uint32_t rows = t->nrow;
+    size_t header = t->pool + 3u * sizeof *c;
+    if (t->ncol != 3 || c[0].mode != CLARUS_PK_COL_FRONT ||
+        c[1].mode != CLARUS_PK_COL_DICT || c[2].mode != CLARUS_PK_COL_DICT ||
+        c[1].param != 16 || c[2].param != 8 || c[1].nuniq > CLARUS_PK_SCORES ||
+        c[2].nuniq > CLARUS_PK_TAGS || filtered->data[header + 1] != TCOL_DICT_LENGTH ||
+        filtered->data[header + 2] != TCOL_DICT_LENGTH || values >= filtered->len)
+        return NULL;
+
+    fbuf table = { 0 }, pair = { 0 }, tags = { 0 };
+    uint8_t *result = NULL;
+    uint16_t *words = calloc(rows, sizeof *words);
+    if (!words)
+        return NULL;
+    clarus_pk_col cols[2] = { { 0 } };
+    cols[0].index_off = cols[1].index_off = c[1].index_off;
+    fb_put_bytes(&table, data, c[1].index_off);
+    fb_reserve(&table, (size_t)rows * 2u);
+    table.len += (size_t)rows * 2u;
+    if (!rank_dictionary(data, rows, c + 1, words, 0, cols, &table, &pair) ||
+        !rank_dictionary(data, rows, c + 2, words, CLARUS_PK_SCORE_BITS, cols + 1, &table, &tags) ||
+        table.len >= *bytes)
+        goto done;
+    memcpy(table.data + t->pool + sizeof *c, cols, sizeof cols);
+    memcpy(table.data + c[1].index_off, words, (size_t)rows * 2u);
+
+    /* A byte comparison after decoding alone would not detect a
+       consistent but incorrect reassignment of a dictionary id. */
+    const clarus_pk_table *compact = (const clarus_pk_table *)table.data;
+    for (unsigned j = 1; j <= 2; j++) {
+        for (uint32_t r = 0; r < rows; r++) {
+            size_t n, m;
+            const uint8_t *a = clarus_pk_table_cell(t, *bytes, r, j, &n);
+            const uint8_t *b = clarus_pk_table_cell(compact, table.len, r, j, &m);
+            if (!a || !b || n != m || memcmp(a, b, n))
+                goto done;
+        }
+    }
+
+    /* High bytes in length order, low bytes in part-of-speech order
+       within that sequence. The reader needs only the spelling spans
+       and the two byte streams to reproduce both indices. */
+    const uint8_t *spans = filtered->data + header + 3 + SORTED_HEADER;
+    uint32_t starts[LENGTH_GROUPS], next[LENGTH_GROUPS], low[TAG_RANGES];
+    clarus_pk_length_starts(spans, rows, starts);
+    memcpy(next, starts, sizeof starts);
+    fb_reserve(&pair, (size_t)rows * 2u);
+    uint8_t *high = pair.data + pair.len + rows;
+    const uint8_t *span = spans;
+    for (uint32_t i = 0; i < rows; i++) {
+        uint32_t j = next[clarus_pk_length_group(&span)]++;
+        high[j] = (uint8_t)(words[i] >> 8);
+    }
+    clarus_tag_starts(high, rows, starts, low);
+    for (uint32_t i = 0; i < rows; i++) {
+        unsigned tag = clarus_tag_group((uint8_t)(words[i] >> 8));
+        unsigned j = tag * LENGTH_GROUPS + clarus_pk_length_group(&spans);
+        pair.data[pair.len + low[j]++] = (uint8_t)words[i];
+    }
+    pair.len += (size_t)rows * 2u;
+    fb_put_bytes(&pair, tags.data, tags.len);
+    size_t old = filtered->len - values;
+    if (pair.len >= old || stored_size(pair.data, pair.len) >= stored_size(filtered->data + values, old))
+        goto done;
+    fbuf trial = { 0 };
+    fb_put_bytes(&trial, table.data, header);
+    fb_put_bytes(&trial, filtered->data + header, values - header);
+    trial.data[header + 1] = trial.data[header + 2] = TCOL_PAIRED;
+    fb_put_bytes(&trial, pair.data, pair.len);
+    if (verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, table.data, (uint32_t)table.len,
+                             trial.data, trial.len, NULL, 0, NULL, 0)) {
+        free(filtered->data);
+        *filtered = trial;
+        result = table.data;
+        table.data = NULL;
+        *bytes = (uint32_t)table.len;
+    } else {
+        free(trial.data);
+    }
+
+done:
+    free(words);
+    free(table.data);
+    free(pair.data);
+    free(tags.data);
+    return result;
+}
+
 /* Verify the ordinary filter first. Changing only its output header
    lets the same streams serve the compact dictionary. Require a second
    byte comparison with the independently compiled compact layout before
@@ -3176,13 +3330,13 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
                                 uint8_t **encoded, size_t *encoded_size)
 {
     fbuf filtered = { 0 };
-    reading_field field = { 0 };
+    dictionary_fields field = { 0 };
     uint8_t *small = NULL;
     uint32_t size = *bytes;
     const clarus_pk_table *t = (const clarus_pk_table *)data;
 
     if (size < sizeof *t || t->ncol < 2 || t->ncol > 3 ||
-        !encode_table_v2(data, size, &filtered, readings ? &field : NULL) ||
+        !encode_table_v2(data, size, &filtered, &field) ||
         !verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, data, size,
                               filtered.data, filtered.len, NULL, 0, NULL, 0))
         goto fail;
@@ -3203,7 +3357,15 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
     if (!verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, size,
                               filtered.data, filtered.len, NULL, 0, NULL, 0))
         goto fail;
-    choose_kana(data, *bytes, small, size, &filtered, &field);
+    if (readings) {
+        choose_kana(data, *bytes, small, size, &filtered, &field);
+    } else {
+        uint8_t *paired = pair_dictionaries(small, &size, &filtered, field.values);
+        if (paired) {
+            free(small);
+            small = paired;
+        }
+    }
     *encoded = filtered.data;
     *encoded_size = filtered.len;
     *bytes = size;

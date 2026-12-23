@@ -325,6 +325,25 @@ that order. For sixteen-bit indices write the complete low byte
 plane first, followed by the high byte plane. The spelling spans
 supply the group sizes. No extra directory is needed.
 
+**Paired word scores and tags.** In an embedded three-column
+dictionary, `CLARUS_PK_COL_PAIRED` (7) lets the two value columns
+share a 16-bit index per word. The low nine bits select a score,
+the high seven a part of speech. Both descriptors point to the same
+index and use shifts of zero and nine respectively. Each column has
+its own string pool ordered by decreasing frequency, with ties
+broken by the original index. Lookup returns the original text.
+
+Both columns use `TCOL_PAIRED` (12). The score dictionary lengths
+and strings come first, followed by two byte streams of one byte per
+row, then the tag dictionary lengths and strings. The second stream
+holds the high bytes in the same five spelling length groups as mode
+9. The first stream holds the low bytes in that order, further grouped
+by tag, preserving order within each tag. Tags 0 through 15 have one
+group each. The rest share group 16. The decoder counts the high
+bytes by tag and length and uses these counts to restore both indices
+in spelling order. The compiler compares every value cell and the
+complete decoded table before accepting a smaller encoding.
+
 **Hexadecimal character keys.** The embedded Han character, Big5
 and GB 2312 tables can use `CLARUS_PK_COL_HEX` (6) for the first
 column. The standalone keys must be increasing uppercase hexadecimal

@@ -1486,6 +1486,24 @@ to one CPU with 16 warm utterances per process gave these medians.
 | zh-CN | 208.5 → 204.6 | 9.10 → 9.04 | 6,192 → 4,248 |
 | zh-TW | 181.0 → 176.2 | 7.99 → 7.81 | 6,180 → 4,236 |
 
+The Mandarin lexicon has 408 scores and 55 parts of speech. Both
+indices [fit in a single 16-bit word](FORMATS.md#31-embedded-language-families).
+Of 348,974 spellings, 347,535 use one of the first 255 scores by
+frequency. This leaves nearly all of the high bytes determined by
+the part of speech. In isolated trials on the index bytes, grouping
+by length took 273,719 compressed bytes. Ranking both dictionaries
+by frequency took 271,710. Sharing the index and grouping low bytes
+for the 16 most frequent tags took 267,878. Giving all 55 tags their
+own groups took 267,966.
+
+Every spelling, prefix and value cell matched for each locale.
+Against `b2bad01`, the shared library fell from 8,831,384 to 8,826,088
+bytes and the decoded lexicon from 2,547,185 to 2,198,211 bytes.
+Anonymous memory after opening fell by 336 KiB per process. Across
+nine paired rounds on one core, first use fell from 164.5 to
+159.5 ms for zh-CN and from 163.0 to 159.2 ms for zh-TW.
+Warm speech rose from 7.51 to 7.58 ms and 7.47 to 7.61 ms.
+
 ### Mandarin character lookup
 
 The [hexadecimal key index](FORMATS.md#31-embedded-language-families)
