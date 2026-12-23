@@ -121,7 +121,7 @@ tools/
   gen/                      Host build-time table generators (`gen_pitch.c`, `gen_synth.c`, `gen_units.c`)
   dev/                      Developer drivers (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`,
                             `clarus-targets`), structural checks (`check-*.zig`), the include DAG
-                            (`layers.txt`), the US English L graft (`graft-l.zig`)
+                            (`layers.txt`), diagnostic entry checks (`layout.py`)
   dist/                     Packaging tool (`dist.zig`): archives, the Linux package's checks, the nightly release
 tests/
   unit/                     C unit tests per module (`t_<module>_*.c`)
@@ -375,7 +375,7 @@ Only changes that modify `configure`'s 9 parameters (`SR`, `NF`, `RS`, gains, `O
 | Text analysis hooks | `lang/<family>/src/*.c`, `lang/<tag>/src/lang_<tag>.c` | Sentence breaking, token expansion, fallback, phrasing, word pronunciation, sandhi, `char_name`, `say_as`, `ready` |
 | Lexical & orthographic data | `lang/<tag>/data/*.{tsv,dict}` | `language.tsv`, `charset.tsv`, `charset-tidy.tsv`, `phones.tsv`, `phones-features.tsv`, `presets.tsv`, `mouth.tsv`, `codes-core.tsv`, `codes.tsv`, `lexicon.tsv`, `lts.tsv`, `ssml-ipa.tsv`, `*.dict`, `text-*.tsv` |
 | Stage programs | `lang/<tag>/data/*.rules` and `*.layout` | [Speech rules](RULES.md) and diagnostic layouts |
-| Reference data | `lang/<tag>/data/*.clm` | Original models for segments, timing, pitch, targets and voice setup |
+| Regression data | [`tests/expected/<tag>/`](../tests/expected/README.md) | Segment cases, flat answers for timing, pitch and targets, and voice formulas |
 | Regression cases | `lang/<tag>/cases/*.tsv` | Word-level (`words:`) and phoneme-report test cases |
 
 Language C modules never compute durations, F0 curves, or formant values; phrasing hooks pass symbolic category names resolved from `codes.tsv`.
@@ -445,8 +445,6 @@ Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<k
 | `codes-core.tsv`, `codes.tsv` | `codes` | Symbolic-to-integer plan code maps (`codes-core.tsv` holds shared runtime keys like `w_accent.nuclear`) |
 | `*.rules`, `*.layout` | [program and layout kinds](FORMATS.md) | Segments, duration, pitch, acoustic targets and diagnostic entries |
 | `voice.rules` | [`voice`](VOICE.md) | Shared and local voice setup and transfer |
-| `voice.clm` | `model` | Reference voice setup and transfer |
-| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | Reference predictions for stages C–F |
 | `*.dict` | `dict` | Carried word/abbreviation dictionaries compiled per source/volume |
 | `lexicon.tsv`, `lts.tsv` | `lexicon`, `lts` | Pronouncing lexicon and [spelling fallback](LAYOUTS.md#text-analysis), a trained network and CRF in both English packs |
 | `ssml-ipa.tsv`, `text-*.tsv` | `table` | IPA-to-phone mapping and language-specific number/symbol/function tables |
@@ -468,13 +466,15 @@ bucket length distinguishes final apostrophes from padding. The reader
 packs a query into at most 40 stack bytes and binary-searches the
 sorted fixed-width keys. It reads the generated data in place.
 
-### 8.3 Model container (`*.clm`, `src/pack/clm.h`)
+### 8.3 Model container (`src/pack/clm.h`)
 
 By default `clarus-datac` compiles `realise.rules` to `rules/seg`. The ordered guards in `src/pack/rule_vm.c` use small categorical masks. The timing, pitch and acoustic programs share the model evaluator in `src/pack/clm.c`. The compiler checks their declarations and assembles their program sections from the rules and layouts. This separates speech edits from stable diagnostic numbering. See [Editing speech rules](RULES.md) for a worked edit and comparison commands.
 
-The verification step (`zig build check-rules`) reads the original trees and `voice.clm`. The default build reads [voice settings](VOICE.md) alongside the other speech rules. In ReleaseSmall the compiler emits [ordered rows](LAYOUTS.md#where-trees-still-run) wherever each diagnostic entry has one answer and the conditions can share prefixes. A separate program supplies diagnostic entries for edits that split an entry. The `.clm` format unifies decision trees (`tree` testing categorical `feature in set` or numeric `feature < threshold`), pooled parameter trajectories (`shape` + `pool`), closed-form integer/decimal arithmetic (`form` including `dscale`), lookup tables (`table`), and embedded unit verification vectors (`check`).
+The compiler reads [voice settings](VOICE.md) alongside the other speech rules. In ReleaseSmall it emits [ordered rows](LAYOUTS.md#where-trees-still-run) wherever each diagnostic entry has one answer and the conditions can share prefixes. A separate program supplies diagnostic entries for edits that split an entry. The container also holds pooled trajectories (`shape` and `pool`), integer arithmetic (`form`), lookup tables (`table`) and self-tests (`check`).
 
-- **Named feature binding.** Each `.clm` model lists required feature inputs in `uses` blocks (`src/model/feat_schema.c`). `clarus-datac` binds names to indices and stores a schema hash over names, kinds, and vocabularies so `clarus_langdata_open` detects schema drift immediately—even when `--pack` overrides are loaded at runtime via `clarus_core_cfg.pack_override`.
+`zig build check-rules` checks the segment cases, the timing, pitch and target answer sheets, and the voice formulas in [tests/expected](../tests/expected/README.md). Neither the build nor the checks require the old trees. Host tools retain a reader for historical packs. Synthesis rejects their tree outputs.
+
+- **Named feature binding.** Each layout lists required feature inputs in `uses` blocks (`src/model/feat_schema.c`). `clarus-datac` binds names to indices and stores a schema hash over names, kinds, and vocabularies so `clarus_langdata_open` detects schema drift immediately—even when `--pack` overrides are loaded at runtime via `clarus_core_cfg.pack_override`.
 - **Time forms.** Trajectory breakpoints use `anchor + trunc(num * (anchor2 - anchor) / den) + offset` over schedule-safe segment/syllable boundaries computed in one place (`clarus_feat_anchors`). Unsettled lookahead anchors evaluate to `CLARUS_ANCHOR_UNSET`, causing invalid out-of-horizon shapes to fail deterministically.
 
 ### 8.4 The data compiler (`tools/datac`, `clarus-datac`)

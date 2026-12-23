@@ -11,11 +11,40 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
+from layout import Layout
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
                        level_edit, level_names, percent_edit, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
 from phone_view import edit, local_action, query, read_phones, show_source
 from spoken import read_pitch, read_segments, trace
+
+
+class DiagnosticLayout(unittest.TestCase):
+    def layout(self, rows):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pitch.layout"
+            path.write_text("vocab stress stress weak=0 strong=1\n"
+                            "uses local stress cat stress\nuses local x int\n"
+                            "set accented stress strong\nmap score local int\n"
+                            + rows + "end\n", encoding="ascii")
+            return Layout(path)
+
+    def test_consumed_guards_and_unreachable_entries(self):
+        layout = self.layout("  0 stress@accented x<0 x=1\n  1..2\n  3 stress=strong\n  4\n")
+        # Entry 0 is contradictory. Entry 3 is shadowed even though its
+        # predicate uses equality instead of set membership.
+        self.assertEqual(list(layout.witnesses("score")), [
+            (0, None), (1, {"stress": 1, "x": -2147483648}),
+            (2, {"stress": 1}), (3, None), (4, {}),
+        ])
+
+    def test_signed_limits_and_numbering(self):
+        layout = self.layout("  0 x<-2147483648\n  1 x=2147483647\n  2\n")
+        self.assertEqual(list(layout.witnesses("score")),
+                         [(0, None), (1, {"x": 2147483647}), (2, {})])
+        for rows in ("  0 x<2\n", "  0..2 x<2\n", "  1\n", "  0\n  1\n"):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                list(self.layout(rows).witnesses("score"))
 
 
 class PitchViewer(unittest.TestCase):
