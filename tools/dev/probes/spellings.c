@@ -11,8 +11,11 @@
 static unsigned calls;
 static bool disable;
 
-int __real_clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
-                           uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info);
+typedef int spelling_exec(const clarus_lt_view *, const uint8_t *, size_t, uint32_t,
+                          const clarus_lt_sink *, clarus_lts_info *);
+
+spelling_exec __real_clarus_g2p_exec;
+spelling_exec __wrap_clarus_g2p_exec;
 
 int __wrap_clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
                            uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info)
