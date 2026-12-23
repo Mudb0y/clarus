@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import textwrap
 
-from tree_text import CATEGORIES, rows
+from inventory import CATEGORIES, rows
 
 
 def symbol(names, index):

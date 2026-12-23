@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from tree_text import CATEGORIES
+from inventory import CATEGORIES
 
 VOWELS = {CATEGORIES["class"].index(name) for name in ("vowel", "diphthong")}
 

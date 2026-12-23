@@ -1,188 +1,191 @@
 #!/usr/bin/env python3
-"""Extract a rule program's input layout and diagnostic numbering from Clarus.
-
-Run from the checkout with Python 3.10 or later. The default checks the
-committed layouts. Use --write only when updating a reference interface.
-"""
+"""Check diagnostic numbering and find a concrete input for an ordered row."""
 
 import argparse
+from collections import defaultdict
+import hashlib
 from pathlib import Path
 import re
 import sys
 
 
 STAGES = ("timing", "pitch", "targets")
-TEST = {"is": "=", "in": "@", "<": "<"}
 
 
-def index(lines, law):
-    """Number runs of consecutive entries that have no intervening test."""
-    terms = []
-    first = entry = 0
-    pending = 1
-    for line in lines:
-        if line == ["end"]:
-            if pending or not entry:
-                raise ValueError("incomplete diagnostic index")
-            yield row(first, entry, terms)
-            return
-        if not pending:
-            raise ValueError("extra entry after the diagnostic fallback")
-        if len(line) == 4 and line[0] == "?" and not law:
-            if entry != first:
-                yield row(first, entry, terms)
-                terms = []
-                first = entry
-            terms.append(line[1] + TEST[line[2]] + line[3])
-            pending += 1
-        elif len(line) == 2 and line[0] == "=":
-            # Only a shared accent signature survives. No result or record ID.
-            if law:
-                terms.append(line[1])
-            entry += 1
-            pending -= 1
-        else:
-            raise ValueError(f"unrecognized diagnostic step {line[:4]}")
-    raise ValueError("missing end of index")
+class Layout:
+    """The diagnostic interface only. Answers live in the speech rules."""
 
-
-def row(first, stop, terms):
-    label = str(first) if stop == first + 1 else f"{first}..{stop - 1}"
-    return "  " + " ".join([label, *terms])
-
-
-def statements(f):
-    for text in f:
-        text = text.strip()
-        if text and not text.startswith("#"):
-            yield re.sub(r"^\|[0-9]+\s+", "", text).lstrip("| ").split()
-
-
-def extract(f, tag, stage):
-    yield "#: clarus-data 1"
-    yield f"#: kind layout {stage}"
-    yield f"#: lang {tag}"
-    yield "#: origin measured"
-    yield f"#: source Clarus {tag} {stage}.clm at 3e41be0, exported by tools/dev/layout.py"
-    yield "#: corpus Existing Clarus feature declarations, diagnostic entries and test inputs"
-    yield ""
-    yield "# Edit speech in the .rules files. The ranges here preserve diagnostic numbers."
-    yield "# A row adds tests to a prefix. Each entry consumes one test, then the final default."
-    yield "# Use @ for set membership, = for equality and < for a strict upper bound."
-    lines = statements(f)
-    in_probes = False
-    for words in lines:
-        op = words[0]
-        if op in ("vocab", "special", "uses", "set", "shape"):
-            yield " ".join(words)
-        elif op == "pool":
-            yield " ".join(words)
-            for record in lines:
-                if record == ["end"]:
-                    break
-                if record[0] != "rec":
-                    raise ValueError("expected record")
-                if words[1] == "law":
-                    yield f"  fields {record[1]} {record[2]}"
-            else:
-                raise ValueError("incomplete pool")
-            yield "end"
-        elif op == "tree":
-            yield ""
-            yield "map " + " ".join(words[1:])
-            yield from index(lines, words[3:] == ["record", "law"])
-            yield "end"
-        elif op == "form" and words[1:] == ["speed", "2"]:
-            if next(lines, None) != ["dscale", "$1", "3"] or next(lines, None) != ["end"]:
-                raise ValueError("unknown duration scale")
-            yield ""
-            yield "form speed 2"
-            yield "  dscale $1 3"
-            yield "end"
-        elif op == "check":
-            if not in_probes:
-                yield ""
-                in_probes = True
-            if words[1] == "speed":
-                yield " ".join(words)
+    def __init__(self, path):
+        self.path = path
+        self.symbols = defaultdict(dict)
+        self.features = {}
+        self.sets = {}
+        self.maps = {}
+        self.lines = path.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(self.lines):
+            if not line or line[0] in " #":
                 continue
-            arrow = words.index("->")
-            suffix = words[arrow + 2:]
-            if suffix and (len(suffix) != 1 or not re.fullmatch(r"@\d+", suffix[0])):
-                raise ValueError("unknown diagnostic expectation")
-            yield "probe " + " ".join(words[1:arrow] + suffix)
+            op, *args = line.split()
+            if op in ("vocab", "special"):
+                for pair in args[2 if op == "vocab" else 1:]:
+                    symbol, number = pair.rsplit("=", 1)
+                    self.symbols[args[0]][symbol] = int(number)
+            elif op == "uses":
+                group, field, kind, *voc = args
+                self.features[group, field] = voc[0] if kind == "cat" else None
+            elif op == "set":
+                key, voc, *values = args
+                self.sets[key] = tuple(self.number(voc, s) for s in values)
+            elif op == "map":
+                self.maps[args[0]] = i
+
+    def number(self, voc, token):
+        symbols = self.symbols[voc]
+        return symbols[token] if token in symbols else int(token)
+
+    def entries(self, name):
+        """Each row adds guards, yields one or more ordinals and consumes that many guards."""
+        start = self.maps[name]
+        _, _, group, kind, *rest = self.lines[start].split()
+        accent = kind == "record" and rest == ["law"]
+        entry, pending = 0, 1
+        for i in range(start + 1, len(self.lines)):
+            words = self.lines[i].split()
+            if not words or words[0].startswith("#"):
+                continue
+            if words == ["end"]:
+                if pending:
+                    raise ValueError(f"{name} has no fallback")
+                return
+            bounds = words[0].split("..")
+            first, last = int(bounds[0]), int(bounds[-1])
+            if not pending or len(bounds) > 2 or first != entry or last < first:
+                raise ValueError(f"{name} invalid range on line {i+1}")
+            guards = []
+            for token in ([] if accent else words[1:]):
+                match = re.fullmatch(r"([^@=<]+)([@=<])(.+)", token)
+                if not match:
+                    raise ValueError(f"{name} invalid guard on line {i+1}")
+                field, op, arg = match.groups()
+                voc = self.features[group, field]
+                values = self.sets[arg] if op == "@" else (self.number(voc, arg),)
+                guards.append((field, op, values))
+                pending += 1
+            if last - first >= pending:
+                raise ValueError(f"{name} excess entries on line {i+1}")
+            while entry <= last:
+                yield entry, guards
+                guards = []
+                pending -= 1
+                entry += 1
+        raise ValueError(f"{name} missing end")
+
+    def witnesses(self, name):
+        """Yield an assignment per ordinal, or None for an impossible intersection.
+
+        A threshold changes its answer at the threshold. Membership can
+        change at a member and immediately after it. Use one sample from
+        every such interval, preferring zero when the input is immaterial.
+        """
+        cuts = defaultdict(lambda: {0, -(2**31)})
+        for _, guards in self.entries(name):
+            for field, op, values in guards:
+                cuts[field].update(values)
+                if op != "<":
+                    cuts[field].update(v + 1 for v in values if v < 2**31 - 1)
+        samples = {k: sorted(axis, key=lambda x: (abs(x), x)) for k, axis in cuts.items()}
+        allowed = {k: (1 << len(axis)) - 1 for k, axis in samples.items()}
+        masks, prefix, changes = {}, [], []
+
+        def narrow(field, mask):
+            changes.append((field, allowed[field]))
+            allowed[field] &= mask
+
+        for entry, guards in self.entries(name):
+            for guard in guards:
+                field, op, values = guard
+                if guard not in masks:
+                    masks[guard] = sum(1 << i for i, x in enumerate(samples[field])
+                                       if (x < values[0] if op == "<" else x in values))
+                prefix.append((field, masks[guard], len(changes)))
+                narrow(field, masks[guard])
+            yield entry, ({k: samples[k][(m & -m).bit_length() - 1]
+                           for k, m in allowed.items() if not (m & 1)}
+                          if all(allowed.values()) else None)
+            # Later rows with the same prefix can win only where the
+            # consumed guard failed. Undo everything local to that guard.
+            if prefix:
+                field, mask, mark = prefix.pop()
+                while len(changes) > mark:
+                    key, prior = changes.pop()
+                    allowed[key] = prior
+                narrow(field, ~mask)
+
+
+def check(path, witnesses):
+    sheet = Path("tests/expected") / path.parents[1].name / (path.stem + ".expected")
+    lines = (s.split() for s in sheet.read_text().splitlines() if s and not s.startswith("#"))
+    if next(lines, None) != ["layout", hashlib.sha256(path.read_bytes()).hexdigest()]:
+        raise ValueError(f"{path} differs from the layout used by {sheet}")
+    layout = Layout(path)
+    counts = {}
+    for words in lines:
+        if words[0] == "pool":
+            for row in lines:
+                if row == ["end"]:
+                    break
+            continue
+        if words[0] != "answers" or len(words) != 2 or words[1] in counts:
+            raise ValueError(f"{sheet} expected an output")
+        name, count = words[1], 0
+        for row in lines:
+            if row == ["end"]:
+                break
+            if len(row) < 2 or int(row[0]) != count:
+                raise ValueError(f"{sheet} invalid offset in {name}")
+            count += len(row) - 1
         else:
-            raise ValueError(f"unknown statement {op}")
-
-
-def check_entries(reference, layout):
-    """Make sure the source viewer and the reference agree on input contexts."""
-    from tree_text import Model, Tree
-
-    original, candidate = Model(reference), Model(layout)
-    if list(original.trees) != list(candidate.trees) or original.unit != candidate.unit:
-        raise ValueError(f"{layout} output order or units changed")
-    reachable = unreachable = 0
-    for name in original.trees:
-        left, right = Tree(original, name), Tree(candidate, name)
-        if len(left.leaves) != len(right.leaves) or len(left.tests) != len(right.tests):
-            raise ValueError(f"{name} entry or test count changed")
-        for a, b in zip(left.tests, right.tests):
-            if (a.field, a.operator, a.values, a.first_no) != (b.field, b.operator, b.values, b.first_no):
-                raise ValueError(f"{layout}:{b.line} {name} changed test {a.step}")
-        conflicts = [(lo, hi, test.step) for lo, hi, test in left.conflicts]
-        if conflicts != [(lo, hi, test.step) for lo, hi, test in right.conflicts]:
-            raise ValueError(f"{name} unreachable ranges changed")
-        skipped = {i for lo, hi, _ in conflicts for i in range(lo, hi)}
-        entries = (i for i in range(len(left.leaves)) if i not in skipped)
-        for i, (a, x), (b, y) in zip(entries, left.witnesses(), right.witnesses(), strict=True):
-            if a.index != i or b.index != i or x != y:
-                raise ValueError(f"{layout}:{b.line} {name} changed inputs for entry {i}")
-        reachable += len(left.leaves) - len(skipped)
-        unreachable += len(skipped)
-    return reachable, unreachable
+            raise ValueError(f"{sheet} missing end of {name}")
+        counts[name] = count
+    if list(layout.maps) != list(counts):
+        raise ValueError(f"{sheet} output names or order differ")
+    skipped = 0
+    for name in counts:
+        count = 0
+        for _, inputs in (layout.witnesses(name) if witnesses else layout.entries(name)):
+            count += 1
+            skipped += inputs is None
+        if count != counts[name]:
+            raise ValueError(f"{sheet} expected {count} answers for {name}")
+    return sum(counts.values()), skipped
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="write the layouts instead of comparing them")
-    mode.add_argument("--check-entries", action="store_true", help="also compare viewer inputs for every entry")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-entries", action="store_true", help="also check input reachability")
     parser.add_argument("--language", help="check a single four-letter language directory")
     parser.add_argument("--stage", choices=STAGES)
     args = parser.parse_args()
     if args.language and not re.fullmatch("[a-z]{4}", args.language):
         parser.error("use a four-letter language directory")
-    found = bad = reachable = unreachable = 0
+    found = total = skipped = 0
     for directory in sorted(Path("lang").glob((args.language or "????") + "/data")):
-        tag = directory.parent.name
+        if not (directory.parent / "module.zon").exists():
+            continue
         for stage in (args.stage,) if args.stage else STAGES:
-            path = directory / (stage + ".clm")
-            target = path.with_suffix(".layout")
+            count, missing = check(directory / (stage + ".layout"), args.check_entries)
+            total += count
+            skipped += missing
             found += 1
-            try:
-                with path.open(encoding="utf-8") as f:
-                    data = "\n".join(extract(f, tag, stage)) + "\n"
-                if args.write:
-                    target.write_text(data, encoding="utf-8", newline="\n")
-                elif not target.exists() or target.read_text(encoding="utf-8") != data:
-                    print(f"{target} differs from {path}", file=sys.stderr)
-                    bad += 1
-                elif args.check_entries:
-                    hits, skipped = check_entries(path, target)
-                    reachable += hits
-                    unreachable += skipped
-            except (OSError, ValueError, IndexError, KeyError) as error:
-                print(f"{path}: {error}", file=sys.stderr)
-                bad += 1
     if not found:
         parser.error("no language inputs found")
-    action = "written" if args.write else "match"
-    print(f"{found - bad} of {found} layouts {action}")
+    print(f"{found} layouts and {total} expected entries match")
     if args.check_entries:
-        print(f"{reachable} matching entry inputs, {unreachable} unreachable")
-    return int(bad != 0)
+        print(f"{total - skipped} reachable entries, {skipped} unreachable")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except (OSError, ValueError, IndexError, KeyError) as error:
+        sys.exit(str(error))

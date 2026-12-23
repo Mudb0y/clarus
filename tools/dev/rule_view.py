@@ -278,7 +278,7 @@ def coverage(rows, selected, labels):
 
 
 def level_scope(prefix, inputs, lines, track, name):
-    from tree_text import rows
+    from inventory import rows
     selected = scope_lines(lines, track, name)
     sounds = ["pause" if "pause" in flags.split() else symbol
               for kind, symbol, flags in rows(inputs[-1].with_name("phones.tsv")) if kind == "sound"]
@@ -1023,9 +1023,9 @@ def main():
             preview(args.prefix, inputs, args.track, lines, args.change, args.limit)
             return
         if args.entry is not None and args.recorded is None:
-            from tree_text import Model, Tree
-            tree = Tree(Model(inputs[-2]), args.track)
-            witness = next((v for leaf, v in tree.witnesses() if leaf.index == args.entry), None)
+            from layout import Layout
+            trace = Layout(inputs[-2])
+            witness = next((v for i, v in trace.witnesses(args.track) if i == args.entry), None)
             if witness is None:
                 raise ValueError(f"no reachable entry {args.entry} on {args.track}")
             args.context = [f"{k}={v}" for k, v in witness.items()]

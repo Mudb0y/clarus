@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_targets import stage_rules
 from rule_view import coverage, scope_lines
-from tree_text import rows
+from inventory import rows
 
 
 def check(prefix, base, aspiration):

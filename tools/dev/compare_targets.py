@@ -33,7 +33,7 @@ def contexts(data: Path, model: str, samples: int, feature_set: str):
     if not features or not sizes["sound"]:
         raise ValueError(f"{data} has no {feature_set} features or sounds")
     cuts = {name: set() for name, _ in features}
-    for name, value in re.findall(r"^[ |]*\? (\w+) (?:<|is) (-?\d+)$", model, re.M):
+    for name, value in re.findall(r"(?<!\S)(\w+)[<=](-?\d+)(?!\S)", model):
         if name in cuts:
             cuts[name].update(k for k in range(int(value) - 1, int(value) + 2)
                               if EXTREMES[0] <= k <= EXTREMES[-1])
@@ -150,35 +150,30 @@ def compare_answers(queries, reference, candidate, entries):
 
 
 def entry_queries(path: Path, outputs):
-    """Cross-check the input generator against the independent path analysis."""
-    from tree_text import Model, Tree
+    """Each generated input must reach its ordinal in the compiled evaluation."""
+    from layout import Layout
 
-    model = Model(path)
+    layout = Layout(path)
     lines, entries = [], []
     skipped = 0
     for name, _ in outputs:
-        tree = Tree(model, name)
-        impossible = {i for start, stop, _ in tree.conflicts for i in range(start, stop)}
-        expected = (leaf.index for leaf in tree.leaves if leaf.index not in impossible)
-        for leaf, inputs in tree.witnesses():
-            if leaf.index != next(expected, None):
-                raise ValueError(f"{path}:{leaf.line} unexpected witness for {name} @{leaf.index}")
+        for index, inputs in layout.witnesses(name):
+            if inputs is None:
+                skipped += 1
+                continue
             context = "".join(f" {field}={value}" for field, value in inputs.items())
             lines.append(f"{name}{context}\n")
-            entries.append(leaf.index)
-        if next(expected, None) is not None:
-            raise ValueError(f"{path} missing witnesses for {name}")
-        skipped += len(impossible)
+            entries.append(index)
     return lines, entries, skipped
 
 
 def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
     stage = args.stage
-    sources = [data / name for name in ("phones.tsv", "mouth.tsv", f"{stage}.clm")]
+    sources = [data / name for name in ("phones.tsv", "mouth.tsv", f"{stage}.layout")]
     model = sources[-1].read_text()
-    outputs = re.findall(r"^tree (\S+) (\w+) (?:ms|int|record)\b", model, re.M)
+    outputs = re.findall(r"^map (\S+) (\w+) (?:ms|int|record)\b", model, re.M)
     if not outputs:
-        raise ValueError(f"no {stage} trees in {data}")
+        raise ValueError(f"no {stage} maps in {data}")
     queries = temp / "queries.txt"
     entries, skipped = None, 0
     with queries.open("w", encoding="utf-8", newline="\n") as stream:
@@ -191,7 +186,8 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
                 names = [name for name, group in outputs if group == feature_set]
                 for context in contexts(data, model, args.samples, feature_set):
                     stream.writelines(f"{name} {context}\n" for name in names)
-    original = evaluator(args.baseline, temp / "reference.pack", sources, stage)
+    expected = Path("tests/expected") / data.parent.name / f"{stage}.expected"
+    original = evaluator(args.baseline, temp / "reference.pack", [*sources, expected], stage)
     sources = sources[:2] + [data / "codes-core.tsv", data / "codes.tsv", data / f"{stage}.layout"]
     sources.extend(stage_rules(data, stage))
     edited = evaluator(args.candidate, temp / "rules.pack", sources, stage)
