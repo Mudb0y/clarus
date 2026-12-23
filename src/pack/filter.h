@@ -101,7 +101,8 @@ enum {
     TCOL_HEX_KEYS         = 10,
     TCOL_ALTERNATES       = 11,
     TCOL_PAIRED           = 12,
-    TCOL_BLOCKED_GROUPED  = 13
+    TCOL_BLOCKED_GROUPED  = 13,
+    TCOL_TAGS             = 14
 };
 
 static inline bool clarus_sorted_column(unsigned mode)

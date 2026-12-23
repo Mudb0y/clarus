@@ -1801,6 +1801,43 @@ static void test_length_columns(void)
         CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
         cf[bad[j]] ^= 4;
     }
+
+    /* The same scores and tags, now with compressed spelling blocks
+       and a single tag stream in spelling order. */
+    static const uint8_t front[] = { 1, 0, 'a', 0x12, 0, 'a', 0x23, 0, 'a', 1, 0, 'b' };
+    static const uint8_t stream[] = { 0, 128, 9, 80, 0 };
+    uint8_t coded[PAIR + 8 + sizeof stream + 4];
+    raw[16] = CLARUS_PK_COL_FRONT;
+    raw[17] = 2;
+    put32(raw + 24, 68);
+    put32(raw + 28, sizeof front);
+    memset(raw + 68, 0, 16);
+    memcpy(raw + 68, front, sizeof front);
+    memcpy(coded, cf, PAIR + 4);
+    memcpy(coded + 17, raw, 64);
+    put32(coded + 13, sizeof coded - 17);
+    coded[82] = coded[83] = TCOL_TAGS;
+    put32(coded + PAIR + 4, sizeof stream);
+    memcpy(coded + PAIR + 8, stream, sizeof stream);
+    memcpy(coded + PAIR + 8 + sizeof stream, cf + PAIR + 8, 4);
+    fuzz_cf01(coded, sizeof coded, raw, sizeof raw, 500);
+    static const unsigned invalid[] = { PAIR + 4, PAIR + 8, PAIR + 9, PAIR + 12, 17 + 24 };
+    for (unsigned j = 0; j < CLARUS_COUNT(invalid); j++) {
+        coded[invalid[j]] ^= 128;
+        CHECK_EQ(clarus_pk_unfilter(coded, sizeof coded, out, sizeof out), CLARUS_E_DATA);
+        coded[invalid[j]] ^= 128;
+    }
+
+    /* The ninth score bit can extend a tag code to seventeen bits. */
+    static const uint8_t wide[] = { 1, 178, 162, 3, 7, 244, 36, 9, 230, 203, 250 };
+    clarus_tag_keys keys = { front, sizeof front, 4, 2 };
+    memset(out, 0, 8);
+    CHECK_EQ(clarus_tags_decode(&keys, out, wide, sizeof wide), CLARUS_E_OK);
+    CHECK(memcmp(out, "\0\377\0\003\0\301\0\142", 8) == 0);
+    for (size_t n = 0; n < sizeof wide; n++)
+        CHECK_EQ(clarus_tags_decode(&keys, out, wide, n), CLARUS_E_DATA);
+    keys.size--;
+    CHECK_EQ(clarus_tags_decode(&keys, out, wide, sizeof wide), CLARUS_E_DATA);
 }
 
 static void test_alternates(void)

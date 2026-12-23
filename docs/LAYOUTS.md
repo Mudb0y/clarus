@@ -2045,6 +2045,32 @@ to 5.52, 8.00 to 8.01 and 7.51 to 7.65 ms. Anonymous memory was
 unchanged. All dictionary keys, prefix matches, readings, values and
 1,297,321 connection costs matched.
 
+#### Coding Mandarin word tags
+
+The [paired tag stream](FORMATS.md#31-embedded-language-families)
+uses the existing binary rANS coder. The previous tag, length of the
+shared prefix and last character of a word help estimate the next
+part of speech. The estimate changes only the number of bits the
+compiler spends on the tag. Lookup still reads the original paired
+index and uses no estimates.
+
+Compressing the old high bytes on their own took 92,729 bytes.
+Moving the last tag seen for a spelling group to the front of the
+list took more space. The new stream took 64,826 bytes. Trying five
+additional groups of counts saved about 3 KiB more in a simulation
+but took longer to decode. The low bytes still use LZMA. All
+348,974 spellings, 1,016,065 prefixes and 697,948 value cells matched
+in each locale. Tests also covered every possible high byte and
+spelling block sizes from one to 64.
+
+Against `1565fc9`, the shared Mandarin family went from 1,385,002
+to 1,358,114 bytes and the native library from 8,271,672 to 8,247,368.
+The decoder temporarily uses 128 KiB for the two spelling contexts.
+In 17 paired rounds on one core, first use went from 181.3 to
+206.7 ms for zh-CN and 188.7 to 205.8 ms for zh-TW. Warm medians
+were 7.75 to 7.29 and 7.70 to 7.62 ms. Anonymous memory after
+opening stayed at 3,664 and 3,652 KiB respectively.
+
 ### Mandarin character lookup
 
 The [hexadecimal key index](FORMATS.md#31-embedded-language-families)

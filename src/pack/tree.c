@@ -1,5 +1,5 @@
 /*
- * pack/tree.c -- lossless context coding for guard and answer columns.
+ * pack/tree.c -- lossless context coding for rule and dictionary columns.
  *
  * A guard tends to predict the next feature in its prefix. The feature
  * in turn predicts the distribution of thresholds, categories or set IDs.
@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pack/filter.h"
 #include "pack/tree.h"
 
 enum {
@@ -152,7 +153,7 @@ static counts updated(unsigned z, unsigned o, unsigned value, bool pooled, unsig
 /* Fixed point log odds in 1/32 bits. Starting at 1.0 in Q16, multiply
    by about 2^(1/32) at each step. The largest value is under 2^28.
    Neither the tables nor the frequency counts are stored in the pack. */
-static void start_history(guard_history *g)
+static void start_odds(uint16_t *logs, uint16_t *split, int16_t *inverse)
 {
     uint32_t ratio = 65536;
     unsigned n = 1, k = SCALE / 2;
@@ -160,16 +161,21 @@ static void start_history(guard_history *g)
     for (unsigned j = 0; j <= BOUND; j++) {
         uint32_t den = 65536 + ratio;
         unsigned tail = ((SCALE << 16) + den / 2) / den;
-        g->split[j] = (uint16_t)tail;
-        while (k >= tail) {
-            g->odds[k] = (int16_t)-(int)j;
-            g->odds[SCALE - k] = (int16_t)j;
+        split[j] = (uint16_t)tail;
+        while (inverse && k >= tail) {
+            inverse[k] = (int16_t)-(int)j;
+            inverse[SCALE - k] = (int16_t)j;
             k--;
         }
         while (n < 256 && (n << 16) <= ratio)
-            g->log2[n++] = (uint16_t)j;
+            logs[n++] = (uint16_t)j;
         ratio += ((ratio >> 8) * 1435u + 128u) >> 8;
     }
+}
+
+static void start_history(guard_history *g)
+{
+    start_odds(g->log2, g->split, g->odds);
     for (unsigned i = 0; i < OP_STATES; i++) {
         unsigned z = i & 63u, total = i >> 6;
         if (z > total || total > OP_LIMIT)
@@ -380,10 +386,10 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
     return !c->failed;
 }
 
-static unsigned from_odds(const guard_history *g, int score)
+static unsigned from_odds(const uint16_t *split, int score)
 {
     unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
-    unsigned tail = g->split[magnitude < BOUND ? magnitude : BOUND];
+    unsigned tail = split[magnitude < BOUND ? magnitude : BOUND];
     return score < 0 ? tail : SCALE - tail;
 }
 
@@ -429,7 +435,7 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
             unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
             score += 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d];
         }
-        unsigned split = from_odds(g, score);
+        unsigned split = from_odds(g->split, score);
         unsigned v = code_bit(c, split, (value >> i) & 1u);
         if (c->calibrated) {
             int error = (int)((1u - v) * SCALE) - (int)split;
@@ -910,7 +916,7 @@ static unsigned shape_bit(coder *c, prediction *p, unsigned depth, unsigned hist
                 6 * (g->odds[p->split[*first]] + g->odds[p->split[*second]]) +
                 4 * (g->odds[p->split[*third]] + g->odds[p->split[*level]] +
                      g->odds[p->split[*group]] - 3 * g->odds[p->split[h->overall]]);
-    unsigned end = code_bit(c, from_odds(g, score), value);
+    unsigned end = code_bit(c, from_odds(g->split, score), value);
     const counts *next = p->next[end];
 
     *recent = next[*recent];
@@ -1071,6 +1077,31 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 #ifdef CLARUS_HOST_TOOL
 /* The forward pass learns the distributions. rANS encodes those decisions
    in reverse so a forward decoder can learn exactly the same distributions. */
+static size_t flush_bits(coder *c, uint8_t *dst, size_t capacity)
+{
+    size_t pos = capacity;
+    uint32_t x = BASE;
+
+    while (c->pos) {
+        unsigned step = c->steps[--c->pos];
+        uint32_t split = step % SCALE;
+        uint32_t freq = step >= SCALE ? SCALE - split : split;
+
+        while (x >= ((BASE / SCALE) << 8) * freq) {
+            if (pos == 4)
+                return 0;
+            dst[--pos] = (uint8_t)x;
+            x >>= 8;
+        }
+        x = (x / freq) * SCALE + x % freq + (step >= SCALE ? split : 0);
+    }
+    for (unsigned i = 0; i < 4; i++) {
+        dst[--pos] = (uint8_t)x;
+        x >>= 8;
+    }
+    return capacity - pos;
+}
+
 static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
                      uint32_t *frequency, const clarus_tree_rules *rules)
 {
@@ -1112,31 +1143,11 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     bool ok = c.steps && walk(&c, p, &streams);
 
     free(p);
-    size_t pos = capacity;
-    uint32_t x = BASE;
-
-    while (ok && c.pos) {
-        unsigned step = c.steps[--c.pos];
-        uint32_t split = step % SCALE;
-        uint32_t freq = step >= SCALE ? SCALE - split : split;
-
-        while (x >= ((BASE / SCALE) << 8) * freq) {
-            if (pos == 4) {
-                free(c.steps);
-                return 0;
-            }
-            dst[--pos] = (uint8_t)x;
-            x >>= 8;
-        }
-        x = (x / freq) * SCALE + x % freq + (step >= SCALE ? split : 0);
-    }
+    size_t bytes = ok ? flush_bits(&c, dst, capacity) : 0;
     free(c.steps);
-    if (!ok)
+    if (!bytes)
         return 0;
-    for (unsigned i = 0; i < 4; i++) {
-        dst[--pos] = (uint8_t)x;
-        x >>= 8;
-    }
+    size_t pos = capacity - bytes;
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
@@ -1361,6 +1372,141 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         return CLARUS_E_NOMEM;
     bool ok = walk(&c, p, &streams);
 
+    free(p);
+    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+}
+
+/* Common tags get short gamma codes. Include the ninth score bit as
+   the top bit of the code value. Estimate each bit from the whole
+   lexicon, the previous tag at this prefix length and the final
+   character. Both ends adapt the counts from already coded rows. */
+enum { TAG_LIMIT = 14, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
+typedef struct tag_history {
+    uint16_t logs[256], split[BOUND + 1];
+    int16_t term[256], weights[LENGTH_GROUPS][16][3];
+    uint8_t next[2][256], global[256], local[TAG_BUCKETS];
+} tag_history;
+
+static void start_tags(tag_history *p)
+{
+    start_odds(p->logs, p->split, NULL);
+    /* Each byte holds two four-bit counts. A quarter observation
+       on each side keeps unseen outcomes possible. */
+    for (unsigned i = 0; i < 256; i++) {
+        unsigned z = i & 15, o = i >> 4;
+        p->term[i] = (int16_t)(4 * (p->logs[4 * z + 1] - p->logs[4 * o + 1]));
+        for (unsigned v = 0; v <= 1; v++) {
+            counts c = updated(z, o, v, true, TAG_LIMIT, 6);
+            unsigned zeros = c & 63u;
+            p->next[v][i] = (uint8_t)(zeros + 16 * ((c >> 6) - zeros));
+        }
+    }
+}
+
+static inline unsigned tag_bucket(unsigned key)
+{
+    return (key * 2654435761u) >> (32u - TAG_BITS);
+}
+
+static bool tag_rows(coder *c, tag_history *p, const clarus_tag_keys *keys,
+                     const uint8_t *input, uint8_t *output)
+{
+    const uint8_t *cursor = keys->data, *end = cursor + keys->size;
+    unsigned previous = 0, last = 0;
+    if (keys->shift > 6)
+        return false;
+    unsigned mask = (1u << keys->shift) - 1;
+    start_tags(p);
+    for (uint32_t row = 0; row < keys->rows; row++) {
+        unsigned keep, n;
+        if (!clarus_front_span(&cursor, end, !(row & mask), last, &keep, &n))
+            return false;
+        last = n;
+        unsigned length = n < LENGTH_GROUPS ? n : LENGTH_GROUPS;
+        unsigned letter = ((unsigned)cursor[-2] << 8) | cursor[-1];
+        /* Even keys track the preceding tag and shared prefix.
+           Odd keys track word endings. Collisions share counts. */
+        unsigned context = ((length * 64u + keep) * 256u + previous) * 2u;
+        unsigned ending = (length * 65536u + letter) * 2u + 1u;
+        unsigned prefix = 1, code = 0, left = 0;
+        unsigned wanted = 0, shift = 0;
+        if (input) {
+            unsigned high = input[2 * (size_t)row + 1];
+            wanted = 1 + (high >> 1) + 128 * (high & 1);
+            for (unsigned x = wanted; x > 1; x >>= 1)
+                shift += 2;
+        }
+        do {
+            uint8_t *a = &p->global[prefix & 255];
+            uint8_t *b = &p->local[tag_bucket(context * 1021u + prefix)];
+            uint8_t *d = &p->local[tag_bucket(ending * 1021u + prefix)];
+            int x = p->term[*a], y = p->term[*b], z = p->term[*d];
+            int16_t *w = p->weights[length - 1][prefix & 15];
+            int score = (w[0] * x + w[1] * y + w[2] * z) / 512;
+            unsigned split = from_odds(p->split, score);
+            unsigned v = code_bit(c, split, (wanted >> shift) & 1);
+            if (c->failed)
+                return false;
+            if (shift)
+                shift--;
+            int error = (int)((1u - v) * SCALE) - (int)split;
+            adjust(w, x, error);
+            adjust(w + 1, y, error);
+            adjust(w + 2, z, error);
+            *a = p->next[v][*a];
+            *b = p->next[v][*b];
+            *d = p->next[v][*d];
+            prefix = prefix * 2 + v;
+            /* The number of leading zeros gives the number of bits
+               left after the first one. Values are in 1..256. */
+            if (code)
+                left--;
+            else if (!v && ++left > 8)
+                return false;
+            code = 2 * code + v;
+        } while (!code || left);
+        if (code > 256)
+            return false;
+        previous = code - 1;
+        if (output)
+            output[2 * (size_t)row + 1] = (uint8_t)((previous << 1) | (previous >> 7));
+    }
+    return cursor == end;
+}
+
+#ifdef CLARUS_HOST_TOOL
+size_t clarus_tags_encode(const clarus_tag_keys *keys, const uint8_t *indices, uint8_t *dst, size_t capacity)
+{
+    /* Up to eight leading zeros, a one and eight further bits. */
+    if (capacity < 4 || (uint64_t)keys->rows * 17 > SIZE_MAX / sizeof(uint16_t))
+        return 0;
+    coder c = { .size = (size_t)keys->rows * 17 };
+    c.steps = malloc(c.size * sizeof *c.steps);
+    tag_history *p = calloc(1, sizeof *p);
+    size_t size = 0;
+    if (p && c.steps && tag_rows(&c, p, keys, indices, NULL)) {
+        size = flush_bits(&c, dst, capacity);
+        memmove(dst, dst + capacity - size, size);
+    }
+    free(p);
+    free(c.steps);
+    return size;
+}
+#endif
+
+int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length)
+{
+    if (length < 4)
+        return CLARUS_E_DATA;
+    coder c = { .size = length, .src = src };
+    for (unsigned i = 0; i < 4; i++)
+        c.state = (c.state << 8) | src[c.pos++];
+    if (c.state < BASE || c.state >= BASE * 256u)
+        return CLARUS_E_DATA;
+    tag_history *p = calloc(1, sizeof *p);
+    if (!p)
+        return CLARUS_E_NOMEM;
+    bool ok = tag_rows(&c, p, keys, NULL, indices);
     free(p);
     return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
 }

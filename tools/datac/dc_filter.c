@@ -3892,7 +3892,23 @@ static uint8_t *pair_dictionaries(const uint8_t *data, uint32_t *bytes, fbuf *fi
         unsigned j = tag * LENGTH_GROUPS + clarus_pk_length_group(&spans);
         pair.data[pair.len + low[j]++] = (uint8_t)words[i];
     }
-    pair.len += (size_t)rows * 2u;
+    /* Compare the two high-byte streams including the extra length.
+       Keep the same low-byte ordering whichever tag encoding wins. */
+    uint8_t mode = TCOL_PAIRED;
+    pair.len += rows;
+    if (rows >= 4096) {
+        clarus_tag_keys keys = { data + c->data_off, c->pool_off, rows, c->param };
+        uint8_t *coded = dc_grow(NULL, rows);
+        size_t coded_size = clarus_tags_encode(&keys, table.data + c[1].index_off, coded, rows - 4u);
+        if (coded_size && stored_size(coded, coded_size) + 4 < stored_size(high, rows)) {
+            mode = TCOL_TAGS;
+            fb_put32(&pair, (uint32_t)coded_size);
+            fb_put_bytes(&pair, coded, coded_size);
+        }
+        free(coded);
+    }
+    if (mode == TCOL_PAIRED)
+        pair.len += rows;
     fb_put_bytes(&pair, tags.data, tags.len);
     size_t old = filtered->len - values;
     if (pair.len >= old || stored_size(pair.data, pair.len) >= stored_size(filtered->data + values, old))
@@ -3900,7 +3916,7 @@ static uint8_t *pair_dictionaries(const uint8_t *data, uint32_t *bytes, fbuf *fi
     fbuf trial = { 0 };
     fb_put_bytes(&trial, table.data, header);
     fb_put_bytes(&trial, filtered->data + header, values - header);
-    trial.data[header + 1] = trial.data[header + 2] = TCOL_PAIRED;
+    trial.data[header + 1] = trial.data[header + 2] = mode;
     fb_put_bytes(&trial, pair.data, pair.len);
     if (verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, table.data, (uint32_t)table.len,
                              trial.data, trial.len, NULL, 0, NULL, 0)) {

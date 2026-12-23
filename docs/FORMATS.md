@@ -365,6 +365,24 @@ bytes by tag and length and uses these counts to restore both indices
 in spelling order. The compiler compares every value cell and the
 complete decoded table before accepting a smaller encoding.
 
+With `FRONT` spellings, both value columns may instead use `TCOL_TAGS`
+(14). The low byte stream is identical. Replace the high byte stream
+with a little-endian 32-bit byte length and a binary rANS stream in
+spelling order. For each high byte, move its low bit to the top, add
+one, then encode the result in Elias gamma code. This gives common
+parts of speech short codes when the score fits in eight bits.
+
+The [tag decoder](../src/pack/tree.c) starts each dictionary with
+empty counts. It estimates each bit from the tag code prefix in the
+dictionary as a whole and in two more specific groups. One uses the
+preceding tag byte and shared spelling prefix length within the block.
+The other uses the final character. Both include the word length
+capped at five. Each group keeps a pair of four-bit counts. The
+decoder adjusts three integer weights after each bit and requires
+exact consumption of the stream and the original rANS state at the end.
+It fills the high byte of each word index before restoring the low
+bytes. These counts and weights are temporary.
+
 **Hexadecimal character keys.** The embedded Han character, Big5
 and GB 2312 tables can use `CLARUS_PK_COL_HEX` (6) for the first
 column. The standalone keys must be increasing uppercase hexadecimal

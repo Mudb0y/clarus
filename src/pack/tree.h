@@ -1,5 +1,5 @@
 /*
- * pack/tree.h -- lossless coding of the six CLM2 columns and optional masks.
+ * pack/tree.h -- lossless coding of CLM2 columns, masks and dictionary tags.
  * The caller supplies sizes from the CLM2 header. The host writes at most
  * capacity bytes and returns zero if this representation doesn't fit.
  * Layer 1.
@@ -29,6 +29,15 @@ typedef struct clarus_tree_streams {
 
 enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
 
+/* Paired score and part-of-speech indices. The high byte of each
+   two-byte index is coded in spelling order using the FRONT column. */
+typedef struct clarus_tag_keys {
+    const uint8_t *data;
+    size_t size;
+    uint32_t rows;
+    unsigned shift;
+} clarus_tag_keys;
+
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
     size_t original, before_branch, history_saving, shape_saving, argument_saving, calibration_saving;
@@ -40,7 +49,9 @@ typedef struct clarus_tree_rules {
 
 size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
                           clarus_tree_rules *rules);
+size_t clarus_tags_encode(const clarus_tag_keys *keys, const uint8_t *indices, uint8_t *dst, size_t capacity);
 #endif
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length);
+int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length);
 
 #endif
