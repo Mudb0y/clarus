@@ -124,8 +124,18 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
-/* Only the three shared-check layouts admit this independent flag.
+/* Only the three shared-check layouts admit independent flags.
    Leave all other format checks exact, including unknown flag bits. */
+static inline uint32_t clm_layout(uint32_t format)
+{
+    return format & ~(CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16);
+}
+
+static inline bool clm_time16(uint32_t format)
+{
+    return (format & CLARUS_CLM_TIME16) != 0;
+}
+
 static inline bool clm_guard_index(uint32_t format)
 {
     return (format & CLARUS_CLM_GUARD_INDEX) != 0;
@@ -133,25 +143,25 @@ static inline bool clm_guard_index(uint32_t format)
 
 static inline bool clm_sound_format(uint32_t format)
 {
-    return (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_SOUNDS;
+    return clm_layout(format) == CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_shared_checks(uint32_t format)
 {
-    uint32_t layout = format & ~CLARUS_CLM_GUARD_INDEX;
+    uint32_t layout = clm_layout(format);
     return layout >= CLARUS_CLM_FORMAT_CHECKS && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_offset16(uint32_t format)
 {
     return format == CLARUS_CLM_FORMAT_OFF16 || clm_sound_format(format) ||
-           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_CHECKS;
+           clm_layout(format) == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline bool clm_slim_format(uint32_t format)
 {
     return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16 ||
-           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_CHECKS;
+           clm_layout(format) == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
@@ -188,7 +198,7 @@ static inline bool clm_answer_format(uint32_t format)
 static inline bool clm_paged_format(uint32_t format)
 {
     return format == CLARUS_CLM_FORMAT_PAGES || clm_answer_format(format) ||
-           (format & ~CLARUS_CLM_GUARD_INDEX) == CLARUS_CLM_FORMAT_PAGE_CHECKS;
+           clm_layout(format) == CLARUS_CLM_FORMAT_PAGE_CHECKS;
 }
 
 static inline bool clm_mask_format(uint32_t format)
@@ -634,6 +644,46 @@ typedef struct clm_set_v2 {
     uint32_t bits;
 } clm_set_v2;               /* 8 bytes */
 
+/* Nine bits select the ordered anchors, seven the position. Repeated
+   anchors carry a signed millisecond displacement. Distinct anchors
+   carry a percentage or an exact small fraction with a -1..1 ms shift. */
+enum { CLM_TIME_ANCHORS = 24, CLM_TIME_RATIOS = 9 };
+static const uint8_t clm_time_ratio[CLM_TIME_RATIOS][2] = {
+    { 1, 2 }, { 1, 3 }, { 2, 3 }, { 1, 4 }, { 3, 4 },
+    { 1, 5 }, { 2, 5 }, { 3, 5 }, { 4, 5 }
+};
+
+static inline bool clm_decode_time(uint16_t code, clarus_clm_tform *f)
+{
+    unsigned pair = code >> 7, pos = code & 127u;
+    f->a = (uint8_t)(pair / CLM_TIME_ANCHORS);
+    f->b = (uint8_t)(pair % CLM_TIME_ANCHORS);
+    if (f->a == f->b) {
+        f->num = 0;
+        f->den = 1;
+        f->offset = (int32_t)pos - 64;
+    } else if (pos <= 100) {
+        if (!pos)
+            return false;
+        f->num = (uint8_t)pos;
+        f->den = 100;
+        f->offset = 0;
+    } else {
+        pos -= 101;
+        f->num = clm_time_ratio[pos / 3][0];
+        f->den = clm_time_ratio[pos / 3][1];
+        f->offset = (int32_t)(pos % 3) - 1;
+    }
+    return true;
+}
+
+/* When every shape is a single point the shape number is its index. */
+static inline uint32_t clm_shape_count(const clm_hdr *h)
+{
+    uint32_t n = h->tab[CLM_T_SHAPE].n;
+    return !n && clm_time16(h->format) ? h->tab[CLM_T_TFORM].n : n;
+}
+
 typedef struct clm_shape {
     uint32_t first;         /* in CLM_T_TFORM                                                     */
     uint32_t count;         /* at most CLARUS_CLM_SHAPE_MAX                                          */
@@ -738,6 +788,8 @@ static inline uint8_t clm_elem_size(uint32_t format, int t)
             return 1;
         if (t == CLM_T_SET)
             return clm_slim_format(format) ? CLM_SLIM_BYTES : (uint8_t)sizeof(clm_set_v2);
+        if ((t == CLM_T_SHAPE || t == CLM_T_TFORM) && clm_time16(format))
+            return 2;
         if (t == CLM_T_RECOFF && clm_offset16(format))
             return 2;
     }

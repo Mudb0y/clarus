@@ -1187,6 +1187,21 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             continue;
         if (t == CLM_T_BITS && pooled)
             continue;
+        if (t == CLM_T_SHAPE && clm_time16(format)) {
+            uint32_t end = 0;
+            if (tn[t] > enc_len - pos || tn[CLM_T_TFORM] > UINT16_MAX)
+                return CLARUS_E_DATA;
+            for (uint32_t i = 0; i < tn[t]; i++) {
+                unsigned length = src[pos++];
+                end += length;
+                if (length > CLARUS_CLM_SHAPE_MAX || end > tn[CLM_T_TFORM])
+                    return CLARUS_E_DATA;
+                fl_wr16(dst + toff[t] + 2u * i, (uint16_t)end);
+            }
+            if (end != tn[CLM_T_TFORM])
+                return CLARUS_E_DATA;
+            continue;
+        }
         if (t == CLM_T_BITS && (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS) {
             if (!decode_sets(src, enc_len, &pos, dst + toff[CLM_T_SET], tn[CLM_T_SET],
                              dst + toff[t], (size_t)tbytes[t]))

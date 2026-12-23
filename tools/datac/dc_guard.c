@@ -791,14 +791,14 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, unsi
         return false;
     }
     if (s->placement || (s->band && w1 == 2)) {
-        const clarus_clm_tform *tf = NULL;
-        if (clarus_clm_shape(q->model, fast[0], &tf) != 1 || memcmp(tf, &a->time, sizeof *tf)) {
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+        if (clarus_clm_shape(q->model, fast[0], tf) != 1 || memcmp(tf, &a->time, sizeof *tf)) {
             clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point placement", s->name);
             return false;
         }
     } else if (s->shaped) {
-        const clarus_clm_tform *tf = NULL;
-        int npoints = clarus_clm_shape(q->model, fast[0], &tf);
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+        int npoints = clarus_clm_shape(q->model, fast[0], tf);
         if (npoints != w1 - 1) {
             clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point count", s->name);
             return false;

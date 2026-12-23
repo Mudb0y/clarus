@@ -47,6 +47,7 @@
 #define CLARUS_CLM_FORMAT_CHECKS 13u /* shared feature lists and inputs in embedded checks          */
 #define CLARUS_CLM_FORMAT_PAGE_CHECKS 14u /* shared checks with literal answers                    */
 #define CLARUS_CLM_FORMAT_SOUNDS 15u      /* variable-width category masks                           */
+#define CLARUS_CLM_TIME16 0x200u         /* two-byte time forms and shape ends in formats 13 to 15  */
 #define CLARUS_CLM_GUARD_INDEX 0x100u    /* index by guard position in formats 13 to 15             */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
@@ -217,9 +218,9 @@ typedef struct clarus_clm_tform {
     int32_t offset;     /* ms                        */
 } clarus_clm_tform;
 
-/* The time forms of shape `shape` (a record's first value, by convention): returns how many and
-   points *forms at them, or CLARUS_E_ARG. */
-int clarus_clm_shape(const clarus_clm *m, int shape, const clarus_clm_tform **forms);
+/* Write up to CLARUS_CLM_SHAPE_MAX time forms of the requested shape
+   into caller storage. Return the number of forms or CLARUS_E_ARG. */
+int clarus_clm_shape(const clarus_clm *m, int shape, clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX]);
 
 /* The time a form gives. With num 0 anchor b is not read and may be unset. 0 and *t; CLARUS_E_STATE
    if the form reads an unset anchor; CLARUS_E_ARG for a form that names no anchor of the list, a

@@ -439,6 +439,39 @@ ten warm repeats gave 2,114 to 2,108 ms summed first-use CPU and
 86.75 to 87.07 ms warm CPU under concurrent load. All 302 unpacked
 sections matched byte for byte, as did 576 voices and 150 traces.
 
+#### Time forms
+
+The 15 pitch maps each place one point per shape. Across them
+9,030 of 9,223 points are whole percentages between anchors. The
+target maps place 36,124 points, mostly at an anchor or at a small
+fraction of the interval with a shift of at most one millisecond.
+These patterns fit the [two-byte time codes](FORMATS.md#59-compiled-clm-layout).
+The compiler checks the decoded numerator and denominator separately
+so even equivalent fractions keep the spelling shown by the tools.
+
+All 30 maps fit. Single-point pitch shapes use the shape number
+directly. Target shapes store their ends. The internal reader fills
+up to eight forms in caller storage, keeping concurrent lookups
+independent. The public header and exported symbols are unchanged.
+
+| Linux ReleaseSmall build | Expanded ordered sections | Stored families | Library |
+|---|---:|---:|---:|
+| `b9580cc` | 7,432,452 | 7,982,756 | 8,960,984 |
+| Two-byte forms and shape ends | 7,044,408 | 7,976,295 | 8,954,984 |
+| Store point counts in the bundle and rebuild the ends | 7,044,408 | 7,965,873 | 8,944,680 |
+
+Overlapping identical runs of full-width forms saved only 3,673
+points in a separate trial. Splitting the two-byte codes into
+columns also cost more in a compression trial. Four interleaved
+rounds with ten warm repeats on the first compact build reduced
+summed warm anonymous memory across independent locale processes
+from 68,848 to 67,156 KiB. Summed first-use CPU went from 1,978 to
+1,990 ms and warm CPU from 80.56 to 79.90 ms under concurrent load.
+
+`tools/dev/compare_packs.py --expand-times OLD.log NEW.log` restores
+every shape start, point count and full-width form. All 302 sections,
+15 diagnostic dumps, 576 voice cases and 150 traces matched.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

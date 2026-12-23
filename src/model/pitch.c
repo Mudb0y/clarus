@@ -1093,7 +1093,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         int32_t h = hs[r], dn;
         uint32_t entry = entries[r];
         const int16_t *rec;
-        const clarus_clm_tform *forms;
+        clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
         const int32_t *anb;
         int32_t *an2 = tmp->an2;
         clarus_ms t;
@@ -1116,7 +1116,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         vec[Y_LAW_KIND] = law ? CLARUS_LAW_FEAT(&law[r]) : 0;
         if ((rec = clarus_clm_record(m, tos[r], vec, &width, NULL)) == NULL || width < 1)
             return CLARUS_E_DATA;
-        if (clarus_clm_shape(m, rec[0], &forms) < 1)
+        if (clarus_clm_shape(m, rec[0], forms) < 1)
             return CLARUS_E_DATA;
         anb = an;
         if (!law_t && width >= 2 && rec[1] != CLARUS_PITCH_BASE_NUCLEUS) {

@@ -402,7 +402,7 @@ int main(void)
 
     /* ---- shapes and time forms ---- */
     {
-        const clarus_clm_tform *tf = NULL;
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
         int32_t an[CLARUS_AN_N];
         clarus_ms t = 0;
 
@@ -414,7 +414,7 @@ int main(void)
         an[CLARUS_AN_R] = 40;
         an[CLARUS_AN_NB] = 100;
 
-        CHECK_EQ(clarus_clm_shape(&m, 0, &tf), 6);
+        CHECK_EQ(clarus_clm_shape(&m, 0, tf), 6);
         CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 10);
         CHECK_EQ(clarus_clm_time(&tf[1], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 30);   /* 20 + trunc(31/3)          */
         CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 46);
@@ -436,7 +436,7 @@ int main(void)
         CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_E_OK);         /* num 0: nothing but B is read */
         CHECK_EQ(clarus_clm_time(&tf[3], an, &t), CLARUS_E_STATE);
 
-        CHECK_EQ(clarus_clm_shape(&m, 1, &tf), 1);
+        CHECK_EQ(clarus_clm_shape(&m, 1, tf), 1);
         an[CLARUS_AN_HS] = -2000000000;
         an[CLARUS_AN_WB] = 2000000000;
         CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 2000000000);   /* the whole way: 100/100 */
@@ -464,9 +464,9 @@ int main(void)
             CHECK_EQ(clarus_clm_time(&f, NULL, &t), CLARUS_E_ARG);
             CHECK_EQ(clarus_clm_time(&f, an, NULL), CLARUS_E_ARG);
         }
-        CHECK_EQ(clarus_clm_shape(&m, 2, &tf), 0);
-        CHECK_EQ(clarus_clm_shape(&m, 3, &tf), CLARUS_E_ARG);
-        CHECK_EQ(clarus_clm_shape(&m, -1, &tf), CLARUS_E_ARG);
+        CHECK_EQ(clarus_clm_shape(&m, 2, tf), 0);
+        CHECK_EQ(clarus_clm_shape(&m, 3, tf), CLARUS_E_ARG);
+        CHECK_EQ(clarus_clm_shape(&m, -1, tf), CLARUS_E_ARG);
         CHECK_EQ(clarus_clm_shape(&m, 0, NULL), CLARUS_E_ARG);
     }
 

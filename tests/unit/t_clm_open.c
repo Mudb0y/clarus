@@ -282,7 +282,7 @@ static uint32_t exercise(const clarus_clm *m)
 {
     int32_t feat[CLARUS_CLM_POS_MAX], args[CLARUS_CLM_ARGS_MAX], anchor[CLARUS_AN_N], v = 0;
     uint32_t sum = 0, e = 0, total = 0;
-    const clarus_clm_tform *tf;
+    clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
 
     for (int round = 0; round < 4; round++) {
         for (int i = 0; i < CLARUS_CLM_POS_MAX; i++)
@@ -314,7 +314,7 @@ static uint32_t exercise(const clarus_clm *m)
                     sum += (uint32_t)v;
         }
         for (int s = 0;; s++) {
-            int n = clarus_clm_shape(m, s, &tf);
+            int n = clarus_clm_shape(m, s, tf);
             clarus_ms t = 0;
 
             if (n < 0)
@@ -1931,9 +1931,44 @@ static void test_pages(uint32_t format)
 
 /* The second output starts at an odd ordinal. Its sixteenth guard
    is the last in block zero and its answer starts block one. */
+static void check_time_codes(uint8_t *b, size_t size)
+{
+    clarus_clm m;
+    clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
+    const clarus_clm_tform want[] = {
+        { 0, 0, 0, 1, -64 }, { 1, 1, 0, 1, 63 }, { 0, 1, 100, 100, 0 },
+        { 1, 0, 1, 2, -1 }, { 21, 7, 4, 5, 1 }
+    };
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_shape(&m, 0, forms), 0);
+    CHECK_EQ(clarus_clm_shape(&m, 1, forms), 5);
+    CHECK(memcmp(forms, want, sizeof want) == 0);
+    CHECK_EQ(clarus_clm_shape(&m, 2, forms), CLARUS_E_ARG);
+    uint16_t *ends = TB_TAB(b, CLM_T_SHAPE, uint16_t);
+    ends[0] = 9;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    ends[0] = 6;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    ends[0] = 0;
+    ends[1] = 4;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    ends[1] = 5;
+    TB_HDR(b)->tab[CLM_T_SHAPE].n = 0;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    for (int i = 0; i < 5; i++) {
+        CHECK_EQ(clarus_clm_shape(&m, i, forms), 1);
+        CHECK(memcmp(forms, &want[i], sizeof *forms) == 0);
+    }
+    CHECK_EQ(clarus_clm_shape(&m, 5, forms), CLARUS_E_ARG);
+    TB_TAB(b, CLM_T_TFORM, uint16_t)[0] = 128; /* zero percent between distinct anchors */
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    TB_TAB(b, CLM_T_TFORM, uint16_t)[0] = 0;
+    TB_HDR(b)->tab[CLM_T_SHAPE].n = 2;
+}
+
 static void test_guard_index(void)
 {
-    uint32_t format = CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_GUARD_INDEX;
+    uint32_t format = CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16;
     uint8_t *tab[CLM_T_N] = { NULL };
     uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
     clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
@@ -1957,6 +1992,10 @@ static void test_guard_index(void)
     CHECK(clarus_clm_row_index(format, code, sizeof code, (uint8_t *)actual, 4));
     CHECK(memcmp(actual, index, sizeof index) == 0);
     CHECK(!clarus_clm_row_index(format, code, sizeof code, (uint8_t *)actual, 3));
+    const uint16_t ends[] = { 0, 5 };
+    const uint16_t times[] = { 0, 25 * 128 + 127, 128 + 100, 24 * 128 + 101, UINT16_MAX };
+    v2_push(&tab[CLM_T_SHAPE], &n[CLM_T_SHAPE], &cap[CLM_T_SHAPE], ends, sizeof ends);
+    v2_push(&tab[CLM_T_TFORM], &n[CLM_T_TFORM], &cap[CLM_T_TFORM], times, sizeof times);
     v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
     v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
     v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], outs, sizeof outs);
@@ -1974,6 +2013,9 @@ static void test_guard_index(void)
         CHECK_EQ(entry, i == 0 ? 0u : 14u + i);
         CHECK_EQ(result, (int32_t)entry);
     }
+    check_time_codes(b, size);
+    TB_HDR(b)->format = CLARUS_CLM_FORMAT_PAGES | CLARUS_CLM_TIME16;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
     TB_HDR(b)->format = CLARUS_CLM_FORMAT_PAGES | CLARUS_CLM_GUARD_INDEX;
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
     free(b);

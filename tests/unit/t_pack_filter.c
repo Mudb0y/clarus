@@ -814,6 +814,40 @@ static void test_packed_categories(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_shape_lengths(void)
+{
+    enum { H = sizeof(clm_hdr), LENGTHS = 17 + H + 28 };
+    uint8_t raw[H + 8 + 8] = { 0 }, out[sizeof raw], cf[LENGTHS + 3 + 6] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_TIME16);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_SHAPE, H);
+    put32(raw + 20 + 8 * CLM_T_SHAPE, 3);
+    put32(raw + 16 + 8 * CLM_T_TFORM, H + 8);
+    put32(raw + 20 + 8 * CLM_T_TFORM, 3);
+    put16(raw + H, 1);
+    put16(raw + H + 2, 1);
+    put16(raw + H + 4, 3);
+    put16(raw + H + 8, 63);
+    put16(raw + H + 10, 64);
+    put16(raw + H + 12, 65);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CLM2;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    cf[LENGTHS] = 1;
+    cf[LENGTHS + 2] = 2;
+    memcpy(cf + LENGTHS + 3, raw + H + 8, 6);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 200);
+    for (unsigned i = 0; i <= 9; i++) {
+        cf[LENGTHS + 2] = (uint8_t)i;
+        if (i != 2)
+            CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    }
+}
+
 static void test_short_guards(void)
 {
     /* Eight groups of four answers. Only the middle guard has an
@@ -1715,6 +1749,7 @@ int main(void)
 #endif
     test_leaf_steps();
     test_branch_predictions();
+    test_shape_lengths();
     test_short_guards();
     test_packed_categories();
     test_feature_tail();

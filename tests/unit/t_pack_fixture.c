@@ -299,13 +299,14 @@ int main(int argc, char **argv)
             {
                 int width = 0;
                 const int16_t *row = clarus_clm_record(&m, clarus_clm_find(&m, "contour"), feat, &width, &e);
-                const clarus_clm_tform *tf = NULL;
+                clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
 
                 CHECK(row != NULL && width == 4 && row[1] == 100 && row[2] == 250 && row[3] == 300);
                 /* a shaped record's first value is its shape */
                 if (row != NULL) {
-                    CHECK_EQ(clarus_clm_shape(&m, row[0], &tf), 3);
-                    if (tf != NULL) {
+                    int nforms = clarus_clm_shape(&m, row[0], tf);
+                    CHECK_EQ(nforms, 3);
+                    if (nforms == 3) {
                         CHECK(tf[0].a == CLARUS_AN_S && tf[0].num == 0 && tf[0].offset == 0);
                         CHECK(tf[1].a == CLARUS_AN_A && tf[1].b == CLARUS_AN_B && tf[1].num == 1 && tf[1].den == 3);
                         CHECK(tf[2].a == CLARUS_AN_B && tf[2].offset == -5);
@@ -314,8 +315,9 @@ int main(int argc, char **argv)
                 row = clarus_clm_record(&m, clarus_clm_find(&m, "other"), feat, &width, &e);
                 CHECK(row != NULL && width == 2 && row[1] == 7);
                 if (row != NULL) {
-                    CHECK_EQ(clarus_clm_shape(&m, row[0], &tf), 1);
-                    if (tf != NULL)
+                    int nforms = clarus_clm_shape(&m, row[0], tf);
+                    CHECK_EQ(nforms, 1);
+                    if (nforms == 1)
                         CHECK(tf[0].a == CLARUS_AN_B && tf[0].b == CLARUS_AN_S && tf[0].num == 2 && tf[0].den == 5 && tf[0].offset == 1);
                 }
             }

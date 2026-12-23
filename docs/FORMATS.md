@@ -1067,9 +1067,10 @@ and rejects all binary trees, including previously fused programs.
 | 14 | 136 bytes | 15 (0–14) | Format 8 with shared check inputs |
 | 15 | 136 bytes | 15 (0–14) | Format 13 with a section-specific number of bits per set |
 
-Only formats 13, 14 and 15 admit an additional flag in the format
+Only formats 13, 14 and 15 admit additional flags in the format
 word. Bit 8 (`0x100`) selects the six-byte `YES` blocks described
-below. No other flags are defined.
+below. Bit 9 (`0x200`) selects compact time forms and shape ends.
+The flags are independent. No other flags are defined.
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -1177,6 +1178,27 @@ Other formats use 32-bit positions. The first is zero. The last is
 the total value count, at most 65,535 in formats 12, 13 and 15. Adjacent equal
 offsets indicate an empty record. The count excludes alignment bytes.
 The bundle continues to store unsigned differences between offsets.
+
+**Compact time forms (bit 9).** Each little-endian 16-bit `TFORM`
+entry holds `24*a + b` in the high nine bits and a position in the
+low seven. The two anchor numbers retain their order.
+
+* Equal anchors give the single anchor with a millisecond offset of
+  `position - 64` and fraction `0/1`.
+* Distinct anchors with positions 1 through 100 give the exact
+  fraction `position/100` with zero offset. Position zero is invalid.
+* For positions 101 through 127 divide `position - 101` by three.
+  The quotient selects one of `1/2 1/3 2/3 1/4 3/4 1/5 2/5 3/5 4/5`,
+  counting from zero. The remainder minus one is the offset in ms.
+
+The compiler checks all five decoded fields against the source form
+and keeps full-width tables if any form needs another representation.
+Each little-endian 16-bit `SHAPE` entry gives an exclusive end in
+`TFORM`. Starts follow the preceding end, beginning at zero. Empty
+shapes repeat the preceding end. The final end equals the form count.
+The family filter stores one byte per shape with the number of forms
+from zero through eight. If the shape table is absent, every form is
+itself a shape at the same index.
 
 **Six-byte masks (formats 11–13).** Keep bits 0–31 of every set unchanged.
 From the upper 32 positions in the full mask, take those that occur in
@@ -1469,8 +1491,8 @@ end in its only zero mask.
 | 4 | `BITS` | Local answer lists in formats 9–13 and 15, empty in 7, 8 and 14, general set payloads in earlier formats |
 | 5 | `RECOFF` | Record offsets into `RECVAL`, 16 bits in formats 12, 13 and 15 and 32 bits otherwise |
 | 6 | `RECVAL` | `int16_t` deduplicated record payloads |
-| 7 | `SHAPE` | `(first, count)` slices into `TFORM` |
-| 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
+| 7 | `SHAPE` | `(first, count)` slices into `TFORM`, or 16-bit ends with bit 9 |
+| 8 | `TFORM` | `(a, b, num, den, offset)` entries, or 16-bit time codes with bit 9 |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
 | 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results, ordered record, length, flag, pitch count, height or placement programs and the guard dictionary in formats 6–15 |

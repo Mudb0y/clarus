@@ -341,6 +341,26 @@ static bool tform_ok(const clarus_clm_tform *f)
 
 static bool check_shapes(const clm_hdr *h)
 {
+    if (clm_time16(h->format)) {
+        uint32_t n = COUNT(h, CLM_T_SHAPE), points = COUNT(h, CLM_T_TFORM);
+        const uint16_t *ends = TAB(h, CLM_T_SHAPE, uint16_t);
+        const uint16_t *codes = TAB(h, CLM_T_TFORM, uint16_t);
+        uint32_t first = 0;
+
+        for (uint32_t i = 0; i < n; i++) {
+            if (ends[i] < first || ends[i] - first > CLARUS_CLM_SHAPE_MAX)
+                return false;
+            first = ends[i];
+        }
+        if (n && first != points)
+            return false;
+        for (uint32_t i = 0; i < points; i++) {
+            clarus_clm_tform f;
+            if (!clm_decode_time(codes[i], &f) || !tform_ok(&f))
+                return false;
+        }
+        return true;
+    }
     const clm_shape *shape = TAB(h, CLM_T_SHAPE, clm_shape);
     const clarus_clm_tform *tf = TAB(h, CLM_T_TFORM, clarus_clm_tform);
 
@@ -2042,15 +2062,27 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
 
 /* ---- shapes and time forms ------------------------------------------------------------------- */
 
-int clarus_clm_shape(const clarus_clm *m, int shape, const clarus_clm_tform **forms)
+int clarus_clm_shape(const clarus_clm *m, int shape, clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX])
 {
     const clm_hdr *h = header(m);
-    const clm_shape *s;
-
-    if (h == NULL || forms == NULL || shape < 0 || (uint32_t)shape >= COUNT(h, CLM_T_SHAPE))
+    if (h == NULL || forms == NULL || shape < 0 || (uint32_t)shape >= clm_shape_count(h))
         return CLARUS_E_ARG;
-    s = TAB(h, CLM_T_SHAPE, clm_shape) + shape;
-    *forms = TAB(h, CLM_T_TFORM, clarus_clm_tform) + s->first;
+
+    if (clm_time16(h->format)) {
+        const uint16_t *codes = TAB(h, CLM_T_TFORM, uint16_t);
+        uint32_t first = (uint32_t)shape, end = first + 1;
+        if (COUNT(h, CLM_T_SHAPE)) {
+            const uint16_t *ends = TAB(h, CLM_T_SHAPE, uint16_t);
+            first = shape ? ends[shape - 1] : 0;
+            end = ends[shape];
+        }
+        for (uint32_t i = first; i < end; i++)
+            (void)clm_decode_time(codes[i], &forms[i - first]);
+        return (int)(end - first);
+    }
+    const clm_shape *s = TAB(h, CLM_T_SHAPE, clm_shape) + shape;
+    if (s->count)
+        memcpy(forms, TAB(h, CLM_T_TFORM, clarus_clm_tform) + s->first, s->count * sizeof *forms);
     return (int)s->count;
 }
 

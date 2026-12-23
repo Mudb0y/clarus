@@ -837,6 +837,19 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             continue;
         if (t == CLM_T_BITS && pooled)
             continue;
+        if (t == CLM_T_SHAPE && clm_time16(format)) {
+            uint32_t first = 0;
+            for (uint32_t i = 0; i < tn[t]; i++) {
+                uint32_t end = dcf_rd16(sec + toff[t] + 2u * i);
+                if (end < first || end - first > CLARUS_CLM_SHAPE_MAX)
+                    goto done;
+                fb_put(out, (uint8_t)(end - first));
+                first = end;
+            }
+            if (first != tn[CLM_T_TFORM])
+                goto done;
+            continue;
+        }
         if (t == CLM_T_BITS && packed && tn[CLM_T_SET] >= 128 &&
             encode_sets(sec + toff[CLM_T_SET], tn[CLM_T_SET], sec + toff[t],
                         (size_t)tbytes[t], out, stats)) {

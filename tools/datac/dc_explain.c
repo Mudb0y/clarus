@@ -522,8 +522,8 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     if (o->type == CLM_O_BAND) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
-        const clarus_clm_tform *tf = NULL;
-        if (!rec || width < 1 || width > 3 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+        if (!rec || width < 1 || width > 3 || clarus_clm_shape(&a->e, rec[0], tf) != width - 1)
             return -1;
         const char *name = TABP(a->h, CLM_T_STR, char) + o->name;
         bool formant = !strcmp(name, "F4") || !strcmp(name, "F5");
@@ -613,8 +613,8 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     if (o->type == CLM_O_PLACE && o->set == CLARUS_FS_LOCAL) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
-        const clarus_clm_tform *tf = NULL;
-        if (!rec || width < 1 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+        if (!rec || width < 1 || clarus_clm_shape(&a->e, rec[0], tf) != width - 1)
             return -1;
         if (width == 1)
             printf("  omit %s\n", name);
@@ -629,15 +629,15 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     } else if (o->type == CLM_O_PLACE) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
-        const clarus_clm_tform *tf = NULL;
-        if (!rec || width != 2 || clarus_clm_shape(&a->e, rec[0], &tf) != 1)
+        clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+        if (!rec || width != 2 || clarus_clm_shape(&a->e, rec[0], tf) != 1)
             return -1;
         dc_explain_placement(rec[1], tf);
     } else if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
-        const clarus_clm_tform *forms = NULL;
-        if (!rec || (width != 1 && width != 3) || clarus_clm_shape(&a->e, rec[0], &forms) != width - 1)
+        clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
+        if (!rec || (width != 1 && width != 3) || clarus_clm_shape(&a->e, rec[0], forms) != width - 1)
             return -1;
         if (width == 1)
             printf("  omit %s\n", name);
@@ -1014,7 +1014,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
             continue;
 
         if (strcmp(word[0], "shape") == 0) {
-            const clarus_clm_tform *tf = NULL;
+            clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
             int32_t anchor[CLARUS_AN_N];
             long long shape = -1, v;
             int count;
@@ -1036,7 +1036,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 if (ok)
                     anchor[an] = (int32_t)v;
             }
-            count = ok ? clarus_clm_shape(&a.e, (int)shape, &tf) : -1;
+            count = ok ? clarus_clm_shape(&a.e, (int)shape, tf) : -1;
             if (count < 0) {
                 printf("? a shape is asked as 'shape N ANCHOR=VALUE ...', N a shape of the model\n");
                 bad = 1;

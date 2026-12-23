@@ -8,7 +8,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import check_vectors, ordered_rows, other_output
 from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guard_index, expand_guards,
-                            expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, varint)
+                            expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, expand_times,
+                            varint)
 
 
 def section(short):
@@ -125,6 +126,28 @@ class ShortGuards(unittest.TestCase):
         for bad in ([1, 65535], [0, 2, 1, 65535], [0, 65534]):
             with self.assertRaisesRegex(ValueError, 'record offsets'):
                 expand_offsets(model(12, bad))
+
+    def test_time_codes(self):
+        codes = [0, 25 * 128 + 127, 128 + 38, 24 * 128 + 101, 65535]
+        forms = [(0, 0, 0, 1, -64), (1, 1, 0, 1, 63), (0, 1, 38, 100, 0),
+                 (1, 0, 1, 2, -1), (21, 7, 4, 5, 1)]
+
+        def compact(ends, values=codes, version=0x30e):
+            return assemble({7: (struct.pack(f'<{len(ends)}H', *ends), len(ends)),
+                             8: (struct.pack(f'<{len(values)}H', *values), len(values)),
+                             13: (b'mark\0', 5)}, version)
+
+        def full(shapes):
+            return assemble({7: (b''.join(struct.pack('<II', *s) for s in shapes), len(shapes)),
+                             8: (b''.join(struct.pack('<BBBBi', *f) for f in forms), len(forms)),
+                             13: (b'mark\0', 5)}, 0x10e)
+
+        self.assertEqual(expand_times(compact([])), full([(i, 1) for i in range(5)]))
+        self.assertEqual(expand_times(compact([2, 2, 5])), full([(0, 2), (2, 0), (2, 3)]))
+        for bad in (compact([2, 1, 5]), compact([6]), compact([4]), compact([9], [0]*9),
+                    compact([], [128]), compact([], version=0x208)):
+            with self.assertRaises(ValueError):
+                expand_times(bad)
 
     def test_guard_index(self):
         # The second output begins at token one. The index jumps to

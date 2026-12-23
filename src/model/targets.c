@@ -336,7 +336,7 @@ static clarus_ms shift_after_vless_stop(clarus_ms t, const int32_t *an)
 static bool ah_has_asp_lead(const clarus_langdata *L, const clarus_clm *m, const int32_t *vec, const int32_t *an)
 {
     int o = track_output(L, m, CLARUS_T_AH);
-    const clarus_clm_tform *forms;
+    clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
     const int16_t *rec;
     int width = 0, nf;
 
@@ -345,7 +345,7 @@ static bool ah_has_asp_lead(const clarus_langdata *L, const clarus_clm *m, const
     rec = clarus_clm_record(m, o, vec, &width, NULL);
     if (rec == NULL || width < 1)
         return false;
-    nf = clarus_clm_shape(m, rec[0], &forms);
+    nf = clarus_clm_shape(m, rec[0], forms);
     for (int k = 0; k < nf && k + 1 < width; k++) {
         clarus_ms t;
 
@@ -379,7 +379,7 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
         return INT32_MAX;
     for (uint32_t j = seg + 1; j < s->nseg; j++) {
         int32_t *vec_j = ct->vec_j, *an_j = ct->an_j;
-        const clarus_clm_tform *forms_j;
+        clarus_clm_tform forms_j[CLARUS_CLM_SHAPE_MAX];
         const int16_t *rec_j;
         int width_j = 0, nf_j;
         bool j_vow, j_red, j_schwa, j_avstop, j_bnas;
@@ -428,7 +428,7 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
         rec_j = clarus_clm_record(m, o, vec_j, &width_j, NULL);
         if (rec_j == NULL || width_j < 1)
             return INT32_MAX;
-        nf_j = clarus_clm_shape(m, rec_j[0], &forms_j);
+        nf_j = clarus_clm_shape(m, rec_j[0], forms_j);
         if (nf_j <= 0) {
             if (nf_j < 0)
                 return INT32_MAX;
@@ -509,7 +509,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         }
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
-        const clarus_clm_tform *forms;
+        clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
         const int16_t *rec;
         uint32_t entry = 0;
         int o = track_output(L, m, tr), width = 0, nf;
@@ -521,7 +521,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         rec = clarus_clm_record(m, o, vec, &width, s->omit_point_log ? NULL : &entry);
         if (rec == NULL || width < 1)
             return CLARUS_E_DATA;
-        nf = clarus_clm_shape(m, rec[0], &forms);
+        nf = clarus_clm_shape(m, rec[0], forms);
         if (nf < 0 || nf != width - 1)
             return CLARUS_E_DATA;
         if (is_enus && is_env_tr) {

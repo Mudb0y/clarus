@@ -2593,6 +2593,72 @@ static bool sound_masks(blob *b)
     return true;
 }
 
+/* Use a short time code only if the reader will recover every field,
+   including the original numerator and denominator. Reducing a fraction
+   would change the diagnostic spelling of a placement. */
+static bool encode_time(const clarus_clm_tform *f, uint16_t *code)
+{
+    unsigned pair = f->a * CLM_TIME_ANCHORS + f->b;
+    unsigned pos;
+
+    if (pair >= 512)
+        return false;
+    if (f->a == f->b) {
+        if (f->offset < -64 || f->offset > 63)
+            return false;
+        pos = (unsigned)(f->offset + 64);
+    } else if (f->den == 100) {
+        pos = f->num;
+    } else {
+        unsigned i;
+        if (f->offset < -1 || f->offset > 1)
+            return false;
+        for (i = 0; i < CLM_TIME_RATIOS; i++)
+            if (f->num == clm_time_ratio[i][0] && f->den == clm_time_ratio[i][1])
+                break;
+        if (i == CLM_TIME_RATIOS)
+            return false;
+        pos = 101u + 3u * i + (unsigned)(f->offset + 1);
+    }
+    *code = (uint16_t)((pair << 7) | pos);
+    clarus_clm_tform check;
+    return clm_decode_time(*code, &check) && !memcmp(f, &check, sizeof check);
+}
+
+static bool narrow_times(blob *b)
+{
+    uint32_t n = b->n[CLM_T_TFORM], shapes = b->n[CLM_T_SHAPE];
+    const clarus_clm_tform *tf = (const clarus_clm_tform *)(const void *)b->tab[CLM_T_TFORM];
+    if (!n || n > UINT16_MAX)
+        return false;
+    uint16_t *codes = malloc(n * sizeof *codes);
+    if (!codes)
+        return false;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!encode_time(&tf[i], &codes[i])) {
+            free(codes);
+            return false;
+        }
+    }
+    free(b->tab[CLM_T_TFORM]);
+    b->tab[CLM_T_TFORM] = (uint8_t *)codes;
+    /* Shapes were emitted in order without gaps. Keep exclusive ends
+       unless every shape consists of one point, as in the pitch maps. */
+    bool single = true;
+    for (uint32_t i = 0; i < shapes; i++) {
+        uint8_t *data = b->tab[CLM_T_SHAPE];
+        clm_shape shape;
+        memcpy(&shape, data + i * sizeof shape, sizeof shape);
+        uint16_t end = (uint16_t)(shape.first + shape.count);
+        memcpy(data + i * sizeof end, &end, sizeof end);
+        if (shape.count != 1)
+            single = false;
+    }
+    if (single)
+        b->n[CLM_T_SHAPE] = 0;
+    return true;
+}
+
 /* Preserve both the set order and the low 32 categories. For the upper
    word, keep only the bit positions used anywhere in this section. */
 static bool narrow_masks(blob *b)
@@ -3199,6 +3265,8 @@ static uint8_t *write_model(model *m, size_t *size)
         memcpy(blob_add(&b, CLM_T_INT, count), dictionary, count * sizeof *dictionary);
     }
 
+    if (clm_shared_checks(format) && narrow_times(&b))
+        format |= CLARUS_CLM_TIME16;
     for (int t = 0; t < CLM_T_N; t++)
         at += ((size_t)clm_table_bytes(format, t, b.n[t]) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
@@ -3996,12 +4064,13 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         }
         printf("\n");
     }
-    for (uint32_t i = 0; i < h->tab[CLM_T_SHAPE].n; i++) {
-        const clm_shape *s = TABP(h, CLM_T_SHAPE, clm_shape) + i;
+    for (uint32_t i = 0; i < clm_shape_count(h); i++) {
+        clarus_clm_tform forms[CLARUS_CLM_SHAPE_MAX];
+        int n = clarus_clm_shape(&e, (int)i, forms);
 
         printf("shape %u", (unsigned)i);
-        for (uint32_t k = 0; k < s->count; k++) {
-            const clarus_clm_tform *tf = TABP(h, CLM_T_TFORM, clarus_clm_tform) + s->first + k;
+        for (int k = 0; k < n; k++) {
+            const clarus_clm_tform *tf = &forms[k];
 
             printf(" %s", clarus_clm_anchor_name(tf->a) != NULL ? clarus_clm_anchor_name(tf->a) : "?");
             if (tf->num != 0)

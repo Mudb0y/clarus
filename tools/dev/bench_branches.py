@@ -50,14 +50,15 @@ def leaf(x):
 
 
 GUARD_INDEX = 0x100
+TIME16 = 0x200
 
 
 def layout(model):
     version, = struct.unpack_from('<I', model, 4)
-    if version & GUARD_INDEX:
-        version ^= GUARD_INDEX
+    if version & (GUARD_INDEX | TIME16):
+        version &= ~(GUARD_INDEX | TIME16)
         if version not in (13, 14, 15):
-            raise ValueError('unsupported guard index layout')
+            raise ValueError('unsupported ordered layout flags')
     return version
 
 
@@ -136,8 +137,55 @@ def page_index(blocks, guards):
     return result + struct.pack(f'<{len(bases)}I', *bases)
 
 
+def expand_times(model):
+    """Recover every original shape and exact numerator, denominator and time offset."""
+    version, = struct.unpack_from('<I', model, 4)
+    if not version & TIME16:
+        return model
+    layout(model)
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    (shapes, n), (forms, count), (end, _) = spans[7:10]
+    if (forms != shapes + ((2*n + 3) & ~3) or end != forms + ((2*count + 3) & ~3)
+            or end > len(model) or any(model[shapes + 2*n:forms]) or any(model[forms + 2*count:end])):
+        raise ValueError('invalid time table extent')
+    result = bytearray(model[:shapes])
+    ends = struct.unpack_from(f'<{n}H', model, shapes) if n else range(1, count + 1)
+    first = 0
+    for limit in ends:
+        if not first <= limit <= min(first + 8, count):
+            raise ValueError('invalid shape end')
+        result.extend(struct.pack('<II', first, limit - first))
+        first = limit
+    if first != count:
+        raise ValueError('incomplete shape table')
+    ratios = [(1, 2), (1, 3), (2, 3), (1, 4), (3, 4), (1, 5), (2, 5), (3, 5), (4, 5)]
+    begin = len(result)
+    for code, in struct.iter_unpack('<H', model[forms:forms + 2*count]):
+        pair, pos = divmod(code, 128)
+        a, b = divmod(pair, 24)
+        if a == b:
+            num, den, offset = 0, 1, pos - 64
+        elif pos == 0:
+            raise ValueError('invalid percentage')
+        elif pos <= 100:
+            num, den, offset = pos, 100, 0
+        else:
+            ratio, delta = divmod(pos - 101, 3)
+            num, den = ratios[ratio]
+            offset = delta - 1
+        result.extend(struct.pack('<BBBBi', a, b, num, den, offset))
+    added = len(result) - end
+    result.extend(model[end:])
+    struct.pack_into('<II', result, 4, version ^ TIME16, len(result))
+    struct.pack_into('<II', result, 20 + 8*7, len(ends), begin)
+    for i in range(9, 15):
+        struct.pack_into('<I', result, 16 + i*8, spans[i][0] + added)
+    return bytes(result)
+
+
 def expand_guard_index(model):
     """Check all six-byte blocks and reproduce the old eight-byte blocks."""
+    model = expand_times(model)
     version, = struct.unpack_from('<I', model, 4)
     if not version & GUARD_INDEX:
         return model
