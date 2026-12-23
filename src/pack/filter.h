@@ -122,8 +122,12 @@ enum {
     FMODE_COPY_PREV = 2,
     FMODE_STR_FC    = 3,
     FMODE_S16_SPLIT = 4,
-    FMODE_GROUPED_TAIL = 5
+    FMODE_GROUPED_TAIL = 5,
+    FMODE_UTF8_PAGE = 6
 };
+
+/* A high bit starts a field and 255 is reserved for an empty field. */
+enum { FIELD_PAGE_LIMIT = 126 };
 
 /* A grouped dictionary stores the final fields as one string. The first
    field supplies a small nonnegative class number. All split integers

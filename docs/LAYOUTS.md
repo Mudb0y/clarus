@@ -884,6 +884,15 @@ bytes to 9,411,160.
 
 ### Sharing Japanese accent fields
 
+The [reading column](FORMATS.md#31-embedded-language-families) uses
+79 katakana characters and has 158,525 empty readings. Keeping the last
+nonempty prefix and encoding suffixes one character per byte reduced
+the column's isolated LZMA size from 332,192 to 262,319 bytes. Clearing
+the prefix after each empty reading took 272,943 bytes. The release
+library shrank from 9,215,768 to 9,146,856 bytes. In nine rounds on
+the same host, first use of Japanese fell from 391.8 to 375.6 ms
+with unchanged anonymous memory.
+
 The compiled Japanese dictionary has 325,144 spellings and 425,189
 analyses. Just 648 distinct endings cover the final three accent
 fields. The [grouped dictionary format](FORMATS.md#31-embedded-language-families)

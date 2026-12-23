@@ -1216,7 +1216,37 @@ struct semipipe_tmp {
     const uint8_t *cur_p[16];
     size_t         cur_n[16];
     uint8_t        numbuf[16][8];
+    uint32_t       page[16];
 };
+
+/* Keep the last nonempty field. A missing reading leaves it intact. */
+static int read_page_field(struct semipipe_tmp *t, unsigned f, const uint8_t **text, size_t *len)
+{
+    const uint8_t *p = t->fp[f], *end = t->fend[f];
+    if (p == end || *p < 128)
+        return CLARUS_E_DATA;
+    unsigned keep = *p++;
+    if (keep == 255) {
+        t->fp[f] = p;
+        return CLARUS_E_OK;
+    }
+    size_t n = 3u * (keep - 128u);
+    if (n > t->fprev_len[f])
+        return CLARUS_E_DATA;
+    if (!t->fprev[f] && !grow_buf(&t->fprev[f], &t->fprev_cap[f], 3 * FIELD_PAGE_LIMIT))
+        return CLARUS_E_NOMEM;
+    while (p < end && *p < 128) {
+        if (n == 3 * FIELD_PAGE_LIMIT)
+            return CLARUS_E_DATA;
+        n += clarus_utf8_put(t->page[f] + *p++, t->fprev[f] + n);
+    }
+    if (!n)
+        return CLARUS_E_DATA;
+    t->fp[f] = p;
+    t->fprev_len[f] = *len = n;
+    *text = t->fprev[f];
+    return CLARUS_E_OK;
+}
 
 static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                          uint32_t nrow, const clarus_pk_col *cd,
@@ -1272,7 +1302,8 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     memset(t->fprev_len, 0, sizeof t->fprev_len);
 
     for (uint8_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_GROUPED_TAIL) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
+            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE) {
             if (fmode[f] == FMODE_GROUPED_TAIL && (f + 1u != K || fmode[0] != FMODE_S16_LE))
                 return CLARUS_E_DATA;
             uint32_t flen;
@@ -1286,6 +1317,15 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             fp[f] = src + *pos;
             fend[f] = fp[f] + flen;
             *pos += flen;
+            if (fmode[f] == FMODE_UTF8_PAGE) {
+                if (flen < 2)
+                    return CLARUS_E_DATA;
+                uint32_t first = fl_rd16(fp[f]) << 7;
+                if (first < 0x800 || first > 0xffff || (first >= 0xd800 && first <= 0xdfff))
+                    return CLARUS_E_DATA;
+                t->page[f] = first;
+                fp[f] += 2;
+            }
         } else if (fmode[f] == FMODE_S16_LE || fmode[f] == FMODE_S16_SPLIT) {
             uint64_t need = (uint64_t)nent * 2u;
 
@@ -1374,6 +1414,10 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         sp = fp[f];
                         sn = (size_t)(z - fp[f]);
                         fp[f] = z + 1;
+                    } else if (fmode[f] == FMODE_UTF8_PAGE) {
+                        rc = read_page_field(t, f, &sp, &sn);
+                        if (rc != CLARUS_E_OK)
+                            goto done;
                     } else if (fmode[f] == FMODE_STR_FC) {
                         uint8_t lcp;
                         const uint8_t *z;
@@ -1462,7 +1506,8 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         goto done;
     }
     for (uint8_t f = 0; f < K; f++)
-        if ((fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) && fp[f] != fend[f]) {
+        if ((fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_UTF8_PAGE) &&
+            fp[f] != fend[f]) {
             rc = CLARUS_E_DATA;
             goto done;
         }

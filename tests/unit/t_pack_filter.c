@@ -985,6 +985,50 @@ static void test_table_v2(void)
 
 /* The first and third entries share a class and an accent. Grouping
    visits entries 1, 0, 2. Keep the two rows in their original order. */
+static void test_utf8_page(void)
+{
+    /* カキ, empty, カン. The final field keeps the first character
+       of the first field, skipping the intervening empty reading. */
+    static const uint8_t words[] =
+        "\0101|\xe3\x82\xab\xe3\x82\xad" "\0022|" "\0103|\xe3\x82\xab\xe3\x83\xb3";
+    static const uint8_t payload[] = {
+        2, 3, 0, 0, 0, 1, 1, 1, FMODE_S16_LE, FMODE_UTF8_PAGE,
+        1, 0, 2, 0, 3, 0,
+        8, 0, 0, 0, 0x61, 0, 0x80, 0x2b, 0x2d, 255, 0x81, 0x73
+    };
+    uint8_t raw[64] = { 0 }, out[64], cf[50 + sizeof payload] = { 0 };
+    put32(raw, 3);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 2;
+    put32(raw + 20, 32);
+    put32(raw + 24, 36);
+    put32(raw + 28, sizeof words - 1);
+    memcpy(raw + 36, words, sizeof words - 1);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 36 + sizeof words - 1);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_SEMIPIPE;
+    memcpy(cf + 50, payload, sizeof payload);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+
+    static const uint8_t invalid[][2] = {
+        { 16, 1 }, { 20, 0 }, { 21, 2 }, { 22, 127 }, { 22, 129 },
+        { 22, 255 }, { 26, 131 }, { 27, 128 }
+    };
+    for (unsigned i = 0; i < CLARUS_COUNT(invalid); i++) {
+        unsigned off = invalid[i][0];
+        cf[50 + off] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[50 + off] = payload[off];
+    }
+}
+
 static void test_grouped_tail(void)
 {
     static const uint8_t words[] = "\0102|-5|x|a" "\0210|3000|y|;2|0|x|a";
@@ -1516,6 +1560,7 @@ int main(void)
     test_feature_tail();
     test_table_v2();
     test_grouped_tail();
+    test_utf8_page();
     test_sorted();
     test_ranked();
     test_matrix();

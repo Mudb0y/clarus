@@ -933,6 +933,24 @@ done:
     return ok;
 }
 
+/* A UTF-8 field such as the Japanese reading can fit entirely within
+   one aligned block of 128 three-byte characters. Zero means no text
+   seen yet, UINT32_MAX means use the ordinary string representation. */
+static uint32_t field_page(uint32_t page, const uint8_t *s, size_t n)
+{
+    if (page == UINT32_MAX || n > 3 * FIELD_PAGE_LIMIT)
+        return UINT32_MAX;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t cp;
+        if (clarus_utf8_next(s + i, n - i, &cp) != 3 || cp == 0xfffd)
+            return UINT32_MAX;
+        if (page && page != (cp >> 7))
+            return UINT32_MAX;
+        page = cp >> 7;
+    }
+    return page;
+}
+
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
 {
     uint32_t *order = NULL;
@@ -943,6 +961,7 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     bool all_i16[16], same_prev[16];
     int32_t min_v[16], max_v[16];
     uint64_t lcp_sum[16];
+    uint32_t page[16] = { 0 };
     const uint8_t *prev_s[16];
     size_t prev_n[16];
     uint8_t fmode[16];
@@ -1010,6 +1029,7 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
                 goto done;
             }
             for (uint32_t f = 0; f < K; f++) {
+                page[f] = field_page(page[f], fs[f], fn[f]);
                 if (f > 0 && same_prev[f]) {
                     if (fn[f] != fn[f - 1] || (fn[f] > 0 && memcmp(fs[f], fs[f - 1], fn[f]) != 0))
                         same_prev[f] = false;
@@ -1054,6 +1074,9 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
             fmode[f] = (max_v[f] - min_v[f] < 2048) ? FMODE_S16_LE : FMODE_S16_SPLIT;
             if (fmode[f] == FMODE_S16_SPLIT)
                 s16_vals[f] = dc_grow(NULL, (size_t)nent * sizeof *s16_vals[f]);
+        } else if (page[f] && page[f] != UINT32_MAX && lcp_sum[f] >= (uint64_t)nent * 2u) {
+            fmode[f] = FMODE_UTF8_PAGE;
+            fb_put16(&fbufs[f], (uint16_t)page[f]);
         } else if (lcp_sum[f] >= (uint64_t)nent * 2u) {
             fmode[f] = FMODE_STR_FC;
         } else {
@@ -1101,6 +1124,23 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
                     if (fmode[f] == FMODE_STR_NUL) {
                         fb_put_bytes(&fbufs[f], fp, fn);
                         fb_put(&fbufs[f], 0);
+                    } else if (fmode[f] == FMODE_UTF8_PAGE) {
+                        if (!fn) {
+                            fb_put(&fbufs[f], 255);
+                        } else {
+                            size_t l = 0;
+                            while (l < fn && l < prev_n[f] && prev_s[f][l] == fp[l])
+                                l++;
+                            l -= l % 3;
+                            fb_put(&fbufs[f], (uint8_t)(128 + l / 3));
+                            for (; l < fn; l += 3) {
+                                uint32_t cp;
+                                (void)clarus_utf8_next(fp + l, fn - l, &cp);
+                                fb_put(&fbufs[f], (uint8_t)(cp & 127));
+                            }
+                            prev_s[f] = fp;
+                            prev_n[f] = fn;
+                        }
                     } else if (fmode[f] == FMODE_STR_FC) {
                         size_t lim = prev_n[f] < fn ? prev_n[f] : fn;
                         size_t l = 0;
@@ -1150,7 +1190,8 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     fb_put_bytes(out, row_cnt, nrow);
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_GROUPED_TAIL) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
+            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
         } else if (fmode[f] == FMODE_S16_LE) {

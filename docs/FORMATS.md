@@ -301,6 +301,15 @@ fields together. When the last two or more fields are literal strings,
 the encoder can keep their separators and encode them as a single
 ending. A literal ending still works if the dictionary does not fit.
 
+`FMODE_UTF8_PAGE` (6) fits fields of up to 126 characters drawn from
+one aligned block of 128 three-byte UTF-8 characters. The little-endian
+16-bit block number gives the common upper bits of each scalar. A byte
+in 128–254 retains its low seven bits' worth of characters from the
+previous nonempty field. Each following byte below 128 appends one
+character with those low seven bits. A byte of 255 emits an empty
+field without replacing the previous nonempty value. Other alphabets
+and longer fields can still use the ordinary string encodings.
+
 The final field mode `FMODE_GROUPED_TAIL` requires a first field in
 `FMODE_S16_LE` with class numbers from 0 to 2047. The encoder groups
 the indices for the ending and all `FMODE_S16_SPLIT` values by ascending
