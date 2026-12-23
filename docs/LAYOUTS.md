@@ -35,6 +35,36 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 16 decisions. That covers all 1,501 original speech decisions. See
 [text analysis](#text-analysis) for the learned components outside CLM.
 
+### Tracking release size
+
+Use the same x86-64 Linux target, Zig 0.17.1 and ReleaseSmall options
+as the size check. A native build may select different machine code.
+
+```sh
+zig build size-inputs -Dtarget=x86_64-linux-gnu.2.28 -Doptimize=ReleaseSmall -Dwerror
+python3 -B tools/dev/check_size.py zig-out/size
+```
+
+`size-inputs` runs `check-rules` and copies the shared library, packs
+and bundle report from the same build. Normal installation and release
+packages omit these extra copies. The [Python check](../tools/dev/check_size.py)
+reads the files without executing the target. It requires all 15 packs,
+accounts for each ordered instruction and rejects decision trees. It
+checks the family sums against the report, counting shared data once.
+
+The [reviewed sizes](../tools/dev/size-baseline.json) cover four limits.
+The library includes code and padding. Stored family bytes include the
+separate streams. Expanded bytes cover the 45 timing, pitch and target
+sections. Instruction bytes are the subset occupied by their programs.
+Growth in any of these totals fails the check. Individual family changes
+and stream sizes are reported separately so a saving in one encoding can
+pay for an increase in another.
+
+After verifying a smaller release, use
+`python3 -B tools/dev/check_size.py zig-out/size --record tools/dev/size-baseline.json`
+and review the diff. For an intentional increase, include the reason
+with the change. The comparison never updates the limits itself.
+
 ### Release measurements
 
 The all-language shared library fell by **509,232 bytes (5.36%)**

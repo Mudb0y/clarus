@@ -5,6 +5,7 @@
 //!     zig build                            the library and programs, for the host
 //!     zig build test                       build and run every test
 //!     zig build rules                      explain the selected language bundle in zig-out/rules.txt
+//!     zig build size-inputs                copy verified packs, their report and the library to zig-out/size/
 //!     zig build -Doptimize=ReleaseSmall    a release build (the size-optimised engine)
 //!     zig build -Dlangs="enus engb"        the languages of the build, the first the default
 //!     zig build -Deci                      the deprecated ECI compatibility library as well
@@ -167,7 +168,8 @@ pub fn build(b: *Build) void {
     const host = Host.create(b, werror);
     host.install(b, b.getInstallStep());
     host.install(b, b.step("host", "The host tools alone: the data compiler and the table generators"));
-    const generated = generate(b, host, langs, config);
+    const sizes = b.step("size-inputs", "Verify and collect the inputs for the release size check in size/");
+    const generated = generate(b, host, langs, config, sizes);
     addKernelSource(b, b.step(
         "kernel-src",
         "The engine's sources for a Linux kernel build (Kbuild), generated ones included, in kernel-src/",
@@ -198,7 +200,7 @@ pub fn build(b: *Build) void {
 
     if (!config.hasOs()) {
         const why = b.fmt("a {t} build has the static library alone", .{os});
-        for ([_]*Build.Step{ test_step, selfhash_step, dist_step, speechd_step }) |step| {
+        for ([_]*Build.Step{ test_step, selfhash_step, dist_step, speechd_step, sizes }) |step| {
             step.dependOn(&b.addFail(why).step);
         }
         _ = nvdaAddon(b, nvda_step, host, langs, generated, version, addon_version);
@@ -208,6 +210,7 @@ pub fn build(b: *Build) void {
 
     const core = addCore(b, config, langs, generated.sources, eci);
     const shared = addInterface(b, core, config);
+    sizes.dependOn(&b.addInstallFile(shared.getEmittedBin(), "size/library").step);
     shared.installHeader(b.path("include/clarus.h"), "clarus.h");
     b.installArtifact(shared);
     // eci.h declares the 72 functions __stdcall and dllexport, and on 32-bit Windows a __stdcall
@@ -865,9 +868,10 @@ const Generated = struct {
 
 /// The sources the build writes: the tables the generators print, the language registry, and the
 /// languages' packs bundled as C, or the empty pack of a language with no data files yet.
-fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Generated {
+fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config, sizes: *Build.Step) Generated {
     const procedural = config.procedural;
     const verify = b.step("check-rules", "Compare editable programs against every supported reference context");
+    sizes.dependOn(verify);
     const us_acoustics: []const []const u8 = &.{
         "lang/enus/data/codes-core.tsv",      "lang/enus/data/codes.tsv",
         "lang/enus/data/language.tsv",        "lang/enus/data/mouth.tsv",
@@ -924,8 +928,9 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
     bundle.addArgs(&.{ "--bundle", "--rules", "-o" });
     const bundle_c = bundle.addOutputFileArg("packs_bundle.c");
     // The report comes from the same verified pass as the embedded data.
-    // Only the explicit rules step installs it.
+    // Only rules and size-inputs install a copy.
     const rules = bundle.captureStdOut(.{ .basename = "rules.txt" });
+    sizes.dependOn(&b.addInstallFile(rules, "size/rules.txt").step);
     b.step("rules", "Write the selected bundle's reconstruction rules to rules.txt")
         .dependOn(&b.addInstallFile(rules, "rules.txt").step);
     // Polish borrows US acoustic models. A Polish-only build needs the pack, but
@@ -951,6 +956,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         if (procedural) pack.addArg("--procedural");
         pack.addArg("-o");
         const pack_file = pack.addOutputFileArg(b.fmt("pack_{s}.pack", .{lang}));
+        sizes.dependOn(&b.addInstallFile(pack_file, b.fmt("size/pack_{s}.pack", .{lang})).step);
         // The VM builds from rules and layouts. Keep reference predictions
         // on the separate verification path.
         const compare = b.addRunArtifact(host.datac);
