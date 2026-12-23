@@ -112,8 +112,18 @@ typedef struct ja_mora {
     int16_t ph[3];
 } ja_mora;
 
-typedef struct ja_ids {     /* the inventory's phoneme ids the converter writes                 */
-    int16_t a, i, u, e, o, A, I, U, E, O, N, k, g, t, d, p, b, s, z, S, h, f, tS, ts, dZ, m, n, r, y, w;
+/* The table keys below are independent of the IDs in a voice pack.
+   Keep the five long vowels in the same order as their short forms. */
+#define JA_PHONES(X) \
+    X(a) X(i) X(u) X(e) X(o) X(A) X(I) X(U) X(E) X(O) X(N) \
+    X(k) X(g) X(t) X(d) X(p) X(b) X(s) X(z) X(S) X(h) X(f) X(tS) X(ts) X(dZ) X(m) X(n) X(r) X(y) X(w)
+
+#define JA_SLOT(symbol) JA_##symbol,
+enum ja_phone { JA_none, JA_PHONES(JA_SLOT) JA_PHONE_COUNT };
+#undef JA_SLOT
+
+typedef struct ja_ids {
+    int16_t ph[JA_PHONE_COUNT];
 } ja_ids;
 
 int ja_ids_open(const clarus_langdata *L, ja_ids *ids);

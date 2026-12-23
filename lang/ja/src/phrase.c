@@ -88,17 +88,25 @@ static int loanword_accent(const ja_mora *m, int k)
 /* The pronunciation as ASCII letters, for what a phrase ends in ("wa", "de" ...). */
 static void ends_of(const ja_ids *ids, const ja_morph *m, const ja_mora *mo, int n, char *out, size_t cap)
 {
+    static const struct { uint8_t slot; char letter; } endings[] = {
+        {JA_a, 'a'}, {JA_i, 'i'}, {JA_u, 'u'}, {JA_e, 'e'}, {JA_o, 'o'},
+        {JA_w, 'w'}, {JA_d, 'd'}, {JA_g, 'g'}, {JA_n, 'n'}, {JA_m, 'm'},
+        {JA_k, 'k'}, {JA_r, 'r'}, {JA_t, 't'}, {JA_y, 'y'}
+    };
     out[0] = 0;
     if (tag_starts(m, 'P') && !tag_is(m, "Pn")) {
         size_t o = 0;
         for (int i = 0; i < n && o + 3 < cap; i++) {
             for (int k = 0; k < mo[i].nph && o + 2 < cap; k++) {
                 int16_t p = mo[i].ph[k];
-                char c = p == ids->a ? 'a' : p == ids->i ? 'i' : p == ids->u ? 'u' : p == ids->e ? 'e' :
-                         p == ids->o ? 'o' : p == ids->w ? 'w' : p == ids->d ? 'd' : p == ids->g ? 'g' :
-                         p == ids->n ? 'n' : p == ids->m ? 'm' : p == ids->k ? 'k' : p == ids->r ? 'r' :
-                         p == ids->t ? 't' : p == ids->y ? 'y' : '?';
-                out[o++] = c;
+                char letter = '?';
+                for (size_t j = 0; j < sizeof endings / sizeof endings[0]; j++) {
+                    if (p == ids->ph[endings[j].slot]) {
+                        letter = endings[j].letter;
+                        break;
+                    }
+                }
+                out[o++] = letter;
             }
         }
         out[o] = 0;

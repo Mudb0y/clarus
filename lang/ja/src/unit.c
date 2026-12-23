@@ -385,8 +385,12 @@ static int build(clarus_lang_state *st, work *w, const clarus_unit_in *in, claru
                 /* the vowel of the syllable becomes long */
                 clarus_phone *ph = &s->phone[s->nphone - 1];
                 int16_t v = (int16_t)ph->ph;
-                ph->ph = (uint16_t)(v == ids->a ? ids->A : v == ids->i ? ids->I : v == ids->u ? ids->U :
-                                    v == ids->e ? ids->E : v == ids->o ? ids->O : v);
+                for (unsigned j = JA_a; j <= JA_o; j++) {
+                    if (v == ids->ph[j]) {
+                        ph->ph = (uint16_t)ids->ph[JA_A + (j - JA_a)];
+                        break;
+                    }
+                }
             } else {
                 for (int q = 0; q < mo->nph; q++) {
                     int pn = clarus_stretch_add_phone(s);

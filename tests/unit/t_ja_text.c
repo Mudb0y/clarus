@@ -193,6 +193,45 @@ static void readings(void)
     CHECK(ok && !m.pron && !m.npron && m.atype == 1);
 }
 
+/* A small glide joins the preceding i-row mora. Affricates keep their
+   own palatal sound and supply just the stop when doubled. */
+static void kana(void)
+{
+    ja_ids ids;
+    ja_mora m[8];
+    int rc = ja_ids_open(&L, &ids);
+    CHECK_EQ(rc, 0);
+    if (rc)
+        return;
+
+    const uint32_t glides[] = { u'き', u'ゃ', u'ッ', u'チ', u'ュ', u'ー', u'ン', u'ッ' };
+    int n = ja_kana_morae(&ids, glides, 8, m, 8);
+    CHECK_EQ(n, 6);
+    if (n != 6)
+        return;
+    CHECK_EQ(ja_morae_close(&ids, m, n), 5);
+    CHECK(m[0].nph == 3 && m[0].ph[0] == ids.ph[JA_k] && m[0].ph[1] == ids.ph[JA_y] &&
+          m[0].ph[2] == ids.ph[JA_a]);
+    CHECK(m[1].kind == JA_MORA_Q && m[1].nph == 1 && m[1].ph[0] == ids.ph[JA_t]);
+    CHECK(m[2].nph == 2 && m[2].ph[0] == ids.ph[JA_tS] && m[2].ph[1] == ids.ph[JA_u]);
+    CHECK(m[3].kind == JA_MORA_LONG);
+    CHECK(m[4].kind == JA_MORA_N && m[4].nph == 1 && m[4].ph[0] == ids.ph[JA_N]);
+
+    /* A small vowel replaces u in fu, stays separate after ku, and
+       takes two output slots for the special ye reading. */
+    const uint32_t small[] = { u'フ', u'ァ', u'ク', u'ァ', u'ヤ', u'ェ' };
+    n = ja_kana_morae(&ids, small, 6, m, 8);
+    CHECK_EQ(n, 5);
+    if (n != 5)
+        return;
+    CHECK(m[0].nph == 2 && m[0].ph[0] == ids.ph[JA_f] && m[0].ph[1] == ids.ph[JA_a]);
+    CHECK(m[1].nph == 2 && m[1].ph[0] == ids.ph[JA_k] && m[1].ph[1] == ids.ph[JA_u]);
+    CHECK(m[2].nph == 1 && m[2].ph[0] == ids.ph[JA_a]);
+    CHECK(m[3].nph == 1 && m[3].ph[0] == ids.ph[JA_i]);
+    CHECK(m[4].nph == 1 && m[4].ph[0] == ids.ph[JA_e]);
+    CHECK_EQ(ja_kana_morae(&ids, small, 6, m, 4), CLARUS_E_LIMIT);
+}
+
 int main(void)
 {
     lang = clarus_lang_find(0x00080000);
@@ -219,6 +258,7 @@ int main(void)
     DEC(2, "\x1B$B$\"\x1B(Bx", "U+3042 U+0078");
 
     readings();
+    kana();
     int n = cases("lang/jajp/cases/report.tsv");
     CHECK(n > 0);
     printf("t_ja_text: %d cases\n", n);

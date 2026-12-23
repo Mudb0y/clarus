@@ -239,6 +239,23 @@ against the installed archive. A Finnish-only archive and the two
 all-language archives produced the same 39,468 samples for a Finnish
 sentence containing a number.
 
+#### Japanese morae
+
+The [kana table](../lang/ja/src/kana.c) groups each row by onset
+and vowel. Hiragana uses the same rows after conversion to katakana.
+A small kana carries a flag so the following glide or vowel can
+combine with the preceding sound. The table stores phoneme slots.
+Opening the language resolves each name once in the inventory.
+This replaced searches for kana and consonants and removed 30
+relative relocations. The shared library went from 8,319,576 to 8,317,624 bytes.
+
+The previous and new converters agreed before and after resolving
+doubled consonants on 1,005,136 probes, including every triple
+in U+30A0 through U+30FF, and on all 425,189 dictionary analyses
+using both UTF-8 and compact readings. The [Japanese tests](../tests/unit/t_ja_text.c)
+cover glides, doubled affricates, long marks, independent and fused
+small vowels, and a two-mora reading with just one slot left.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline
