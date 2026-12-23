@@ -200,7 +200,9 @@ enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler h
 #define CLARUS_LEGACY_TREES 1
 #endif
 
-enum { CLM_SOURCE_FUSED = 1, CLM_SOURCE_EXPECTED = 2 };
+/* Nonzero row sources are confined to host tools. Value 1 was used
+   for fused binary programs before format 5. */
+enum { CLM_SOURCE_EXPECTED = 2, CLM_SOURCE_IMPORTED = 3 };
 
 typedef struct clm_out {
     uint32_t name;          /* in CLM_T_STR                                                       */

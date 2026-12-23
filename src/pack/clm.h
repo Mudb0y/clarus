@@ -2,7 +2,7 @@
  * pack/clm.h -- the model container and its evaluator.
  *
  * The compiler binds editable rules to layouts and writes model/<name> sections.
- * The reference path also accepts .clm sources. See docs/FORMATS.md for both.
+ * Host tools can also import historical files. See docs/FORMATS.md.
  *
  *   uses    the features the model reads, by set and by NAME. The compiler binds each name to
  *           its position in the engine's list of that set (model/feat_schema.h) and refuses a
@@ -10,9 +10,6 @@
  *   vocab   the value domain of a categorical feature (sounds, positions, accent values ...)
  *   set     a named subset of a vocabulary for membership tests
  *   rows    ordered, prefix-sharing conditions with integer or record answers
- *   tree    a decision tree over one feature set, grown to purity. A node tests
- *           "feature in set", "feature < threshold" or "feature is value"; a leaf is an integer
- *           or a record.
  *   record  a pooled row of 16-bit values (identical rows are stored once)
  *   shape   an ordered list of time forms: where the points of a record go in time
  *   form    an integer closed form with fixed primitives and fitted coefficients
@@ -26,8 +23,7 @@
  * A compiled model is one block of little-endian tables with no pointer in it
  * (pack/clm_int.h; docs/FORMATS.md has it in full). clarus_clm_open reads all of it once and
  * refuses a block that is not what the compiler writes; after that no feature vector can make
- * the evaluator read outside the block or fail to finish: a tree is stored in pre-order and
- * every step of a walk goes forward.
+ * the evaluator read outside the block or fail to finish. Ordered rows advance only forward.
  *
  * Layer 1.
  */
@@ -36,8 +32,8 @@
 
 #include "base/base.h"
 
-#define CLARUS_CLM_FORMAT_V1 1u     /* fixed 12-byte nodes; still read                              */
-#define CLARUS_CLM_FORMAT_V2 2u     /* tree bytecode; still read, leaf numbers found the slow way   */
+#define CLARUS_CLM_FORMAT_V1 1u     /* legacy fixed 12-byte nodes (host tools)                     */
+#define CLARUS_CLM_FORMAT_V2 2u     /* legacy tree bytecode (host tools)                           */
 #define CLARUS_CLM_FORMAT    3u     /* default: format 2 and the YES table                          */
 #define CLARUS_CLM_FORMAT_INDEXED 4u /* fused rules with bytecode checkpoints                       */
 #define CLARUS_CLM_FORMAT_ROWS 5u    /* ordered guard and answer lists with a sparse block index     */
@@ -90,7 +86,7 @@ uint32_t clarus_clm_feat_hash(uint32_t seed, int set, int index, const clarus_cl
  * model hands it vectors of CLARUS_CLM_POS_MAX values, since no list says how long a vector is.
  *
  * Whatever schema is, the whole blob is checked: its tables lie inside it, every index in it
- * points at something that exists, every tree only goes forward. A blob that fails is refused
+ * points at something that exists, each program has a bounded length. A blob that fails is refused
  * here and the view is left empty. blob must be 4-byte aligned and must stay valid and unchanged
  * while the view is used.
  * 0, CLARUS_E_ARG (null, misaligned) or CLARUS_E_DATA.
@@ -136,7 +132,7 @@ bool clarus_clm_program(const clarus_clm *m, int out, bool timed, clarus_match *
 int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint32_t *offset);
 #endif
 
-/* Evaluates one integer from a rule, tree or keyed table. The optional entry receives
+/* Evaluates one integer from a rule or keyed table. The optional entry receives
    the diagnostic number or table cell (row * columns + column). Returns CLARUS_E_ARG for
    other output types and CLARUS_E_DATA if a table lacks the requested row or column. */
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry);

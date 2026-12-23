@@ -7,9 +7,10 @@
  * the syllable, word and phrase of each segment and its place in them, the voice, and the closing
  * pause.
  *
- * THE MODEL. Two outputs of the model container (pack/clm.h):
+ * Language packs run segment rules. The small fixture packs can also
+ * supply these two outputs through the model container (pack/clm.h).
  *
- *   seg    a tree over the realise features whose leaves are records of a plain pool:
+ *   seg    an ordered map from the realise features to records of a plain pool
  *              n, then for each of the phone's n segments: sound, of, onset
  *          sound is a sound id of the language (never the pause); of is a phoneme id, -1 for
  *          "nothing was noted", -2 for "the sound stands for no phoneme" (CLARUS_OF_INSERTED) or -3
@@ -17,7 +18,7 @@
  *          next bit the `link` of utt.h (the sound is carried into a later word's syllable).
  *          n is 0 for a phone that has no segment of its own: an /h/, which is folded into the
  *          lead of the sound after it and noted there, on that sound, by its onset.
- *   flap   optional: a tree of integers over the same features, predicting whether a flap
+ *   flap   an optional integer output over the same features, predicting whether a flap
  *          originates from /t/ or /d/ based on context when the segment `of` record holds -3.
  *
  * WHAT THE STAGE DOES NOT DO. It sets no time (that is stage D), no set-up (the driver's), no

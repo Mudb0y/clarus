@@ -373,6 +373,7 @@ pub fn main(init: std.process.Init) !void {
     try t.write(t.tmpPath("m-number.clm"), by_number);
     try t.write(t.tmpPath("m-none.clm"), by_none);
     try c.run(&.{&.{ "--dump", a_pack, "--as", "model" }});
+    c.has("legacy text compiles to ordered rows", "rows lead local ms entries 5");
     const depth_bars = c.out;
     try t.write(t.tmpPath("depth-bars.txt"), depth_bars);
     for ([_]Style{ .number, .none }, [_][]const u8{ by_number, by_none }) |style, text| {
@@ -479,6 +480,12 @@ pub fn main(init: std.process.Init) !void {
     try c.runWith("schema-added-before.txt", &.{&.{ "--eval", "m", "--pack", a_pack }}, queries);
     if (c.status != 1) c.t.report("FAIL a pack whose features have moved was evaluated (status {?d})", .{c.status});
     c.has("a pack whose features have moved is not evaluated", "the model does not bind to the feature lists in force");
+
+    const audit = try t.run(&.{ c.datac, "--audit-rules", a_pack }, .{});
+    c.out = audit.stderr;
+    c.status = audit.status;
+    if (c.status != 1) c.t.report("FAIL accepted an imported tree in a release pack", .{});
+    c.has("the audit rejects legacy input even after conversion", "model/m/lead still uses a tree");
 
     // ---- --explain names the entry -------------------------------------------------------------
     // From the text: in the symbols of the model, with the lines of the file.

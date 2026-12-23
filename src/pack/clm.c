@@ -904,7 +904,7 @@ static bool check_outputs(const checker *k)
         case CLM_O_ROWS_INT:
         case CLM_O_ROWS_REC:
 #ifndef CLARUS_HOST_TOOL
-            if (o->source == CLM_SOURCE_EXPECTED)
+            if (o->source != 0)
                 return false;
 #endif
             if (!check_rows(k, o, &code_end, &ordinal))

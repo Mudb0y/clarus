@@ -904,7 +904,6 @@ static void st_node(model *m, int line, outdef *o, char **w, int n, int **pendin
             int test = (*pending)[--*npending];
 
             want = m->node_depth[test] + 1;         /* the branch taken when it does not */
-            m->node[test].no = (uint32_t)at;
         }
     }
     if (malformed && !*broken) {
@@ -1892,18 +1891,7 @@ static void blob_uleb(blob *b, int t, uint32_t v)
     memcpy(blob_add(b, t, n), buf, n);
 }
 
-static uint32_t leaf_len_v2(int32_t v)
-{
-    if (v >= 0 && v < 48)
-        return 1;
-    if (v >= 48 && v < 48 + (0x7D - 0x30) * 256)
-        return 2;
-    if (v >= -32768 && v <= 65535)
-        return 3;
-    return 5;
-}
-
-static void blob_leaf_v2(blob *b, int32_t v)
+static void row_result(blob *b, int32_t v)
 {
     uint8_t buf[5];
     uint32_t n;
@@ -2192,12 +2180,12 @@ static void write_rows(blob *b, const model *m, const outdef *o, const uint32_t 
 {
     const dc_select *s = o->select;
     if (!s) {
-        /* Isolated rule tests can supply expectations for the other
-           outputs. Mark them in the pack so audits reject this input. */
+        /* Literal test rows, expected answers and legacy imports all use
+           the same guard/result stream. No branch targets are needed. */
         for (int i = 0; i < o->nnode; i++) {
             const clm_node *t = m->node + o->first + i;
             if (t->op == CLM_N_LEAF)
-                blob_leaf_v2(b, o->pool ? o->pool->rec[t->arg].index : t->arg);
+                row_result(b, o->pool ? o->pool->rec[t->arg].index : t->arg);
             else
                 row_test(b, t->op, t->feat, t->arg, set_remap);
         }
@@ -2211,7 +2199,7 @@ static void write_rows(blob *b, const model *m, const outdef *o, const uint32_t 
             row_test(b, (unsigned)t->op, (unsigned)t->pos, t->arg, set_remap);
         }
         int32_t value = s->result == DC_RECORD ? o->pool->rec[row->result].index : (int32_t)row->result;
-        blob_leaf_v2(b, value);
+        row_result(b, value);
         prefix = row->n ? row->n - 1u : 0;
     }
 }
@@ -2266,10 +2254,10 @@ static uint8_t *write_model(model *m, size_t *size)
     uint8_t *out;
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
-    bool rows = m->inline_rows;
+    bool rows = false;
 
     for (int i = 0; i < m->nout; i++)
-        if ((m->out[i].select && m->out[i].select->fused) || (m->f->expected && unbound(m->out + i)))
+        if ((m->out[i].select && m->out[i].select->fused) || unbound(m->out + i))
             rows = true;
     memset(&b, 0, sizeof b);
     write_records(m, &b);
@@ -2500,13 +2488,10 @@ static uint8_t *write_model(model *m, size_t *size)
     if (m->nstep > 0)
         memcpy(blob_add(&b, CLM_T_STEP, (uint32_t)m->nstep), m->step, (size_t)m->nstep * sizeof *m->step);
 
-    /* Emit programs in output order. Ordered rows store their starting ordinal in
-       the field that holds a tree's byte count in the reference format. */
+    /* Store both the byte offset and the token ordinal for the row index. */
     {
-        uint32_t *tree_off = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_off);
-        uint32_t *tree_len = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_len);
-        uint32_t *sub_len = NULL, *sub_leaves = NULL;
-        int sub_cap = 0;
+        uint32_t *row_off = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *row_off);
+        uint32_t *row_start = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *row_start);
         uint32_t ordinal = 0;
 
         for (int i = 0; i < m->nout; i++) {
@@ -2514,66 +2499,14 @@ static uint8_t *write_model(model *m, size_t *size)
 
             if (o->what != OUT_TREE || o->setting || o->accent || (o->select && !o->select->fused))
                 continue;
-            if (rows) {
-                tree_off[i] = b.n[CLM_T_NODE];
-                tree_len[i] = ordinal;
-                write_rows(&b, m, o, set_remap);
-                uint32_t before = clm_row_words(ordinal);
-                ordinal += 2u * (uint32_t)o->nleaf - 1u;
-                if (o->select)
-                    o->select->program_bytes = b.n[CLM_T_NODE] - tree_off[i] + 4u * (clm_row_words(ordinal) - before);
-                continue;
-            }
-            for (int k = o->first; k < o->first + o->nnode; k++) {
-                if (m->node[k].op == CLM_N_IN)
-                    m->node[k].arg = (int32_t)set_remap[m->node[k].arg];
-                else if (m->node[k].op == CLM_N_LEAF && o->type == CLM_O_TREE_REC)
-                    m->node[k].arg = o->pool->rec[m->node[k].arg].index;
-            }
-            if (o->nnode > sub_cap) {
-                sub_cap = o->nnode;
-                sub_len = dc_grow(sub_len, (size_t)sub_cap * sizeof *sub_len);
-                sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
-            }
-            for (int k = o->nnode - 1; k >= 0; k--) {
-                const clm_node *nd = &m->node[o->first + k];
-
-                if (nd->op == CLM_N_LEAF) {
-                    sub_len[k] = leaf_len_v2(nd->arg);
-                    sub_leaves[k] = 1;
-                } else {
-                    uint32_t yes_bytes = sub_len[k + 1];
-                    uint32_t no_bytes = sub_len[nd->no - (uint32_t)o->first];
-                    uint32_t arg_enc = nd->op == CLM_N_IN ? (uint32_t)nd->arg : clm_zz_encode(nd->arg);
-                    uint32_t hdr_bytes = (nd->feat < 31 ? 1u : 2u) + uleb_len(arg_enc) + uleb_len(yes_bytes - 1u);
-
-                    sub_len[k] = hdr_bytes + yes_bytes + no_bytes;
-                    sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
-                }
-            }
-            tree_off[i] = b.n[CLM_T_NODE];
-            for (int k = 0; k < o->nnode; k++) {
-                const clm_node *nd = &m->node[o->first + k];
-
-                if (nd->op == CLM_N_LEAF) {
-                    blob_leaf_v2(&b, nd->arg);
-                } else {
-                    uint32_t yes_bytes = sub_len[k + 1];
-                    uint32_t arg_enc = nd->op == CLM_N_IN ? (uint32_t)nd->arg : clm_zz_encode(nd->arg);
-                    uint8_t b0 = (uint8_t)(0x80u | (((unsigned)nd->op - 1u) << 5) | (nd->feat < 31 ? (unsigned)nd->feat : 31u));
-
-                    *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = b0;
-                    if (nd->feat >= 31)
-                        *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = (uint8_t)nd->feat;
-                    blob_uleb(&b, CLM_T_NODE, arg_enc);
-                    blob_uleb(&b, CLM_T_NODE, yes_bytes - 1u);
-                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
-                }
-            }
-            tree_len[i] = b.n[CLM_T_NODE] - tree_off[i];
+            row_off[i] = b.n[CLM_T_NODE];
+            row_start[i] = ordinal;
+            write_rows(&b, m, o, set_remap);
+            uint32_t before = clm_row_words(ordinal);
+            ordinal += 2u * (uint32_t)o->nleaf - 1u;
+            if (o->select)
+                o->select->program_bytes = b.n[CLM_T_NODE] - row_off[i] + 4u * (clm_row_words(ordinal) - before);
         }
-        free(sub_len);
-        free(sub_leaves);
         if (rows) {
             uint32_t words = clm_row_words(ordinal);
             uint8_t *index = blob_add(&b, CLM_T_YES, words);
@@ -2649,16 +2582,15 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->b = 0;
                 eo->c = 1;
             } else if (o->what == OUT_TREE) {
-                eo->type = (uint8_t)o->type;
+                eo->type = o->type == CLM_O_TREE_REC ? CLM_O_ROWS_REC : CLM_O_ROWS_INT;
                 eo->set = (uint8_t)o->set;
-                eo->a = tree_off[i];
-                eo->b = tree_len[i];
+                eo->a = row_off[i];
+                eo->b = row_start[i];
                 eo->c = (uint32_t)o->nleaf;
-                if (rows) {
-                    eo->type = o->type == CLM_O_TREE_REC ? CLM_O_ROWS_REC : CLM_O_ROWS_INT;
-                    if (!o->select && m->f->expected)
-                        eo->source = CLM_SOURCE_EXPECTED;
-                }
+                if (!o->select && m->f->expected)
+                    eo->source = CLM_SOURCE_EXPECTED;
+                else if (!o->select && !m->inline_rows && !m->layout)
+                    eo->source = CLM_SOURCE_IMPORTED;
             } else if (o->what == OUT_TABLE) {
                 eo->type = CLM_O_TABLE;
                 eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;

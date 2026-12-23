@@ -9,8 +9,8 @@
 //! two files merged and sorted, a table of five hundred rows given out of order.
 //!
 //! A model cannot be printed back as its text (a compiled model holds no names of sets or
-//! records), so it is read back by what it answers: a generated tree of 64 leaves, a chain of 50
-//! records, a table of 200 cells, forms and shapes are compiled and every leaf, record, cell and
+//! records), so it is read back by what it answers: an ordered list of 64 results, a map of 50
+//! records, a table of 200 cells, forms and shapes are compiled and every row, record, cell and
 //! time form is asked for through --eval and must be what the generator put there.
 //!
 //! Then: compiling twice gives the same bytes; --embed writes the same bytes as a C array; the
@@ -152,7 +152,7 @@ pub fn main(init: std.process.Init) !void {
     const schema = t.tmpPath("schema.txt");
     try t.write(schema, "local x int\nlocal y int\n");
     const model = try generateModel(&t);
-    try t.write(t.fmt("{s}/big.clm", .{g}), model.text);
+    try t.write(t.fmt("{s}/big.rules", .{g}), model.text);
     try t.write(t.tmpPath("q.txt"), model.queries);
     try t.write(t.tmpPath("qwant.txt"), model.want);
     const model_pack = t.tmpPath("model.pack");
@@ -494,7 +494,7 @@ fn generate(t: *harness.Test) ![]const File {
 // ---- the generated model ----------------------------------------------------------------------------
 
 const Model = struct {
-    /// big.clm.
+    /// big.rules.
     text: []const u8,
     /// What --eval is asked, a question a line.
     queries: []const u8,
@@ -515,24 +515,6 @@ const ModelWriter = struct {
     fn ask(m: *ModelWriter, comptime question: []const u8, qargs: anytype, comptime answer: []const u8, aargs: anytype) !void {
         try m.queries.print(m.arena, question ++ "\n", qargs);
         try m.want.print(m.arena, answer ++ "\n", aargs);
-    }
-
-    fn bars(m: *ModelWriter, depth: usize) ![]const u8 {
-        var b: Text = .empty;
-        try b.appendSlice(m.arena, "   ");
-        for (0..depth) |_| try b.appendSlice(m.arena, " |");
-        return b.items;
-    }
-
-    /// A balanced tree over x: leaf i answers for 10 i <= x < 10 (i + 1); the first and last are
-    /// open.
-    fn tree(m: *ModelWriter, lo: i64, hi: i64, depth: usize) std.mem.Allocator.Error!void {
-        const b = try m.bars(depth);
-        if (lo == hi) return m.line("{s} = {d}", .{ b, leafval(lo) });
-        const mid = @divTrunc(lo + hi + 1, 2);
-        try m.line("{s} ? x < {d}", .{ b, mid * 10 });
-        try m.tree(lo, mid - 1, depth + 1);
-        try m.tree(mid, hi, depth + 1);
     }
 };
 
@@ -555,8 +537,12 @@ fn generateModel(t: *harness.Test) !Model {
     const ncol = 10;
     try m.line("uses local x int\nuses local y int", .{});
 
-    try m.line("tree leaves local int", .{});
-    try m.tree(0, nleaf - 1, 0);
+    try m.line("rows leaves local int", .{});
+    for (0..nleaf - 1) |iu| {
+        const i: i64 = @intCast(iu);
+        try m.line("    {d} x<{d} -> {d}", .{ i, (i + 1) * 10, leafval(i) });
+    }
+    try m.line("    {d} -> {d}", .{ nleaf - 1, leafval(nleaf - 1) });
     try m.line("end", .{});
     for (0..nleaf) |iu| {
         const i: i64 = @intCast(iu);
@@ -581,13 +567,12 @@ fn generateModel(t: *harness.Test) !Model {
         rec[iu] = row.items;
         try m.line("    rec r{d} {s}", .{ i, row.items });
     }
-    try m.line("end\ntree chain local record recs", .{});
+    try m.line("end\nrows chain local record recs", .{});
     for (0..nrec) |iu| {
         const i: i64 = @intCast(iu);
-        try m.line("{s} ? y is {d}", .{ try m.bars(iu), i * 3 - 60 });
-        try m.line("{s} = r{d}", .{ try m.bars(iu + 1), i });
+        try m.line("    {d} y={d} -> r{d}", .{ i, i * 3 - 60, i });
     }
-    try m.line("{s} = r{d}\nend", .{ try m.bars(nrec), nrec });
+    try m.line("    {d} -> r{d}\nend", .{ nrec, nrec });
     for (0..nrec) |iu| {
         const i: i64 = @intCast(iu);
         try m.ask("chain y={d} x={d}", .{ i * 3 - 60, i }, "= {s} @{d}", .{ rec[iu], i });
@@ -659,11 +644,11 @@ fn generateModel(t: *harness.Test) !Model {
             try m.ask("look $0={d}", .{v}, "! CLARUS_E_DATA", .{});
     }
 
-    // shapes: the pool that holds them, a tree that names its record, and their times
+    // shapes: the pool that holds them, a map that names its record, and their times
     try m.line("shape eight S S+7 S>B@1/2 B>S@1/2 A>NB@3/8-2 B>A@99/100 YS>YB@1/3+1 B-40", .{});
     try m.line("shape one R>S@2/5", .{});
     try m.line("pool marks shaped\n    rec all eight 1 2 3 4 5 6 7 8\n    rec single one -9\nend", .{});
-    try m.line("tree F2 local record marks track\n    ? x < 0\n    | = single\n    | = all\nend", .{});
+    try m.line("rows F2 local record marks track\n    0 x<0 -> single\n    1 -> all\nend", .{});
     for (0..40) |ku| {
         const k: i64 = @intCast(ku);
         const s = k * 13 - 100;
