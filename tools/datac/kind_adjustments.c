@@ -548,23 +548,12 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
 
 static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
 {
-    unsigned i = 0;
-    while (i < s->header.terms) {
-        const dc_predicate *p = s->tests + i;
-        if (!strcmp(p->name, t.name) && p->op == t.op && p->arg == t.arg &&
-            p->n == t.n && (!t.n || !memcmp(p->members, t.members, (size_t)t.n * sizeof *t.members)))
-            break;
-        i++;
-    }
+    unsigned i = dc_select_test(s, &t, false);
     if (i == CLM_EXT_SIGN || row->n == CLM_STREAM)
         return false;
     for (unsigned j = 0; j < row->n; j++)
         if ((row->ops[j] & DC_TEST_ID) == i)
             return false;
-    if (i == s->header.terms) {
-        dc_select_test_space(s, i);
-        s->tests[s->header.terms++] = t;
-    }
     row->ops[row->n++] = (uint16_t)(i | (yes ? 0 : DC_NEGATE));
     return true;
 }

@@ -99,6 +99,7 @@ typedef struct dc_select {
     } header;
     unsigned test_cap, rule_cap, program_bytes;
     dc_predicate *tests;
+    uint16_t *test_index;            /* open addressing, ID + 1 in order of first use */
     dc_clause *rules, *traces;
     uint16_t *ref_test;
     int32_t *expected;                 /* indexed by diagnostic entry during verification */
@@ -147,7 +148,7 @@ bool dc_placement_action(dc_action *a, const dc_span *spans, char **words, int n
 void dc_explain_placement(int base, const clarus_clm_tform *form);
 enum dc_section_kind dc_timing_section(const char *name);
 int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section);
-void dc_select_test_space(dc_select *s, unsigned id);
+unsigned dc_select_test(dc_select *s, const dc_predicate *t, bool diagnostic);
 bool dc_select_prepare(clarus_datac *dc, dc_select *s);
 void dc_select_order(dc_select *s, const uint32_t *set_remap);
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry);

@@ -317,18 +317,90 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r, projectio
     return true;
 }
 
-/* Keep small programs small. The arena frees earlier buffers
-   with the rest of the language when compilation finishes. */
-void dc_select_test_space(dc_select *s, unsigned id)
+/* Source tests are keyed by name. After binding, diagnostic tests
+   use feature positions. A singleton and an equality must probe the
+   same slots, though we only reuse them in one direction below. */
+static unsigned test_hash(const dc_predicate *t, bool diagnostic)
 {
-    if (id < s->test_cap)
-        return;
-    unsigned cap = s->test_cap ? 2 * s->test_cap : 8;
-    dc_predicate *tests = clarus_datac_alloc(s->dc, (size_t)cap * sizeof *tests);
-    if (s->test_cap)
-        memcpy(tests, s->tests, (size_t)s->test_cap * sizeof *tests);
-    s->tests = tests;
-    s->test_cap = cap;
+    uint32_t h = 0;
+    if (diagnostic)
+        h = (uint32_t)t->pos;
+    else
+        for (const char *p = t->name; *p; p++)
+            h = h * 33 + (unsigned char)*p;
+    if (t->op == CLM_N_IN) {
+        for (int i = 0; i < t->n; i++)
+            h = (h ^ (uint32_t)t->members[i]) * 16777619u;
+    } else {
+        h = (h ^ (uint32_t)t->arg) * 16777619u;
+    }
+    return h ^ (h >> 16);
+}
+
+static bool same_test(const dc_predicate *p, const dc_predicate *t, bool diagnostic)
+{
+    if (diagnostic) {
+        if (p->pos != t->pos)
+            return false;
+        /* A source equality may also supply a measured singleton. */
+        if (t->op == CLM_N_IN && t->n == 1 && p->op == CLM_N_EQ)
+            return p->arg == t->members[0];
+    } else if (p->arg != t->arg || strcmp(p->name, t->name)) {
+        return false;
+    }
+    if (p->op != t->op)
+        return false;
+    if (t->op != CLM_N_IN)
+        return p->arg == t->arg;
+    return p->n == t->n && !memcmp(p->members, t->members, (size_t)t->n * sizeof *t->members);
+}
+
+static void index_tests(dc_select *s, unsigned count, bool diagnostic)
+{
+    unsigned mask = 2 * s->test_cap - 1;
+    memset(s->test_index, 0, (size_t)(mask + 1) * sizeof *s->test_index);
+    for (unsigned i = 0; i < count; i++) {
+        unsigned k = test_hash(s->tests + i, diagnostic) & mask;
+        while (s->test_index[k])
+            k = (k + 1) & mask;
+        s->test_index[k] = (uint16_t)(i + 1);
+    }
+}
+
+unsigned dc_select_test(dc_select *s, const dc_predicate *t, bool diagnostic)
+{
+    uint16_t *count = diagnostic ? &s->header.total : &s->header.terms;
+    unsigned hash = test_hash(t, diagnostic);
+    unsigned mask = 2 * s->test_cap - 1;
+    unsigned k = hash & mask;
+    if (*count) {
+        while (s->test_index[k]) {
+            unsigned id = s->test_index[k] - 1u;
+            if (same_test(s->tests + id, t, diagnostic))
+                return id;
+            k = (k + 1) & mask;
+        }
+    }
+    if (*count == CLM_EXT_SIGN)
+        return CLM_EXT_SIGN;
+    if (*count == s->test_cap) {
+        unsigned cap = s->test_cap ? 2 * s->test_cap : 8;
+        dc_predicate *tests = clarus_datac_alloc(s->dc, (size_t)cap * sizeof *tests);
+        if (*count)
+            memcpy(tests, s->tests, (size_t)*count * sizeof *tests);
+        s->tests = tests;
+        s->test_cap = cap;
+        s->test_index = clarus_datac_alloc(s->dc, 2 * cap * sizeof *s->test_index);
+        index_tests(s, *count, diagnostic);
+        mask = 2 * cap - 1;
+        k = hash & mask;
+        while (s->test_index[k])
+            k = (k + 1) & mask;
+    }
+    unsigned id = (*count)++;
+    s->test_index[k] = (uint16_t)(id + 1);
+    s->tests[id] = *t;
+    return id;
 }
 
 /* Source predicates drive synthesis. Append distinct reference tests
@@ -346,6 +418,8 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
     unsigned depth = 0;
     unsigned entry = 0;
     s->header.total = s->header.terms;
+    if (s->test_cap)
+        index_tests(s, s->header.total, true);
     s->header.traces = s->nentry <= UINT8_MAX ? (uint8_t)s->nentry : 0;
     s->traces = clarus_datac_alloc(dc, (size_t)s->nentry * sizeof *s->traces);
     if (dc->check)
@@ -369,27 +443,9 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
         int upper = (s->result == DC_COUNT || s->result == DC_DURATION || dc_ranked(s)) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
         if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > upper))
             return false;
-        unsigned id = 0;
-        for (; id < s->header.total; id++) {
-            const dc_predicate *p = s->tests + id;
-            if (p->pos != t->pos)
-                continue;
-            /* Source names for individual sounds compile to equality.
-               Measurements can spell the same test as a singleton set. */
-            if (t->op == CLM_N_IN && t->n == 1 && p->op == CLM_N_EQ && p->arg == t->members[0])
-                break;
-            if (p->op != t->op)
-                continue;
-            if (t->op == CLM_N_IN ? (p->n == t->n && !memcmp(p->members, t->members,
-                                      (size_t)t->n * sizeof *t->members)) : p->arg == t->arg)
-                break;
-        }
+        unsigned id = dc_select_test(s, t, true);
         if (id == CLM_EXT_SIGN)
             return false;
-        if (id == s->header.total) {
-            dc_select_test_space(s, id);
-            s->tests[s->header.total++] = *t;
-        }
         s->ref_test[i] = (uint16_t)id;
         /* Tagged traces drop exactly one condition per entry. Keep
            repeated conditions there so every drop remains implicit. */
