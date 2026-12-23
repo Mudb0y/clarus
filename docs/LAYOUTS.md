@@ -1571,6 +1571,23 @@ Warm speech went from 5.56 to 5.35 ms. Anonymous memory fell from
 19,796 to 11,544 KiB after opening and from 21,308 to 13,056 KiB
 after speech.
 
+The [kana ending filter](FORMATS.md#31-embedded-language-families)
+can recover 307,404 characters in 153,660 analyses directly from
+the spelling. For example, the last two characters of 食べる supply
+ベル in the reading タベル. In an isolated LZMA trial the previous
+reading stream took 262,563 bytes. Keeping the last complete reading
+and copying matching endings took 239,906. Reusing the last two
+stem characters in 48,832 readings reduced that to 223,240 bytes.
+A trial reusing up to four characters instead took 227 KB. The reader
+needs 32 KiB of temporary pair storage. All 425,189 analyses still
+matched the standalone text.
+
+Against `8c28d13` the stored family saved 39,727 bytes and the library
+fell from 8,942,456 to 8,904,056 bytes. Across 11 paired rounds pinned
+to one CPU, Japanese first use rose from 336.8 to 354.1 ms, and warm
+speech from 5.67 to 5.69 ms over 18 utterances per process. Anonymous
+memory after opening went from 8,728 to 8,732 KiB.
+
 For comparison, compressing just the three original accent streams
 together took 205,394 bytes. Grouping each stream by class took
 171,046. Joining the fields into a dictionary and grouping its indices

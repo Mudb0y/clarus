@@ -1403,6 +1403,109 @@ static bool packed_starts(uint32_t *next, const uint8_t *map, const uint8_t *end
     return !rows && cursor == end;
 }
 
+/* Spelling and reading rows advance together. Reconstruct only the
+   current spelling, retaining its prefix between adjacent rows. */
+struct kana_reader {
+    const uint8_t *cursor, *end;
+    uint16_t word[SORTED_MAX];
+    unsigned block_mask, letters;
+    uint8_t last[31];
+    unsigned length;
+    clarus_kana_pairs recent[KANA_BUCKETS];
+};
+
+static bool kana_start(struct kana_reader *k, const uint8_t *src, size_t size,
+                       const uint8_t *dst, size_t raw)
+{
+    size_t off = sizeof(clarus_pk_table);
+    if (size < off + 2 * sizeof(clarus_pk_col) || fl_rd32(src + 4) != 2 ||
+        src[off] != CLARUS_PK_COL_FRONT || src[off + 1] > 6)
+        return false;
+    uint32_t data = fl_rd32(src + off + 8), len = fl_rd32(src + off + 12);
+    if (data > raw || len > raw - data)
+        return false;
+    k->cursor = dst + data;
+    k->end = k->cursor + len;
+    k->block_mask = (1u << src[off + 1]) - 1;
+    return true;
+}
+
+static bool kana_spelling(struct kana_reader *k, uint32_t row)
+{
+    unsigned keep, n;
+    const uint8_t *p = clarus_front_span(&k->cursor, k->end, !(row & k->block_mask),
+                                         k->letters, &keep, &n);
+    if (!p)
+        return false;
+    for (unsigned i = keep; i < n; i++, p += 2)
+        k->word[i] = (uint16_t)((unsigned)p[0] << 8 | p[1]);
+    k->letters = n;
+    return true;
+}
+
+/* Keep a reading prefix, add literal kana and an optional pair
+   reference, then copy the requested ending from the written form. */
+static int kana_reading(struct kana_reader *k, const uint8_t **cursor, const uint8_t *end,
+                        const uint8_t **reading, size_t *len)
+{
+    const uint8_t *p = *cursor;
+    if (p == end || *p < 128)
+        return CLARUS_E_DATA;
+    unsigned head = *p++;
+    if (head == 255) {
+        *cursor = p;
+        return CLARUS_E_OK;
+    }
+    unsigned n = (head - 128u) >> 3, ending = head & 7;
+    if (head == 254) {
+        if (end - p < 2)
+            return CLARUS_E_DATA;
+        n = *p++;
+        ending = *p++;
+    }
+    if (n > k->length)
+        return CLARUS_E_DATA;
+    unsigned cut = k->letters;
+    if (ending == 1) {
+        while (cut && clarus_field_kana(k->word[cut - 1]))
+            cut--;
+    } else if (ending) {
+        if (ending - 1 > cut)
+            return CLARUS_E_DATA;
+        cut -= ending - 1;
+    }
+
+    while (p < end && *p >= 32 && *p < 128) {
+        if (n == sizeof k->last)
+            return CLARUS_E_DATA;
+        k->last[n++] = *p++;
+    }
+    uint16_t *pairs = cut ? k->recent[k->word[cut - 1] % KANA_BUCKETS] : NULL;
+    if (p < end && *p < 128) {
+        if (*p >= KANA_RECENT || !pairs || !pairs[*p] || n + 2 > sizeof k->last)
+            return CLARUS_E_DATA;
+        uint16_t pair = pairs[*p++];
+        k->last[n++] = (uint8_t)(pair >> 8);
+        k->last[n++] = (uint8_t)pair;
+    }
+    if (pairs && n >= 2)
+        clarus_remember_kana(pairs, clarus_kana_pair(k->last + n - 2));
+    if (n + k->letters - cut > sizeof k->last)
+        return CLARUS_E_DATA;
+    for (unsigned i = cut; i < k->letters; i++) {
+        uint8_t c = clarus_field_kana(k->word[i]);
+        if (!c)
+            return CLARUS_E_DATA;
+        k->last[n++] = c;
+    }
+    if (!n)
+        return CLARUS_E_DATA;
+    *cursor = p;
+    *reading = k->last;
+    *len = k->length = n;
+    return CLARUS_E_OK;
+}
+
 static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                          uint32_t nrow, const clarus_pk_col *cd,
                          uint8_t *dst, size_t raw_len, struct semipipe_tmp *t)
@@ -1410,6 +1513,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     uint32_t shift = cd->param, bsize;
     uint64_t nblocks;
     uint8_t K, fmode[16];
+    struct kana_reader *kana = NULL;
     uint32_t nent;
     const uint8_t *row_cnt;
     const uint8_t **fp = t->fp, **fend = t->fend;
@@ -1465,8 +1569,10 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     memset(t->fprev_len, 0, sizeof t->fprev_len);
 
     for (uint8_t f = 0; f < K; f++) {
+        if (fmode[f] == FMODE_KANA_ENDING && (cd->mode != CLARUS_PK_COL_ANALYSES || f != 3))
+            return CLARUS_E_DATA;
         if ((!f && packed) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
-            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) {
+            fmode[f] == FMODE_KANA_ENDING || fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) {
             if (fmode[f] == FMODE_GROUPED_TAIL && (f + 1u != K || fmode[0] != FMODE_S16_LE))
                 return CLARUS_E_DATA;
             uint32_t flen;
@@ -1514,8 +1620,9 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
 
     bool compact = cd->mode == CLARUS_PK_COL_ANALYSES;
     if (compact && (!packed || K != 5 || fmode[1] != FMODE_COPY_PREV ||
-                    fmode[2] != FMODE_COST_DELTA || fmode[3] != FMODE_UTF8_PAGE ||
-                    t->page[3] != CLARUS_PK_KANA))
+                    fmode[2] != FMODE_COST_DELTA ||
+                    (fmode[3] != FMODE_KANA_ENDING &&
+                     (fmode[3] != FMODE_UTF8_PAGE || t->page[3] != CLARUS_PK_KANA))))
         return CLARUS_E_DATA;
     if (fmode[K - 1] == FMODE_GROUPED_TAIL) {
         const uint8_t *p = fp[K - 1];
@@ -1553,6 +1660,17 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
     }
 
+    if (compact && fmode[3] == FMODE_KANA_ENDING) {
+        kana = calloc(1, sizeof *kana);
+        if (!kana) {
+            rc = CLARUS_E_NOMEM;
+            goto done;
+        }
+        if (!kana_start(kana, src, enc_len, dst, raw_len)) {
+            rc = CLARUS_E_DATA;
+            goto done;
+        }
+    }
     {
         const uint8_t **cur_p = t->cur_p;
         size_t *cur_n = t->cur_n;
@@ -1564,6 +1682,10 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             size_t rlen = 0;
             uint32_t ulen;
 
+            if (kana && !kana_spelling(kana, r)) {
+                rc = CLARUS_E_DATA;
+                goto done;
+            }
             if ((r & (bsize - 1u)) == 0)
                 fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
             unsigned count = packed ? 1u : row_cnt[r];
@@ -1587,7 +1709,8 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         rc = CLARUS_E_DATA;
                         goto done;
                     }
-                    rc = read_page_field(t, 3, true, &reading, &n);
+                    rc = kana ? kana_reading(kana, &fp[3], fend[3], &reading, &n) :
+                                read_page_field(t, 3, true, &reading, &n);
                     if (rc != CLARUS_E_OK)
                         goto done;
                     if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + CLARUS_PK_ANALYSIS + n)) {
@@ -1727,19 +1850,21 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
     }
 
-    if (out_pos != cd->pool_off) {
+    if (out_pos != cd->pool_off || (kana && kana->cursor != kana->end)) {
         rc = CLARUS_E_DATA;
         goto done;
     }
     for (uint8_t f = 0; f < K; f++)
         if ((fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
-             fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) &&
+             fmode[f] == FMODE_KANA_ENDING || fmode[f] == FMODE_UTF8_PAGE ||
+             fmode[f] == FMODE_COST_DELTA) &&
             fp[f] != fend[f]) {
             rc = CLARUS_E_DATA;
             goto done;
         }
 
 done:
+    free(kana);
     free(next);
     free(rowbuf);
     for (uint8_t f = 0; f < K; f++)

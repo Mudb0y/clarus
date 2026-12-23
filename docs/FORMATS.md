@@ -403,6 +403,34 @@ then the shared accent strings. Each string still holds
 A reading outside the page or longer than 31 characters, differing
 context classes or an unrepresentable cost keeps the source layout.
 
+**Kana endings.** With FRONT spellings and ANALYSES values the compiler
+can replace the reading stream with `FMODE_KANA_ENDING` (8). It tries
+this only when all readings use relative katakana bytes 32…127.
+Convert U+3041…U+3096 to katakana by adding 96 when comparing the
+written ending with the reading. The stem is what remains after the
+copied ending is removed.
+
+Read one header per analysis. A 255 means no reading and leaves the
+previous nonempty reading intact. For 128…253 subtract 128, use the
+upper bits as the length to keep from the previous reading and the
+low three bits as the ending code. A 254 introduces two separate
+bytes in that order. Ending code 0 copies nothing, 1 copies the full
+trailing run of written kana and larger values copy the code minus
+one characters. Every copied character must be katakana after
+conversion.
+
+After the retained prefix, append literal bytes 32…127 followed by
+an optional byte 0…3. This selects a recent pair for the last written
+character of the stem. Use the low twelve bits of its original scalar
+to select a bucket. The bucket holds up to four pairs, most recent
+first. After every nonempty reading with a written stem and at least
+two pronounced stem characters, move the last two pronounced stem
+characters to the front, dropping the oldest if necessary. Finally
+append the copied ending. Reject missing pairs, invalid lengths and
+readings outside 1…31 characters. The compiler tests both reading
+streams with the family LZMA settings and checks the chosen result
+against the complete compact table.
+
 **Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
 sections when the first ten matrices all use weights in −32…31. The
 transition matrix, scales, biases, vocabulary and section header remain

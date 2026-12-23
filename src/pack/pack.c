@@ -472,30 +472,16 @@ const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint3
 static int pk_front_block(const uint8_t *s, size_t size, const uint8_t *key, size_t n,
                           uint32_t first, uint32_t stop, bool *prefix)
 {
-    size_t pos = 0;
+    const uint8_t *end = s + size;
     unsigned last = 0, matched = 0;
     for (uint32_t r = first; r < stop; r++) {
-        if (pos == size)
-            return -1;
-        unsigned span = s[pos++], keep = 0, len = span;
-        if (r != first) {
-            if (span == 255) {
-                if (size - pos < 2)
-                    return -1;
-                keep = s[pos++];
-                len = s[pos++];
-            } else {
-                keep = span >> 4;
-                len = span & 15;
-            }
-        }
-        if (keep > last || keep >= len || len > SORTED_MAX || 2u * (len - keep) > size - pos)
-            return -1;
-        if (keep < matched)
+        unsigned keep, len;
+        const uint8_t *suffix = clarus_front_span(&s, end, r == first, last, &keep, &len);
+        if (!suffix || keep < matched)
             return -1;
         if (keep == matched) {
             while (matched < n && matched < len) {
-                const uint8_t *a = s + pos + 2u * (matched - keep), *b = key + 2u * matched;
+                const uint8_t *a = suffix + 2u * (matched - keep), *b = key + 2u * matched;
                 int cmp = a[0] == b[0] ? a[1] - b[1] : a[0] - b[0];
                 if (cmp > 0)
                     return -1;
@@ -509,7 +495,6 @@ static int pk_front_block(const uint8_t *s, size_t size, const uint8_t *key, siz
                 return matched == len ? (int)r : -1;
             }
         }
-        pos += 2u * (len - keep);
         last = len;
     }
     return -1;

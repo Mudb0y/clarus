@@ -1261,7 +1261,12 @@ done:
     return result;
 }
 
-static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
+typedef struct reading_field {
+    size_t mode, length; /* offsets of the mode byte and payload length */
+} reading_field;
+
+static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow,
+                                fbuf *out, reading_field *reading)
 {
     uint32_t *order = NULL;
     bool group = false;
@@ -1506,8 +1511,12 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     fb_put32(out, nent);
     if (!order)
         fb_put_bytes(out, row_cnt, nrow);
+    if (reading && order && K == 5 && fmode[3] == FMODE_UTF8_PAGE)
+        reading->mode = out->len + 3;
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
+        if (f == 3 && reading && reading->mode)
+            reading->length = out->len;
         if ((!f && order) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
             fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) {
             fb_put32(out, (uint32_t)fbufs[f].len);
@@ -1957,7 +1966,7 @@ done:
     return ok;
 }
 
-static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
+static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, reading_field *reading)
 {
     uint32_t nrow, ncol, cells, pool;
     size_t hdr_sz;
@@ -2142,7 +2151,12 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                 goto done;
             stream = sec + cd.data_off;
 
-            if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf)) {
+            reading_field *field = c == 1 && ncol == 2 ? reading : NULL;
+            if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf, field)) {
+                if (field && field->length) {
+                    field->mode += hdr_sz + ncol + pay.len;
+                    field->length += hdr_sz + ncol + pay.len;
+                }
                 cmodes[c] = TCOL_BLOCKED_SEMIPIPE;
                 fb_put_bytes(&pay, sp_buf.data, sp_buf.len);
                 free(sp_buf.data);
@@ -2842,6 +2856,138 @@ fail:
     return NULL;
 }
 
+/* Work from the author's UTF-8 spellings and the independently
+   compiled readings. The runtime decoder gets only compressed keys. */
+static bool encode_kana(const clarus_pk_table *source, size_t source_size,
+                        const clarus_pk_table *table, size_t size, fbuf *out)
+{
+    clarus_kana_pairs *recent = calloc(KANA_BUCKETS, sizeof *recent);
+    const uint8_t *prev = NULL;
+    unsigned last = 0;
+    bool ok = false;
+
+    if (!recent)
+        return false;
+    for (uint32_t r = 0; r < table->nrow; r++) {
+        size_t bytes, len;
+        const uint8_t *key = clarus_pk_table_cell(source, source_size, r, 0, &bytes);
+        const uint8_t *row = clarus_pk_table_cell(table, size, r, 1, &len);
+        uint16_t word[SORTED_MAX];
+        unsigned count = 0;
+        if (!key || !row)
+            goto done;
+        for (size_t p = 0; p < bytes;) {
+            uint32_t cp;
+            p += clarus_utf8_next(key + p, bytes - p, &cp);
+            if (count == SORTED_MAX || cp > UINT16_MAX)
+                goto done;
+            word[count++] = (uint16_t)cp;
+        }
+        unsigned suffix = 0;
+        while (suffix < count && clarus_field_kana(word[count - suffix - 1]))
+            suffix++;
+        for (size_t at = 0; at < len;) {
+            if (len - at < CLARUS_PK_ANALYSIS)
+                goto done;
+            unsigned n = dcf_rd16(row + at) >> CLARUS_PK_CLASS_BITS;
+            at += CLARUS_PK_ANALYSIS;
+            const uint8_t *s = row + at;
+            if (n > len - at)
+                goto done;
+            at += n;
+            if (!n) {
+                fb_put(out, 255);
+                continue;
+            }
+            for (unsigned i = 0; i < n; i++)
+                if (s[i] < 32)
+                    goto done;
+
+            /* Code 1 copies the complete kana ending. Otherwise give
+               the exact number of matching final characters plus one. */
+            unsigned copy = 0, keep = 0;
+            while (copy < suffix && copy < n &&
+                   clarus_field_kana(word[count - copy - 1]) == s[n - copy - 1])
+                copy++;
+            unsigned stem = n - copy;
+            while (keep < stem && keep < last && s[keep] == prev[keep])
+                keep++;
+            unsigned ending = !copy ? 0 : copy == suffix ? 1 : copy + 1;
+            unsigned head = 128 + 8 * keep + ending;
+            if (ending >= 8 || head >= 254) {
+                fb_put(out, 254);
+                fb_put(out, (uint8_t)keep);
+                fb_put(out, (uint8_t)ending);
+            } else {
+                fb_put(out, (uint8_t)head);
+            }
+
+            unsigned pair = KANA_RECENT;
+            if (count > copy && stem >= 2) {
+                uint16_t *list = recent[word[count - copy - 1] % KANA_BUCKETS];
+                uint16_t value = clarus_kana_pair(s + stem - 2);
+                if (stem >= keep + 2)
+                    for (pair = 0; pair < KANA_RECENT && list[pair] != value; pair++)
+                        ;
+                clarus_remember_kana(list, value);
+            }
+            fb_put_bytes(out, s + keep, stem - keep - (pair < KANA_RECENT ? 2 : 0));
+            if (pair < KANA_RECENT)
+                fb_put(out, (uint8_t)pair);
+            prev = s;
+            last = n;
+        }
+    }
+    ok = true;
+
+done:
+    free(recent);
+    return ok;
+}
+
+static size_t stored_size(const uint8_t *data, size_t n)
+{
+    uint8_t *bytes = NULL;
+    size_t size;
+    if (dc_lzma_encode_ex(data, n, 2, 0, &bytes, &size) != 0)
+        return SIZE_MAX;
+    free(bytes);
+    return size;
+}
+
+static void choose_kana(const uint8_t *source, size_t source_size, const uint8_t *small,
+                        size_t size, fbuf *filtered, const reading_field *field)
+{
+    const clarus_pk_table *table = (const clarus_pk_table *)small;
+    const clarus_pk_col *col = (const clarus_pk_col *)(small + table->pool);
+    fbuf kana = { 0 }, trial = { 0 };
+
+    if (!field->length || col[0].mode != CLARUS_PK_COL_FRONT ||
+        col[1].mode != CLARUS_PK_COL_ANALYSES)
+        return;
+    if (!encode_kana((const clarus_pk_table *)source, source_size, table, size, &kana))
+        goto done;
+    size_t start = field->length + 4u;
+    size_t n = dcf_rd32(filtered->data + field->length);
+    if (kana.len >= n || stored_size(kana.data, kana.len) >= stored_size(filtered->data + start, n))
+        goto done;
+    fb_put_bytes(&trial, filtered->data, field->length);
+    trial.data[field->mode] = FMODE_KANA_ENDING;
+    fb_put32(&trial, (uint32_t)kana.len);
+    fb_put_bytes(&trial, kana.data, kana.len);
+    fb_put_bytes(&trial, filtered->data + start + n, filtered->len - start - n);
+    if (verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, (uint32_t)size,
+                             trial.data, trial.len, NULL, 0, NULL, 0)) {
+        free(filtered->data);
+        *filtered = trial;
+        trial.data = NULL;
+    }
+
+done:
+    free(trial.data);
+    free(kana.data);
+}
+
 /* Verify the ordinary filter first. Changing only its output header
    lets the same streams serve the compact dictionary. Require a second
    byte comparison with the independently compiled compact layout before
@@ -2850,12 +2996,13 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
                                 uint8_t **encoded, size_t *encoded_size)
 {
     fbuf filtered = { 0 };
+    reading_field field = { 0 };
     uint8_t *small = NULL;
     uint32_t size = *bytes;
     const clarus_pk_table *t = (const clarus_pk_table *)data;
 
     if (size < sizeof *t || t->ncol < 2 || t->ncol > 3 ||
-        !encode_table_v2(data, size, &filtered) ||
+        !encode_table_v2(data, size, &filtered, readings ? &field : NULL) ||
         !verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, data, size,
                               filtered.data, filtered.len, NULL, 0, NULL, 0))
         goto fail;
@@ -2876,6 +3023,7 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
     if (!verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, size,
                               filtered.data, filtered.len, NULL, 0, NULL, 0))
         goto fail;
+    choose_kana(data, *bytes, small, size, &filtered, &field);
     *encoded = filtered.data;
     *encoded_size = filtered.len;
     *bytes = size;
@@ -3002,7 +3150,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
             cand = CLARUS_PK_CODEC_TABLE_V2;
         } else if (slen >= sizeof(clarus_pk_table) &&
                    dcf_rd32(sec + 8u) == CLARUS_PK_TABLE_V2 &&
-                   encode_table_v2(sec, slen, &tmp)) {
+                   encode_table_v2(sec, slen, &tmp, NULL)) {
             cand = CLARUS_PK_CODEC_TABLE_V2;
         }
 

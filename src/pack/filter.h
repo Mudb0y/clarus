@@ -129,6 +129,35 @@ static inline void clarus_pk_length_starts(const uint8_t *spans, uint32_t rows, 
 /* A row of BMP scalars always fits a single-byte ULEB length. */
 enum { SORTED_MAX = 127 / 3 };
 
+/* In a FRONT column each block starts with a full spelling. On
+   success advance to the following entry and return this suffix. */
+static inline const uint8_t *clarus_front_span(const uint8_t **cursor, const uint8_t *end,
+                                                bool first, unsigned last,
+                                                unsigned *keep, unsigned *length)
+{
+    const uint8_t *p = *cursor;
+    if (p == end)
+        return NULL;
+    unsigned i = 0, n = *p++;
+    if (!first) {
+        if (n == 255) {
+            if (end - p < 2)
+                return NULL;
+            i = *p++;
+            n = *p++;
+        } else {
+            i = n >> 4;
+            n &= 15;
+        }
+    }
+    if (i > last || i >= n || n > SORTED_MAX || 2u * (n - i) > (size_t)(end - p))
+        return NULL;
+    *keep = i;
+    *length = n;
+    *cursor = p + 2u * (n - i);
+    return p;
+}
+
 /* Sorted lists of commonly changed characters, most frequent first.
    A code counts forward within one list, skipping the earlier letters. */
 enum { GAP_COMMON = 512, GAP_MIDDLE = 2048, GAP_LETTERS = 4096 };
@@ -152,11 +181,43 @@ enum {
     FMODE_S16_SPLIT = 4,
     FMODE_GROUPED_TAIL = 5,
     FMODE_UTF8_PAGE = 6,
-    FMODE_COST_DELTA = 7
+    FMODE_COST_DELTA = 7,
+    FMODE_KANA_ENDING = 8
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
 enum { FIELD_PAGE_LIMIT = 126 };
+
+/* Copy an exact kana ending from the spelling, after converting
+   hiragana to katakana. Zero cannot be a relative katakana byte. */
+static inline uint8_t clarus_field_kana(unsigned cp)
+{
+    if (cp >= 0x3041 && cp <= 0x3096)
+        cp += 0x60;
+    return cp >= 0x30a0 && cp <= 0x30ff ? (uint8_t)(cp - 0x3080) : 0;
+}
+
+/* The last character of a stem often has the same two-kana reading
+   in several compounds. Four recently used pairs per bucket, newest
+   first. A collision can only lose an opportunity to abbreviate. */
+enum { KANA_BUCKETS = 4096, KANA_RECENT = 4 };
+typedef uint16_t clarus_kana_pairs[KANA_RECENT];
+
+static inline uint16_t clarus_kana_pair(const uint8_t *s)
+{
+    return (uint16_t)((unsigned)s[0] << 8 | s[1]);
+}
+
+static inline void clarus_remember_kana(clarus_kana_pairs pairs, uint16_t pair)
+{
+    for (unsigned i = 0; i < KANA_RECENT; i++) {
+        uint16_t old = pairs[i];
+        pairs[i] = pair;
+        if (!old || old == pair)
+            break;
+        pair = old;
+    }
+}
 
 /* A grouped dictionary stores the final fields as one string. The first
    field supplies a small nonnegative class number. All split integers

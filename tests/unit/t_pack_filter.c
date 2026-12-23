@@ -1204,6 +1204,82 @@ static void test_utf8_page(void)
     }
 }
 
+static void test_kana_endings(void)
+{
+    /* 日, 日は, 日も, 日もね. Take ニチ literally, then reuse it
+       through a pair, a prefix and an escaped prefix respectively. */
+    static const uint8_t keys[] = {
+        1, 0x65, 0xe5, 0x12, 0x30, 0x6f, 0x12, 0x30, 0x82, 0x23, 0x30, 0x6d
+    };
+    static const uint8_t words[] = {
+        8, 0, 16, 0, 0, 0, 0, 75, 65,
+        9, 0, 24, 0, 0, 0, 0, 75, 65, 79,
+        9, 0, 24, 0, 0, 0, 0, 75, 65, 98,
+        10, 0, 32, 0, 0, 0, 0, 75, 65, 98, 77,
+        0, 0, 2, 0, '|', '|'
+    };
+    static const uint8_t sorted[] = {
+        4, 0, 0, 0, 1, 0, 0, 0, 3, 0,
+        1, 0x12, 0x12, 0x23, 19, 0xe5, 0x65, 0x6f, 0x30, 0x6d, 0x30, 0, 1, 2
+    };
+    static const uint8_t modes[] = {
+        5 | SEMIPIPE_PACKED, 4, 0, 0, 0, FMODE_S16_LE, FMODE_COPY_PREV,
+        FMODE_COST_DELTA, FMODE_KANA_ENDING, FMODE_GROUPED_TAIL
+    };
+    static const uint8_t kana[] = { 128, 75, 65, 129, 0, 145, 254, 3, 2 };
+    enum { FIELDS = 67 + sizeof sorted, MAP = FIELDS + sizeof modes, COST = MAP + 8 + 2 * SEMIPIPE_CODES,
+           PAGE = COST + 8 + 2 * SEMIPIPE_CLASSES, TAIL = PAGE + 4 + sizeof kana };
+    uint8_t cf[TAIL + 20] = { 0 }, raw[120] = { 0 }, out[120];
+
+    put32(raw, 4);
+    put32(raw + 4, 2);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_FRONT;
+    raw[17] = 2;
+    put32(raw + 20, 48);
+    put32(raw + 24, 52);
+    put32(raw + 28, sizeof keys);
+    raw[32] = CLARUS_PK_COL_ANALYSES;
+    raw[33] = 2;
+    put16(raw + 34, 1);
+    put32(raw + 36, 64);
+    put32(raw + 40, 68);
+    put32(raw + 44, sizeof words - 6);
+    memcpy(raw + 52, keys, sizeof keys);
+    memcpy(raw + 68, words, sizeof words);
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 68 + sizeof words);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 48);
+    cf[65] = TCOL_BLOCKED_SORTED;
+    cf[66] = TCOL_BLOCKED_SEMIPIPE;
+    memcpy(cf + 67, sorted, sizeof sorted);
+    memcpy(cf + FIELDS, modes, sizeof modes);
+    put32(cf + MAP, 2 * SEMIPIPE_CODES + 4);
+    put32(cf + COST, 2 * SEMIPIPE_CLASSES + 4);
+    put32(cf + PAGE, sizeof kana);
+    memcpy(cf + PAGE + 4, kana, sizeof kana);
+    put32(cf + TAIL, 16);
+    put16(cf + TAIL + 4, 1);
+    put16(cf + TAIL + 8, 2);
+    cf[TAIL + 10] = cf[TAIL + 11] = '|';
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+
+    /* Missing pair, invalid literal, prefix longer than the previous
+       reading, non-kana ending, short escape, nonexistent pair slot. */
+    static const uint8_t bad[][2] = { { 1, 0 }, { 2, 17 }, { 7, 4 }, { 8, 4 }, { 5, 254 }, { 4, 1 } };
+    for (unsigned i = 0; i < CLARUS_COUNT(bad); i++) {
+        unsigned at = PAGE + 4 + bad[i][0];
+        cf[at] = bad[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[at] = kana[bad[i][0]];
+    }
+}
+
 static void test_grouped_tail(void)
 {
     static const uint8_t words[] = "\0102|-5|x|a" "\0210|3000|y|;2|0|x|a";
@@ -1943,6 +2019,7 @@ int main(void)
     test_feature_tail();
     test_table_v2();
     test_grouped_tail();
+    test_kana_endings();
     test_utf8_page();
     test_sorted();
     test_length_columns();
