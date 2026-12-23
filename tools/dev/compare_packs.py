@@ -78,7 +78,7 @@ def main():
     args = parser.parse_args()
     try:
         compare(packs(args.reference, args.reference_root), packs(args.candidate, args.candidate_root), args.expand_guards)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, struct.error, IndexError) as exc:
         parser.error(str(exc))
 
 

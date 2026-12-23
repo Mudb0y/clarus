@@ -1,0 +1,66 @@
+"""Run with python3 -B tests/tools/test_short_guards.py from the checkout."""
+
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
+from bench_branches import expand_guards
+
+
+def section(short):
+    """Two outputs sharing a block. Hand-encode both sides of the comparison."""
+    data = bytearray(136)
+    data[:4] = b'CLMB'
+    # Sixteen guards followed by seventeen answers. Leave the final
+    # answer in its long form to catch accidental literal rewrites.
+    guards = bytes([224, 255] if short else [131, 0, 191, 35, 125]) * 8
+    block = guards + bytes(range(16))
+    first = block + bytes([125, 1, 0])
+    second = bytes([193, 4, 7, 8])
+    rows = (struct.pack('<IB3xIII', 0, 16, 0, 0, 17) +
+            struct.pack('<IB3xIII', 0, 17, len(first), 33, 2))
+    ints = struct.pack('<i', -777)
+    if short:
+        ints += struct.pack('<BBh', 3, 1, 0) + bytes([0, 3, 0, 0]) * 30 + struct.pack('<BBh', 35, 2, -63)
+    index = struct.pack('<6I', 0, 0, 65536, len(block), 0, 65536)
+    tables = {1: (rows, 2), 2: (first + second, len(first + second)), 3: (bytes(8), 1),
+              11: (ints, len(ints) // 4), 14: (index, 6)}
+    for i in range(15):
+        body, count = tables.get(i, (b'', 0))
+        struct.pack_into('<II', data, 16 + 8 * i, len(data), count)
+        data.extend(body)
+        data.extend(bytes(-len(data) % 4))
+    struct.pack_into('<II', data, 4, 6 if short else 5, len(data))
+    return data
+
+
+class ShortGuards(unittest.TestCase):
+    def test_expansion(self):
+        expected = section(False)
+        self.assertEqual(expand_guards(section(True)), expected)
+        self.assertEqual(expand_guards(expected), expected)
+
+    def test_missing_or_invalid_dictionary(self):
+        data = section(True)
+        offset, = struct.unpack_from('<I', data, 16 + 8 * 11)
+        base = offset + 4  # one ordinary INT before the dictionary
+        # Too few words, unknown opcode, missing set, then a threshold of -64.
+        for field, value in ((20 + 8 * 11, 31), (base + 1, 0), (base + 2, 1), (base + 31 * 4 + 2, 192)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'dictionary|short guard'):
+                damaged = data.copy()
+                damaged[field] = value
+                expand_guards(damaged)
+
+    def test_offsets_checked_before_replacement(self):
+        for table, field in ((1, 28), (1, 32), (14, 12)):
+            data = section(True)
+            offset, = struct.unpack_from('<I', data, 16 + 8 * table)
+            data[offset + field] += 1
+            with self.subTest(table=table, field=field), self.assertRaisesRegex(ValueError, 'offset'):
+                expand_guards(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

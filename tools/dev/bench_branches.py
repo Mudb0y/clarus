@@ -56,11 +56,12 @@ def guard_table(model):
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     if count < 32:
         raise ValueError('missing guard dictionary')
+    sets, = struct.unpack_from('<I', model, 20 + 3 * 8)
     table = []
     for i in range(count - 32, count):
         feature, op, arg = struct.unpack_from('<BBh', model, offset + i * 4)
         value = arg if op == 1 else (arg << 1) ^ (arg >> 15)
-        if op not in (1, 2, 3) or not 0 <= value < 127:
+        if op not in (1, 2, 3) or not 0 <= value < 127 or (op == 1 and arg >= sets):
             raise ValueError('invalid short guard')
         tag = 128 + (op - 1) * 32 + min(feature, 31)
         table.append(bytes([tag, value]) if feature < 31 else bytes([tag, feature, value]))
@@ -93,8 +94,11 @@ def expand_guards(model):
                 if struct.unpack_from('<I', parts[index], block)[0] != r.pos:
                     raise ValueError('inconsistent block offset')
                 struct.pack_into('<I', parts[index], block, len(expanded))
+            # Preserve the exact encoding of answers, even when a shorter
+            # spelling exists. Only the guard references may change.
+            start_pos = r.pos
             op = r.operand()
-            expanded.extend(leaf(op) if isinstance(op, int) else op)
+            expanded.extend(r.data[start_pos:r.pos] if isinstance(op, int) else op)
             ordinal += 1
     if r.pos != len(r.data) or spans[index][1] != 3 * ((ordinal + 31) // 32):
         raise ValueError('inconsistent instruction or index length')
