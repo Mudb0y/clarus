@@ -311,6 +311,7 @@ static bool check_steps(const clm_hdr *h)
     return true;
 }
 
+#ifdef CLARUS_LEGACY_TREES
 /* Validate the bytecode and the entries derived from it. Format 3 numbers
    tests from `base` and checks each count at the end of its "yes" subtree.
    Format 4 checks the checkpoint at every crossed byte boundary. */
@@ -472,6 +473,7 @@ static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
     return true;
 }
 
+#endif
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
 /* A match output references one pooled record by number. Its exact byte
    length excludes the zero pad byte of an odd-sized record. */
@@ -901,6 +903,10 @@ static bool check_outputs(const checker *k)
         switch (o->type) {
         case CLM_O_ROWS_INT:
         case CLM_O_ROWS_REC:
+#ifndef CLARUS_HOST_TOOL
+            if (o->source == CLM_SOURCE_EXPECTED)
+                return false;
+#endif
             if (!check_rows(k, o, &code_end, &ordinal))
                 return false;
             break;
@@ -932,6 +938,7 @@ static bool check_outputs(const checker *k)
                 return false;
             break;
 #endif
+#ifdef CLARUS_LEGACY_TREES
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
             if (h->format == CLARUS_CLM_FORMAT_ROWS || (indexed && o->a != code_end) || !check_tree(k, o, yes_base))
@@ -941,6 +948,7 @@ static bool check_outputs(const checker *k)
             else if (h->format == CLARUS_CLM_FORMAT)
                 yes_base += o->c - 1u;
             break;
+#endif
         case CLM_O_TABLE: {
             const clm_table *t;
 
@@ -1173,7 +1181,11 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
         o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
         return o->c;
 #endif
-    if (clm_rows(o->type) || o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
+#ifdef CLARUS_LEGACY_TREES
+    if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
+        return o->c;
+#endif
+    if (clm_rows(o->type))
         return o->c;
     if (o->type == CLM_O_TABLE) {
         const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + o->a;
@@ -1270,6 +1282,7 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     }
 }
 
+#ifdef CLARUS_LEGACY_TREES
 /* Format 3: where the run of tree output o begins in CLM_T_YES (clm_int.h): the tests of the
    trees before it, which lie there in output order. */
 static uint32_t yes_base(const clm_hdr *h, const clm_out *o)
@@ -1363,6 +1376,7 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     }
 }
 
+#endif
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
 static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
 {
@@ -1534,8 +1548,10 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
 #endif
     if (o->type == CLM_O_ROWS_REC)
         rec_idx = run_rows(h, o, feat, entry);
+#ifdef CLARUS_LEGACY_TREES
     else if (o->type == CLM_O_TREE_REC)
         walk_eval(h, o, feat, &rec_idx, entry);
+#endif
     else
         return NULL;
     off = TAB(h, CLM_T_RECOFF, uint32_t) + rec_idx;
@@ -1614,7 +1630,11 @@ bool clarus_clm_total_int(const clarus_clm *m, int out)
         o->type == CLM_O_GUARD || o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG)
         return true;
 #endif
-    return o->type == CLM_O_TREE_INT || o->type == CLM_O_ROWS_INT;
+#ifdef CLARUS_LEGACY_TREES
+    if (o->type == CLM_O_TREE_INT)
+        return true;
+#endif
+    return o->type == CLM_O_ROWS_INT;
 }
 
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
@@ -1645,10 +1665,12 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
         *value = run_rows(h, o, feat, entry);
         return CLARUS_E_OK;
     }
+#ifdef CLARUS_LEGACY_TREES
     if (o->type == CLM_O_TREE_INT) {
         walk_eval(h, o, feat, value, entry);
         return CLARUS_E_OK;
     }
+#endif
     if (o->type == CLM_O_TABLE && o->set != CLM_NO_SET) {
         const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + o->a;
 
@@ -1805,13 +1827,16 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
 #endif
     if (o->type == CLM_O_ROWS_REC)
         return run_rows(h, o, feat, &entry) == want && (want_entry == CLM_NO_ENTRY || want_entry == entry);
+#ifdef CLARUS_LEGACY_TREES
     if (o->type == CLM_O_TREE_REC) {
         /* The record is compared by its number: two leaves that name different records never
            pass for each other, even where a row is empty and so begins where the next does. */
         walk_eval(h, o, feat, &got, &entry);
         if (got != want)
             return false;
-    } else if (clarus_clm_int(m, (int)oid, feat, &got, &entry) != CLARUS_E_OK || got != want) {
+    } else
+#endif
+    if (clarus_clm_int(m, (int)oid, feat, &got, &entry) != CLARUS_E_OK || got != want) {
         return false;
     }
     return want_entry == CLM_NO_ENTRY || want_entry == entry;

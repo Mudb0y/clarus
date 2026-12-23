@@ -160,6 +160,7 @@ static int unfilter_rows(const uint8_t *bits, uint32_t count, uint32_t guards,
     return pos == len && clarus_clm_row_index(code, len, index, words) ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
+#ifdef CLARUS_LEGACY_TREES
 static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t n_int,
                                const uint8_t *op_p, uint32_t len_op,
                                const uint8_t *in_p, uint32_t len_in,
@@ -400,6 +401,7 @@ done:
     return rc;
 }
 
+#endif
 /* Reverse the set rule without sorting or allocating an index. A width
    of zero repeats the previous key. A change of domain restarts at zero.
    Literal masks split the bit stream at the next byte boundary. */
@@ -974,6 +976,10 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
        include jumps while ordered rows store just the operands. */
     bool rows = format == CLARUS_CLM_FORMAT_ROWS;
     uint64_t payload = (uint64_t)len_op + len_in + len_lt + len_eq + len_lf;
+#ifndef CLARUS_LEGACY_TREES
+    if (!rows && tn[CLM_T_NODE])
+        return CLARUS_E_DATA;
+#endif
     if (n_nodes > tn[CLM_T_NODE] || n_int > n_nodes ||
         (rows ? payload > tn[CLM_T_NODE] || tn[CLM_T_YES] != clm_row_words(n_nodes)
               : payload + n_int > tn[CLM_T_NODE]) || payload + len_bits > SIZE_MAX)
@@ -1083,12 +1089,17 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         const uint32_t sizes[3] = { len_in, len_lt, len_eq };
         rc = unfilter_rows(data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
                            dst + toff[CLM_T_NODE], tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES]);
+#ifdef CLARUS_LEGACY_TREES
     } else {
         rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
                                  lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
                                  dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
                                  format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL,
                                  format == CLARUS_CLM_FORMAT_INDEXED ? dst + toff[CLM_T_YES] : NULL);
+#else
+    } else {
+        rc = CLARUS_E_OK;
+#endif
     }
     free(expanded);
     if (rc != CLARUS_E_OK)

@@ -206,7 +206,7 @@ pub fn main(init: std.process.Init) !void {
 
     // ---- the model that compiles ---------------------------------------------------------------
     for (try t.filesIn(base, "")) |file| {
-        if (std.mem.endsWith(u8, file, ".clm")) continue;
+        if (std.mem.endsWith(u8, file, ".rules")) continue;
         try t.write(t.fmt("{s}/{s}", .{ c.p, std.fs.path.basename(file) }), try t.read(file));
     }
     try t.write(t.fmt("{s}/m.clm", .{c.p}), model);

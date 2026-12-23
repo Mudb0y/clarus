@@ -194,8 +194,12 @@ static inline bool clm_block_result(unsigned type, uint32_t *op)
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
-/* Origin of a branch program, for the host's rule audit.
-   The evaluator uses the same bytecode in either case. */
+/* Only compatibility tools and targeted tests can open old binary trees.
+   Synthesis builds accept ordered rows, rule programs, forms and tables. */
+#if defined(CLARUS_HOST_TOOL) || defined(CLARUS_LEGACY_TEST)
+#define CLARUS_LEGACY_TREES 1
+#endif
+
 enum { CLM_SOURCE_FUSED = 1, CLM_SOURCE_EXPECTED = 2 };
 
 typedef struct clm_out {

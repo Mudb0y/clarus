@@ -175,7 +175,7 @@ pub fn build(b: *Build) void {
 
     // Linking two archives does not combine their members. Compile the public
     // API and engine in one module so a consumer only needs the installed file.
-    const static_module = coreModule(b, config, langs, generated.sources, false, false);
+    const static_module = coreModule(b, config, langs, generated.sources, false, .engine);
     addApiSources(b, static_module, config, .static);
     const static = b.addLibrary(.{ .linkage = .static, .name = "clarus-static", .root_module = static_module });
     static.installHeader(b.path("include/clarus.h"), "clarus.h");
@@ -227,7 +227,7 @@ pub fn build(b: *Build) void {
     const stage_core = b.addLibrary(.{
         .linkage = .static,
         .name = "clarus-stage-core",
-        .root_module = coreModule(b, config, langs, generated.sources, eci, true),
+        .root_module = coreModule(b, config, langs, generated.sources, eci, .trace),
     });
     const programs = addPrograms(b, core, stage_core, shared, eci_lib, config);
     const checkers = addCheckers(b);
@@ -251,7 +251,14 @@ pub fn build(b: *Build) void {
     selfhash_step.dependOn(&selfhash.step);
     const all = addTestRun(b, programs, shared, eci_lib, host, checkers, extras, config);
     addNvdaLayout(b, all, config.target, if (config.os() == .windows) archName(config) else "");
-    addTests(b, all, core, shared, eci_lib, programs, checkers, config);
+    // A few format tests construct retired binary trees by hand. Keep
+    // the compatibility reader out of the installed engine and tools.
+    const compat = b.addLibrary(.{
+        .linkage = .static,
+        .name = "clarus-test-compat",
+        .root_module = coreModule(b, config, langs, generated.sources, eci, .compat),
+    });
+    addTests(b, all, core, compat, shared, eci_lib, programs, checkers, config);
     test_step.dependOn(&all.step);
 
     // The driver's test, run on the add-on's own clarus.dll in every Python it is given
@@ -392,7 +399,7 @@ fn addCore(
     generated: []const LazyPath,
     eci: bool,
 ) *Build.Step.Compile {
-    const module = coreModule(b, config, langs, generated, eci, false);
+    const module = coreModule(b, config, langs, generated, eci, .engine);
     return b.addLibrary(.{ .linkage = .static, .name = "clarus-core", .root_module = module });
 }
 
@@ -402,7 +409,7 @@ fn coreModule(
     langs: []const []const u8,
     generated: []const LazyPath,
     eci: bool,
-    trace_stage: bool,
+    mode: enum { engine, trace, compat },
 ) *Build.Module {
     const arena = b.graph.arena;
     const module = createModule(b, config);
@@ -418,7 +425,12 @@ fn coreModule(
             // other objects have identical flags and share the compiler cache.
             const pitch = std.mem.eql(u8, source, "src/model/pitch.c");
             const phones = std.mem.eql(u8, source, "src/model/realise.c");
-            if (trace_stage and (pitch or phones)) {
+            if (mode == .compat and isAny(source, &.{ "src/pack/clm.c", "src/pack/filter.c" })) {
+                const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{"-DCLARUS_LEGACY_TEST"} }) catch @panic("OOM");
+                module.addCSourceFile(.{ .file = b.path(source), .flags = flags });
+                continue;
+            }
+            if (mode == .trace and (pitch or phones)) {
                 const trace = if (pitch) "-DCLARUS_TRACE_HEIGHTS" else "-DCLARUS_TRACE_SEGMENTS";
                 const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{trace} }) catch
                     @panic("OOM");
@@ -1383,6 +1395,7 @@ fn addTests(
     b: *Build,
     run: *Build.Step.Run,
     core: *Build.Step.Compile,
+    compat: *Build.Step.Compile,
     shared: *Build.Step.Compile,
     eci_lib: ?*Build.Step.Compile,
     programs: Programs,
@@ -1393,10 +1406,14 @@ fn addTests(
     for (filesEndingWith(b, "tests/unit", ".c")) |source| {
         if (!std.mem.startsWith(u8, std.fs.path.basename(source), "t_")) continue;
         if (os == .windows and isAny(source, posix_port_tests)) continue;
+        const legacy = isAny(source, &.{
+            "tests/unit/t_clm_open.c",  "tests/unit/t_clm_eval.c",    "tests/unit/t_targets_eval.c",
+            "tests/unit/t_pitch_law.c", "tests/unit/t_pitch_hnext.c", "tests/unit/t_pack_filter.c",
+        });
         const test_exe = addProgram(b, config, .{
             .name = std.fs.path.stem(source),
             .source = source,
-            .lib = core,
+            .lib = if (legacy) compat else core,
             .levels = programs.levels,
         });
         // The test reserves the region in which a fixed-address ELF would load.
@@ -1890,8 +1907,8 @@ fn dataFiles(b: *Build, lang: []const u8) []const []const u8 {
 fn dataIn(b: *Build, dir: []const u8, fixture: bool) []const []const u8 {
     const arena = b.graph.arena;
     var files: std.ArrayList([]const u8) = .empty;
-    for ([_][]const u8{ ".tsv", ".dict", ".clm" }) |ext| {
-        if (!fixture and std.mem.eql(u8, ext, ".clm")) continue;
+    const extensions: []const []const u8 = if (fixture) &.{ ".tsv", ".dict", ".rules", ".clm" } else &.{ ".tsv", ".dict" };
+    for (extensions) |ext| {
         files.appendSlice(arena, filesEndingWith(b, dir, ext)) catch @panic("OOM");
     }
     std.mem.sort([]const u8, files.items, {}, stringLessThan);

@@ -1,7 +1,7 @@
 /*
  * tests/unit/t_targets_eval.c -- stage F on a hand-made stretch with a hand-written model.
  *
- * The model is tests/vectors/targets/packs/toy/targets.clm (two tracks, five records, every
+ * The model is tests/vectors/targets/packs/toy/targets.rules (two tracks, five records, every
  * number invented); the stretch is the toy language's of t_utt_fixture.h. Every expected point
  * below is worked out by hand from the two: the tree picks a record, the record's shape places
  * its points on the segment's anchors (pack/clm.h: a + trunc(num * (b - a) / den) + offset), and

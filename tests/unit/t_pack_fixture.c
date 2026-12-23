@@ -277,7 +277,7 @@ int main(int argc, char **argv)
         CHECK(clarus_pack_find(&p, "table/text-abbr") == NULL);
     }
 
-    /* ---- toy.clm: opened against the lists of this build, as the engine opens it ---- */
+    /* ---- toy.rules: opened against the lists of this build, as the engine opens it ---- */
     {
         const clarus_pk_dirent *d = clarus_pack_find(&p, "model/toy");
         clarus_clm m;
@@ -353,7 +353,7 @@ int main(int argc, char **argv)
                 files++;
             CHECK_EQ(files, 13);
             CHECK(strstr(text, "\nfile language.tsv sha256:") != NULL);
-            CHECK(strstr(text, "\nfile toy.clm sha256:") != NULL);
+            CHECK(strstr(text, "\nfile toy.rules sha256:") != NULL);
             CHECK(strstr(text, "\n#: kind table ipa\n") != NULL);
             CHECK(strstr(text, "\n#: origin authored\n") != NULL);
             CHECK(strstr(text, "\nnotice ") == NULL);       /* it depends on no third-party data */

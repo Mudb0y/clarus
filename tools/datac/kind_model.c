@@ -131,6 +131,7 @@ typedef struct checkdef {
 typedef struct model {
     clarus_datac      *dc;
     clarus_datac_file *f;
+    bool          inline_rows; /* Fixture maps can carry literal answers on the same line. */
     bool          layout;      /* Source contains diagnostic indices and no tree predictions. */
     const char     *name;
     vocab          *voc;      int nvoc, capvoc;
@@ -951,7 +952,15 @@ static void map_row(model *m, int line, outdef *o, char **w, int n, int *depth)
         ERR(m, line, "expected an entry or inclusive range starting at %d", o->nleaf);
         return;
     }
-    if (o->pool && !strcmp(o->pool->name, "law")) {
+    char *value = NULL;
+    if (m->inline_rows) {
+        if (first != last || n < 3 || strcmp(w[n - 2], "->")) {
+            ERR(m, line, "expected an ordinal, optional guards and -> VALUE");
+            return;
+        }
+        value = w[n - 1];
+        n -= 2;
+    } else if (o->pool && !strcmp(o->pool->name, "law")) {
         if (n != 2 || last) {
             ERR(m, line, "an accent map needs entry 0 and its field group");
             return;
@@ -981,7 +990,8 @@ static void map_row(model *m, int line, outdef *o, char **w, int n, int *depth)
         return;
     }
     for (long long entry = first; entry <= last; entry++) {
-        bind_token(m, line, o, append_token(m, line, o), w, 0);
+        char *answer[] = { "=", value };
+        bind_token(m, line, o, append_token(m, line, o), answer, value ? 2 : 0);
         --*depth;
     }
 }
@@ -1367,7 +1377,7 @@ static void parse(model *m)
         if (n < 1)
             continue;
         if (where != TOP && strcmp(w[0], "end") == 0 && n == 1) {
-            if (where == IN_TREE && m->layout) {
+            if (where == IN_TREE && (m->layout || m->inline_rows)) {
                 if (npending != -1)
                     ERR(m, l->no, "map '%s' lacks a fallback", out->name);
             } else if (where == IN_TREE) {
@@ -1403,7 +1413,7 @@ static void parse(model *m)
                 ERR(m, l->no, "a pool holds 'rec' lines and ends with 'end' (it began on line %d)", opened);
             continue;
         case IN_TREE:
-            if (m->layout)
+            if (m->layout || m->inline_rows)
                 map_row(m, l->no, out, w, n, &npending);
             else
                 st_node(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
@@ -1433,7 +1443,15 @@ static void parse(model *m)
         } else if (strcmp(w[0], "pool") == 0) {
             pool = st_pool(m, l->no, w, n);
             where = pool != NULL ? IN_POOL : IN_SKIP;
-        } else if (!strcmp(w[0], m->layout ? "map" : "tree")) {
+        } else if (!strcmp(w[0], m->layout ? "map" : "tree") ||
+                   (!m->layout && f->test_only && !strcmp(w[0], "rows"))) {
+            bool direct = !strcmp(w[0], "rows");
+            if (m->nnode && m->inline_rows != direct) {
+                ERR(m, l->no, "cannot mix ordered rows with a legacy model");
+                where = IN_SKIP;
+                continue;
+            }
+            m->inline_rows = direct;
             out = st_tree(m, l->no, w, n);
             where = out != NULL ? IN_TREE : IN_SKIP;
             npending = 0;
@@ -2248,7 +2266,7 @@ static uint8_t *write_model(model *m, size_t *size)
     uint8_t *out;
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
-    bool rows = false;
+    bool rows = m->inline_rows;
 
     for (int i = 0; i < m->nout; i++)
         if ((m->out[i].select && m->out[i].select->fused) || (m->f->expected && unbound(m->out + i)))
@@ -2638,7 +2656,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->c = (uint32_t)o->nleaf;
                 if (rows) {
                     eo->type = o->type == CLM_O_TREE_REC ? CLM_O_ROWS_REC : CLM_O_ROWS_INT;
-                    if (!o->select)
+                    if (!o->select && m->f->expected)
                         eo->source = CLM_SOURCE_EXPECTED;
                 }
             } else if (o->what == OUT_TABLE) {
@@ -3237,7 +3255,7 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     m->layout = !strcmp(f->kind, "layout");
     m->name = name;
     parse(m);
-    if (m->layout && clarus_datac_errors(dc) != errors)
+    if ((m->layout || m->inline_rows) && clarus_datac_errors(dc) != errors)
         return;
     if (f->expected && !load_answers(m, f->expected))
         return;
