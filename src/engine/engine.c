@@ -142,13 +142,20 @@ void clarus_core_release(void)
 
 int clarus_core_probe(uint32_t language)
 {
+    return clarus_core_probe_data(language, NULL);
+}
+
+int clarus_core_probe_data(uint32_t language, clarus_langdata *data)
+{
     const clarus_lang *lang = find_lang(language);
     if (lang == NULL)
         return CLARUS_E_ARG;
-    clarus_langdata L;
-    int rc = open_data(lang, NULL, &L);
+    clarus_langdata local;
+    if (data == NULL)
+        data = &local;
+    int rc = open_data(lang, NULL, data);
     if (rc == 0)
-        rc = ready(lang, &L, NULL);
+        rc = ready(lang, data, NULL);
     /* The language's own reader has a say too (its ready hook, text/front.h): it is opened as
        lang_open opens it, and closed again, so that the probe and clarus_core_create agree. */
     if (rc == 0) {
@@ -156,7 +163,7 @@ int clarus_core_probe(uint32_t language)
         clarus_lang_state *st = NULL;
         bool pron_only;
         memset(&env, 0, sizeof env);
-        rc = open_reader(lang, &L, &env, &st, &pron_only);
+        rc = open_reader(lang, data, &env, &st, &pron_only);
         if (rc == 0 && st != NULL && lang->ops->close != NULL)
             lang->ops->close(st);
     }

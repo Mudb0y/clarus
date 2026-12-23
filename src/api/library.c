@@ -208,8 +208,7 @@ static bool ready(const api_lang *cl)
     clarus_mutex_lock(&g_lock);
     s = atomic_load_explicit(&g_state[i], memory_order_relaxed);
     if (s == 0) {
-        s = clarus_core_probe(l->id) == 0 &&
-            clarus_langdata_open(&l->data, l->lang->pack, *l->lang->pack_size, NULL, NULL) == 0 &&
+        s = clarus_core_probe_data(l->id, &l->data) == 0 &&
             l->data.inv.facts != NULL && l->data.presets != NULL ? 1 : -1;
         if (s > 0)
             fill(l);

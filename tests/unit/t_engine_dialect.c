@@ -10,6 +10,7 @@
 
 #include "engine/engine.h"
 #include "lang/lang.h"
+#include "lang/langdata.h"
 
 static bool registered(uint32_t id)
 {
@@ -23,7 +24,20 @@ int main(void)
 {
     CHECK(clarus_lang_count() > 0);
     for (int i = 0; i < clarus_lang_count(); i++) {
-        uint32_t id = clarus_lang_at(i)->id;
+        const clarus_lang *lang = clarus_lang_at(i);
+        uint32_t id = lang->id;
+        /* The API keeps the view checked by the probe. Check the directory too:
+           two dialects may borrow the same pool but have different sections. */
+        clarus_langdata data;
+        int rc = clarus_core_probe_data(id | 0x0100u, &data);
+        CHECK_EQ(rc, clarus_core_probe(id));
+        if (rc == 0 && lang->pack != NULL) {
+            clarus_pack pack;
+            CHECK_EQ(clarus_pack_open(&pack, lang->pack, *lang->pack_size), 0);
+            CHECK(data.pack.base == pack.base);
+            CHECK(data.pack.dir == pack.dir);
+            CHECK_EQ(data.pack.nsection, pack.nsection);
+        }
         /* the language's own word and the same with a code-set byte are one language */
         CHECK_EQ(clarus_core_probe(id | 0x0100u), clarus_core_probe(id));
         CHECK_EQ(clarus_core_probe(id | 0xFF00u), clarus_core_probe(id));
@@ -34,6 +48,7 @@ int main(void)
             if (other == id || registered(other))
                 continue;
             CHECK_EQ(clarus_core_probe(other), CLARUS_E_ARG);
+            CHECK_EQ(clarus_core_probe_data(other, &data), CLARUS_E_ARG);
             clarus_core_cfg cfg;
             memset(&cfg, 0, sizeof cfg);
             cfg.language = other;

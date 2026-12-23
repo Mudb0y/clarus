@@ -162,6 +162,7 @@
 
 typedef struct clarus_core clarus_core;
 struct clarus_dictset;     /* text/dict.h */
+struct clarus_langdata;    /* lang/langdata.h */
 
 /* ---- output: events to a sink ---------------------------------------------------------------- */
 
@@ -221,6 +222,10 @@ typedef struct clarus_core_cfg {
  * where it must know before it has an instance.
  */
 int  clarus_core_probe(uint32_t language);
+
+/* The same probe, optionally retaining its checked view of the embedded pack in data.
+   The view is usable only on success and borrows its pointers until clarus_core_release. */
+int  clarus_core_probe_data(uint32_t language, struct clarus_langdata *data);
 
 /* Lets go of the language data every engine has opened, which lasts as long as the process
    otherwise (the languages' unpacked packs, clarus_pack_release): for a library unloaded while its
