@@ -471,7 +471,7 @@ typedef struct rule_summary {
     clarus_tree_rules leaf;
     uint32_t midpoints;
     size_t pair_saving;
-    uint32_t predicted, sets;
+    uint32_t predicted, sets, direct;
     lex_rule edit[LEX_RULE_LIMIT];
     size_t nrule, hits;
 } rule_summary;
@@ -697,15 +697,20 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     /* Keep short trees in the common LZMA dictionary. The predictor
        needs some training before its per-field distributions pay off. */
     size_t packed = 0;
+    bool predict_masks = masks && tn[CLM_T_SET] >= 256u;
     if (n_int >= 256u) {
         clarus_tree_streams streams = {
             .nodes = n_nodes,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
             .compact = clm_short_format(format),
+            .mask_src = sec + toff[CLM_T_SET],
+            .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
             .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
             .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
         };
         size_t limit = bits.len + op.len + ain.len + alt.len + aeq.len + lf.len;
+        if (predict_masks)
+            limit += (size_t)tbytes[CLM_T_SET];
 
         fb_reserve(trees, limit);
         packed = clarus_tree_encode(streams, trees->data + trees->len, limit, &stats->leaf);
@@ -753,7 +758,10 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         fb_put_bytes(out, lf.data, lf.len);
     }
 
-    if (masks) {
+    if (packed && predict_masks) {
+        *codec = CLARUS_PK_CODEC_TREE_SETS;
+        stats->direct = tn[CLM_T_SET];
+    } else if (masks) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
         for (unsigned j = 0; j < 8; j++)
             for (uint32_t i = 0; i < tn[CLM_T_SET]; i++)
@@ -2060,6 +2068,8 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         if (stats->sets)
             fprintf(fp, "  %u of %u sets use the shared prefix and implied high bit\n",
                     (unsigned)stats->predicted, (unsigned)stats->sets);
+        if (stats->direct)
+            fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
         if (r->feature_tail)
             fprintf(fp, "  predicting argument continuations by feature saved %zu bytes\n",

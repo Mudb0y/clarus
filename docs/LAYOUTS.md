@@ -46,6 +46,19 @@ against format 6, run `tools/dev/compare_packs.py --expand-masks` with
 the two build logs. It reconstructs the descriptors, signed exceptions
 and table offsets before comparing bytes.
 
+Packing the 142,460 masks in the 30 largest groups alongside their
+instructions saved 46,700 stored bytes. Reusing the instruction
+decoder's counters keeps the scratch size fixed. In four interleaved
+rounds of `bench_speech.py --repeats 10`, the first version raised
+the sum of first-engine medians from 2,361 to 2,511 ms. Storing totals
+in the counters, specializing the bit loop and using the decoder's
+reciprocal table brought it to 2,350 ms. The latter difference from
+the starting time is within run-to-run variation. Warm utterances
+totalled 78.3, 75.8 and 76.5 ms respectively. The final library in
+this comparison took 9,421,944 bytes. The 3,115,028-byte instruction
+suffix now includes masks. Compare total family bytes (8,380,686)
+when measuring against builds that store all masks in the LZMA prefix.
+
 #### Earlier guard compression
 
 These all-language x86-64 Linux builds used Zig 0.17.1 and

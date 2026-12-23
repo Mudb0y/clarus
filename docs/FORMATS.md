@@ -433,9 +433,29 @@ without shared predictions). These counts are discarded after unpacking.
 **Direct masks.** For format 7, `CLM2` and `TREE` store eight byte columns
 in the usual position of the set descriptors. Byte zero of every mask
 comes first, then byte one of every mask and so on. There is no separate
-`BITS` payload. The decoder rejects `TREE_SETS` with this format.
+`BITS` payload.
 
-**Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
+On format 7, `TREE_SETS` (6) moves the masks into the rANS stream
+after the instructions. The compiler uses this for sections with
+at least 256 masks and a separate instruction stream. A 64-bit union
+indicates the active columns, in order from bit 0 to bit 63. Each union
+bit starts with equal probabilities. Other columns are always zero.
+
+Visit each mask in set ID order, then each active column in bit order.
+The history and number of ones start at zero on every mask. For active
+column number `j`, starting at zero, blend three estimates in order.
+
+1. Use the split for this column across all earlier masks.
+2. Mix in counts for this column and density
+   `min(7, floor(16 * ones / (j + 2)))`.
+3. Mix in counts for this column and the last six active bits of this
+   mask. The newest bit is the low bit.
+
+Both blends use the shared prediction formula with weight 12. All
+three counts start fresh after the instructions and update after
+each membership bit. The same scratch space serves both passes.
+
+**Earlier set representations.** In formats 2–6, `TREE_SETS` derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
 that member and read the rest in byte order, most significant byte first, with the
 partial byte last. Adjacent sets often have the same prefix because the model compiler

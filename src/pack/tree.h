@@ -1,5 +1,5 @@
 /*
- * pack/tree.h -- lossless prediction of the six CLM2 node streams.
+ * pack/tree.h -- lossless coding of the six CLM2 columns and optional masks.
  * The caller supplies sizes from the CLM2 header. The host writes at most
  * capacity bytes and returns zero if this representation doesn't fit.
  * Layer 1.
@@ -15,6 +15,9 @@ typedef struct clarus_tree_streams {
     uint32_t nodes;
     uint8_t *data[TREE_STREAMS];
     size_t   size[TREE_STREAMS];
+    uint32_t mask_count;
+    const uint8_t *mask_src;
+    uint8_t *mask_dst;
     bool target_pairs;
     bool compact;           /* formats 6 and 7 omit the operands of frequent guards */
     bool indexed;           /* format 4 permits feature-specific continuation bytes */

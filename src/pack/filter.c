@@ -1000,9 +1000,13 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         pos += bytes;
     }
 
-    if (format == CLARUS_CLM_FORMAT_MASKS) {
-        if (tn[CLM_T_BITS] || tbytes[CLM_T_SET] > enc_len - pos ||
-            (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS)
+    bool predict_masks = format == CLARUS_CLM_FORMAT_MASKS &&
+                         (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS;
+    if (predict_masks) {
+        if (!tree || tn[CLM_T_BITS] || !tn[CLM_T_SET])
+            return CLARUS_E_DATA;
+    } else if (format == CLARUS_CLM_FORMAT_MASKS) {
+        if (tn[CLM_T_BITS] || tbytes[CLM_T_SET] > enc_len - pos)
             return CLARUS_E_DATA;
         uint8_t *sp = dst + toff[CLM_T_SET];
         for (unsigned j = 0; j < 8; j++)
@@ -1078,6 +1082,8 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
             .compact = compact,
+            .mask_dst = dst + toff[CLM_T_SET],
+            .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
             .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
         };
         streams.data[0] = expanded;

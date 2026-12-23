@@ -22,9 +22,9 @@ enum {
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
-/* Binary rANS with 12-bit frequencies. Each context remembers two
-   six-bit counts, halved before their sum reaches 64. Precompute every
-   split and transition once per model, outside the per-bit loop. */
+/* Binary rANS with 12-bit frequencies. Keep the zero count and the
+   total in six bits each. These are the two inputs to the per-bit
+   blend. Precompute every split and transition once per section. */
 enum { SCALE = 4096, BASE = 1u << 23 };
 typedef uint16_t counts;
 
@@ -65,19 +65,21 @@ typedef struct coder {
 #endif
 } coder;
 
-static counts updated(unsigned v, unsigned value, bool pooled, unsigned limit, unsigned run)
+static counts updated(unsigned z, unsigned o, unsigned value, bool pooled, unsigned limit, unsigned run)
 {
     /* On the first exception to a run, let the new outcome matter. */
     if (pooled) {
-        if (value && v < 64u && v > run)
-            v = run;
-        if (!value && !(v & 63u) && v > run * 64u)
-            v = run * 64u;
+        if (value && !o && z > run)
+            z = run;
+        if (!value && !z && o > run)
+            o = run;
     }
     /* A shorter history follows local changes in the feature mix. */
-    if ((v & 63u) + (v >> 6) >= limit)
-        v = (v >> 1) & 0x7dfu;
-    return (uint16_t)(v + (value ? 64u : 1u));
+    if (z + o >= limit) {
+        z >>= 1;
+        o >>= 1;
+    }
+    return (counts)(((z + o + 1u) << 6) | (z + 1u - value));
 }
 
 static prediction *new_model(coder *c)
@@ -86,7 +88,10 @@ static prediction *new_model(coder *c)
 
     if (p) {
         for (unsigned i = 0; i < 64 * 64; i++) {
-            unsigned z = i & 63u, o = i >> 6;
+            unsigned z = i & 63u, total = i >> 6;
+            if (z > total)
+                continue;
+            unsigned o = total - z;
             /* Common guards split the opcode history into more, shorter
                runs. Adapt sooner and retain more confidence in a run
                of identical bits. Keep the earlier formats bit-exact. */
@@ -98,8 +103,8 @@ static prediction *new_model(coder *c)
             p->split[i] = (uint16_t)(a * SCALE / (a + b));
             unsigned limit = c->compact ? 30u : c->feature_tail ? 36u : 63u;
             unsigned run = c->compact ? 6u : 8u;
-            p->next[0][i] = updated(i, 0, c->pooled, limit, run);
-            p->next[1][i] = updated(i, 1, c->pooled, limit, run);
+            p->next[0][i] = updated(z, o, 0, c->pooled, limit, run);
+            p->next[1][i] = updated(z, o, 1, c->pooled, limit, run);
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
@@ -113,7 +118,7 @@ static prediction *new_model(coder *c)
    so the reciprocal index is in 1..127 and the product fits uint32_t. */
 static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsigned weight)
 {
-    unsigned zeros = v & 63u, total = weight + zeros + (v >> 6);
+    unsigned zeros = v & 63u, total = weight + (v >> 6);
     uint32_t sum = weight * split + SCALE * zeros;
     split = (sum * m->reciprocal[total] + (1u << 18)) >> 19;
     if (split < 2)
@@ -121,20 +126,26 @@ static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsign
     return split > SCALE - 2 ? SCALE - 2 : split;
 }
 
+/* Specialize the loop for the contexts available at each call site
+   even in size-optimized builds. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((__always_inline__))
+#endif
 static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
                            unsigned weight, unsigned local_weight, unsigned value)
 {
     const prediction *m = c->model;
-    uint32_t split = prior ? mix(m, m->split[*prior], *p, weight) : m->split[*p];
+    counts context = *p, shared = prior ? *prior : 0, side = local ? *local : 0;
+    uint32_t split = prior ? mix(m, m->split[shared], context, weight) : m->split[context];
 
     if (local) {
         if (c->compact) {
             /* The parent context has fewer observations. Shrink its
                estimate toward the shared one until it has evidence. */
-            split = mix(m, split, *local, local_weight);
+            split = mix(m, split, side, local_weight);
         } else {
-            unsigned zeros = *local & 63u, ones = *local >> 6;
-            split = (split * (128u - zeros - ones) + SCALE * zeros + 64u) >> 7;
+            unsigned zeros = side & 63u, total = side >> 6;
+            split = (split * (128u - total) + SCALE * zeros + 64u) >> 7;
         }
     }
 
@@ -164,11 +175,11 @@ static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
     }
     const counts *next = m->next[value];
 
-    *p = next[*p];
+    *p = next[context];
     if (prior)
-        *prior = next[*prior];
+        *prior = next[shared];
     if (local)
-        *local = next[*local];
+        *local = next[side];
     return value;
 }
 
@@ -361,6 +372,54 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
     return true;
 }
 
+/* Reuse the instruction scratch space after the last column. A shared
+   bitmap omits unused categories. Within a mask the fraction of earlier
+   members and the last six bits both predict the next membership. */
+static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
+{
+    uint8_t active[8] = { 0 }, columns[64];
+    unsigned n = 0;
+    if (!c->compact || (c->src ? !s->mask_dst : !s->mask_src))
+        return false;
+    if (!c->src) {
+        for (uint32_t i = 0; i < s->mask_count; i++)
+            for (unsigned j = 0; j < 8; j++)
+                active[j] |= s->mask_src[(size_t)i * 8 + j];
+    }
+    memset(p->byte, 0, 64 * sizeof p->byte[0]);
+    for (unsigned j = 0; j < 64; j++) {
+        unsigned value = (active[j / 8] >> (j % 8)) & 1u;
+        if (bit(c, &p->byte[j][255], NULL, NULL, 0, 0, value))
+            columns[n++] = (uint8_t)j;
+    }
+    if (c->failed)
+        return false;
+    for (uint32_t i = 0; i < s->mask_count; i++) {
+        unsigned ones = 0, history = 0;
+        size_t off = (size_t)i * 8;
+        if (c->src)
+            memset(s->mask_dst + off, 0, 8);
+        for (unsigned j = 0; j < n; j++) {
+            unsigned col = columns[j], shift = col % 8;
+            size_t pos = off + col / 8;
+            unsigned value = c->src ? 0u : (s->mask_src[pos] >> shift) & 1u;
+            /* Exact floor(16 * ones / (j + 2)). Rounding the reciprocal
+               up adds at most 63/32768, below the smallest gap 1/65. */
+            unsigned density = (ones * (p->reciprocal[j + 2u] + 1u)) >> 15;
+            counts *base = p->byte[j];
+            unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
+                             base + 9 + (history & 63u), base, 12, 12, value);
+            if (c->src)
+                s->mask_dst[pos] |= (uint8_t)(v << shift);
+            history = (history << 1) | v;
+            ones += v;
+        }
+        if (c->failed)
+            return false;
+    }
+    return true;
+}
+
 /* Bit 7 of a saved opcode marks a pending second child. After a leaf,
    pop finished tests and move to the next pending child (or next root). */
 static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
@@ -432,7 +491,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
     for (unsigned k = TREE_OP; k < TREE_STREAMS; k++)
         if (s->size[k])
             return false;
-    return depth == 0;
+    return depth == 0 && (!s->mask_count || direct_masks(c, p, s));
 }
 
 #ifdef CLARUS_HOST_TOOL
@@ -444,6 +503,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     /* At most eight decisions per input byte plus a five-bit rank
        and optionally a five-bit step per leaf. */
     uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
+    if (streams.mask_count)
+        decisions += 64u * ((uint64_t)streams.mask_count + 1u);
     for (unsigned i = 0; i < TREE_STREAMS; i++)
         decisions += 8u * (uint64_t)streams.size[i];
     if (capacity < 4 || decisions > SIZE_MAX / sizeof(uint16_t))

@@ -1,7 +1,7 @@
 /*
  * tests/unit/t_pack_filter.c -- unit tests for CF01 section decoding (pack/filter.h).
  *
- * Tests RAW, CLM2 and TREE (models of formats 2 through 5), TABLE_V2 (including matrix,
+ * Tests RAW, CLM2 and TREE (models of formats 2 through 7), TABLE_V2 (including matrix,
  * compact-dict and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
  * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
  */
@@ -692,6 +692,65 @@ static void test_branch_predictions(void)
     check_branch_predictions(pooled, sizeof pooled);
 }
 
+/* The same eight direct masks stored in transposed byte columns and
+   in the instruction suffix. Only columns present in the union are
+   coded, including the upper bits in the last byte. */
+static void check_mask_columns(const uint8_t *plain, size_t plain_size)
+{
+    static const uint8_t packed[] = {
+        0xD1, 0x01, 0x00, 0x03, 0x9C, 0x36, 0x03, 0x2B, 0x0E, 0x93, 0xEF, 0x31,
+        0x18, 0xFD, 0xA2, 0xDA, 0x41, 0xBF, 0x8D, 0xE9, 0xF8, 0x66, 0xDF, 0x81,
+        0x81, 0x81, 0x81, 0x81, 0x81, 0xE0, 0x0E, 0x06, 0xDB, 0x9D, 0x43, 0x01,
+        0x2B, 0x3C, 0xD5, 0xB6, 0x88, 0x5C, 0xC5, 0x1B, 0x70, 0x84, 0xA1
+    };
+    enum { PAY = 17 + 4 + 136 + 28, SETS = 136 + 64, YES = SETS + 64, RAW = YES + 24 };
+    uint8_t cf[PAY + 64] = { 0 }, masks[64] = { 0 }, out[RAW], ref[RAW];
+    uint8_t *h = cf + 21;
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TREE;
+    put32(cf + 9, RAW);
+    put32(cf + 13, sizeof cf - 17);
+    put32(cf + 17, (uint32_t)plain_size);
+    memcpy(h, CLM_MAGIC, 4);
+    put32(h + 4, CLARUS_CLM_FORMAT_MASKS);
+    put32(h + 8, RAW);
+    put32(h + 16 + CLM_T_NODE * 8, 136);
+    put32(h + 20 + CLM_T_NODE * 8, 64);
+    put32(h + 16 + CLM_T_SET * 8, SETS);
+    put32(h + 20 + CLM_T_SET * 8, 8);
+    put32(h + 16 + CLM_T_YES * 8, YES);
+    put32(h + 20 + CLM_T_YES * 8, 6);
+    put32(h + 136, 56);
+    put32(h + 140, 24);
+    put32(h + 144, 24);
+    put32(h + 152, 8);
+    put32(h + 160, 32);
+    for (unsigned i = 0; i < 8; i++) {
+        masks[8 * i] = (uint8_t)i;
+        masks[8 * i + i] = 0x81;
+        masks[8 * i + 7] |= 0xE0;
+        for (unsigned j = 0; j < 8; j++)
+            cf[PAY + 8 * j + i] = masks[8 * i + j];
+    }
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, plain, plain_size, ref, RAW), CLARUS_E_OK);
+    CHECK(memcmp(ref + SETS, masks, sizeof masks) == 0);
+    put32(cf + 13, PAY - 17);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, plain, plain_size, out, RAW), CLARUS_E_DATA);
+    cf[8] = CLARUS_PK_CODEC_TREE_SETS;
+    put32(cf + 17, sizeof packed);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, sizeof packed, out, RAW), CLARUS_E_OK);
+    CHECK(memcmp(ref, out, RAW) == 0);
+    for (unsigned i = 0; i < sizeof packed; i++) {
+        put32(cf + 17, i);
+        CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, i, out, RAW), CLARUS_E_DATA);
+    }
+    put32(cf + 17, sizeof packed);
+    put32(h + 20 + CLM_T_SET * 8, 7);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, sizeof packed, out, RAW), CLARUS_E_DATA);
+}
+
 static void test_short_guards(void)
 {
     /* Eight groups of four answers. Only the middle guard has an
@@ -721,6 +780,7 @@ static void test_short_guards(void)
         CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
     streams.compact = false;
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    check_mask_columns(encoded, sizeof encoded);
 }
 
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
