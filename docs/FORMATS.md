@@ -313,8 +313,22 @@ path selection. Both coders still use the actual probabilities.
 
 **CF02.** Two adjacent compact dictionaries can share their spelling
 columns. The compiler compares complete LZ streams with and without
-sharing. It requires exact recovery of the original CF01 bytes and
+sharing. It requires exact recovery of both dictionary payloads and
 checks the decoded family against the full pool.
+
+Section codec `LEX_PAIR` (12) groups the two dictionaries in one CF02
+record. Its raw length includes the eight-byte alignment padding of
+each dictionary. Its encoded length covers the entire record including
+the trailer. The inner directory has exactly two entries, `LEX_LETTERS`
+or `LEX_SHORT` followed by `LEX_SHORT_RULES`. There is no nesting of pairs.
+Earlier bundles can wrap the entire family in CF02 instead.
+
+The reader can hold this record until either dictionary is requested.
+Offsets in its trailer are relative to the start of the record. The
+reader restores both spelling columns in place, then only expands
+the requested dictionaries. It can borrow scratch space from a
+requested dictionary inside this range. Sections published by a
+previous open stay unchanged.
 
 The temporary buffer begins with CF01 data with the magic replaced
 by `CF02`. The first spelling column is zero-filled. The second holds

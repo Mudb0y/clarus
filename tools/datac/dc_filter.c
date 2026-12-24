@@ -4485,9 +4485,9 @@ emit:
     }
 }
 
-/* The verified CF01 directory locates the two compact word columns.
-   Their slots stay in place, so the decoder needs no extra word pool.
-   Measure both compressed streams and check the winning bytes. */
+/* Store two adjacent dictionaries as one independently restorable
+   CF02 record inside the family. Their spelling slots stay in place,
+   so the decoder needs no extra word pool. */
 size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len,
                         uint8_t *properties)
 {
@@ -4496,49 +4496,71 @@ size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t 
     uint32_t count = dcf_rd32(data + 4);
     if (count > (len - 8) / 9)
         return len;
-    size_t off = 8u + 9u * count, a = 0, n = 0, b = 0, m = 0;
-    for (uint32_t i = 0; i < count; i++) {
-        const uint8_t *d = data + 8u + i * 9u;
-        uint32_t enc = dcf_rd32(d + 5);
-        if (enc > len - off)
+    size_t off = 8u + 9u * count, dir = 8, left = 0, right = 0;
+    for (uint32_t i = 0; i + 1 < count; i++, dir += 9) {
+        size_t encoded = dcf_rd32(data + dir + 5);
+        if (encoded > len - off)
             return len;
-        if (enc >= 44 && *d == CLARUS_PK_CODEC_LEX_LETTERS) {
-            a = off + 44;
-            n = dcf_rd32(data + off + 32);
-            if (n > enc - 44)
-                return len;
-        } else if (a && enc >= 44 && *d == CLARUS_PK_CODEC_LEX_SHORT_RULES) {
-            b = off + 44;
-            m = dcf_rd32(data + off + 32);
-            if (m > enc - 44)
-                return len;
+        if (data[dir] == CLARUS_PK_CODEC_LEX_LETTERS &&
+            data[dir + 9] == CLARUS_PK_CODEC_LEX_SHORT_RULES) {
+            left = encoded;
+            right = dcf_rd32(data + dir + 14);
             break;
         }
-        off += enc;
+        off += encoded;
     }
-    if (!n || !m)
+    if (left < 44 || right < 44 || right > len - off - left)
         return len;
+    const uint8_t *d = data + dir;
+    size_t n = dcf_rd32(data + off + 32), m = dcf_rd32(data + off + left + 32);
+    uint64_t raw = (((uint64_t)dcf_rd32(d + 1) + 7) & ~UINT64_C(7)) +
+                   (((uint64_t)dcf_rd32(d + 10) + 7) & ~UINT64_C(7));
+    if (!n || !m || n > left - 44 || m > right - 44 || raw > UINT32_MAX)
+        return len;
+
     fbuf trial = { 0 };
-    fb_put_bytes(&trial, data, len);
-    size_t coded = clarus_words_encode(data + a, n, trial.data + b, m);
-    if (!coded)
-        goto done;
-    memcpy(trial.data, CLARUS_PK_WORD_MAGIC, 4);
-    memset(trial.data + a, 0, n);
-    memset(trial.data + b + coded, 0, m - coded);
-    spelling_edits(&trial, data + a, n, data + b, m);
-    fb_put32(&trial, (uint32_t)len);
+    /* Replace the two directory entries with one. All other entries
+       and all payloads before this pair retain their order. */
+    fb_put_bytes(&trial, data, dir);
+    dcf_wr32(trial.data + 4, count - 1);
+    fb_put(&trial, CLARUS_PK_CODEC_LEX_PAIR);
+    fb_put32(&trial, (uint32_t)raw);
+    size_t pair_size = trial.len;
+    fb_put32(&trial, 0);
+    fb_put_bytes(&trial, d + 18, off - dir - 18);
+
+    /* Offsets in the trailer are local to the enclosed CF02 data. */
+    size_t start = trial.len;
+    fb_put_bytes(&trial, (const uint8_t *)CLARUS_PK_WORD_MAGIC, 4);
+    fb_put32(&trial, 2);
+    fb_put_bytes(&trial, d, 18);
+    fb_put_bytes(&trial, data + off, left + right);
+    size_t body = trial.len - start, a = WORD_PAIR_HEADER + 44, b = a + left;
+    const uint8_t *primary = data + off + 44;
+    size_t coded = clarus_words_encode(primary, n, trial.data + start + b, m);
+    if (!coded) {
+        free(trial.data);
+        return len;
+    }
+    memset(trial.data + start + a, 0, n);
+    memset(trial.data + start + b + coded, 0, m - coded);
+    spelling_edits(&trial, primary, n, primary + left, m);
+    fb_put32(&trial, (uint32_t)body);
     fb_put32(&trial, (uint32_t)a);
     fb_put32(&trial, (uint32_t)n);
     fb_put32(&trial, (uint32_t)b);
     fb_put32(&trial, (uint32_t)m);
     fb_put32(&trial, (uint32_t)coded);
+    size_t record = trial.len - start;
+    dcf_wr32(trial.data + pair_size, (uint32_t)record);
+    fb_put_bytes(&trial, data + off + left + right, len - off - left - right);
+
     uint8_t *packed = NULL;
-    size_t size, restored = trial.len;
+    size_t size, restored = record;
     uint8_t mode;
     if (trial.len <= UINT32_MAX && !dc_lz_pack(trial.data, trial.len, 2, 0, &packed, &size, &mode) &&
-        size < *comp_len && clarus_pk_restore_words(trial.data, &restored) == CLARUS_E_OK &&
-        restored == len && !memcmp(trial.data, data, len)) {
+        size < *comp_len && clarus_pk_restore_words(trial.data + start, &restored) == CLARUS_E_OK &&
+        restored == body && !memcmp(trial.data + start + WORD_PAIR_HEADER, data + off, left + right)) {
         free(*comp);
         *comp = packed;
         *comp_len = size;
@@ -4547,7 +4569,6 @@ size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t 
     } else {
         free(packed);
     }
-done:
     free(trial.data);
     return len;
 }

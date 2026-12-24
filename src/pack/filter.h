@@ -16,7 +16,7 @@
 
 #define CLARUS_PK_FILT_MAGIC "CF01"
 #define CLARUS_PK_WORD_MAGIC "CF02"
-enum { WORD_TRAILER = 24 };
+enum { WORD_TRAILER = 24, WORD_PAIR_HEADER = 8 + 2 * 9 };
 
 /* Restore shared spelling columns in the temporary LZ output.
    The remaining CF01 pool is then safe to read or defer as usual. */
@@ -60,6 +60,7 @@ enum {
     CLARUS_PK_CODEC_LEX_SHORT = 9,
     CLARUS_PK_CODEC_LEX_SHORT_RULES = 10,
     CLARUS_PK_CODEC_LEX_LETTERS = 11,
+    CLARUS_PK_CODEC_LEX_PAIR = 12,
     CLARUS_PK_BANDS = 64,         /* INT columns on TREE, TREE_SETS or CONTOURS */
     CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
 };
@@ -552,6 +553,11 @@ static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
    to live until the list is consumed. The caller holds the cache lock.
    Start with a null list and discard it on errors and at shutdown. */
 typedef struct clarus_pk_pending clarus_pk_pending;
+/* Expand an embedded family in its private LZ buffer. Codec LEX_PAIR
+   restores shared spellings in place before visiting the two records. */
+int clarus_pk_expand(uint8_t *src, size_t length, const uint8_t *trees, size_t tree_len,
+                     uint8_t *dst, size_t bytes, const clarus_pack *wanted, clarus_pk_pending **pending);
+/* Plain CF01 input, without in-place spelling transforms. */
 int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
                               size_t tree_len, uint8_t *dst, size_t dst_len,
                               const clarus_pack *wanted, clarus_pk_pending **pending);

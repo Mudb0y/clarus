@@ -116,12 +116,9 @@ static int resolve_chunk(uint32_t cid, const clarus_pack *wanted, const uint8_t 
             }
             size_t prefix = ch->comp_size - ch->tree_size;
             drc = clarus_lz_unpack(ch->data, prefix, tmp, ch->filt_size, ch->lzma_prop);
-            size_t length = ch->filt_size;
             if (drc == CLARUS_E_OK)
-                drc = clarus_pk_restore_words_in(tmp, &length, buf, ch->raw_size, wanted);
-            if (drc == CLARUS_E_OK)
-                drc = clarus_pk_unfilter_family(tmp, length, ch->data + prefix,
-                                                ch->tree_size, buf, ch->raw_size, wanted, &pk_cache[cid].pending);
+                drc = clarus_pk_expand(tmp, ch->filt_size, ch->data + prefix, ch->tree_size,
+                                       buf, ch->raw_size, wanted, &pk_cache[cid].pending);
             free(tmp);
             if (drc != CLARUS_E_OK) {
                 clarus_pk_discard_pending(&pk_cache[cid].pending);

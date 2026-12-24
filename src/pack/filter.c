@@ -3520,12 +3520,11 @@ done:
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
-/* Both dictionaries need the original spelling columns before either
-   can be deferred. Decode the first into its reserved space. The second
-   now has no more users of the compressed data and can be rebuilt in
-   place from runs of common bytes, deletions and literal insertions. */
-int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size_t bytes,
-                              const clarus_pack *wanted)
+/* Restore shared spellings when the first dictionary is requested.
+   Decode the first column into its reserved space. The compressed
+   bytes in the second slot are then free for the edited spelling. */
+static int restore_words(uint8_t *src, size_t *length, uint8_t *pool, size_t first, size_t bytes,
+                         const clarus_pack *wanted)
 {
     if (*length < 4 || memcmp(src, CLARUS_PK_WORD_MAGIC, 4))
         return CLARUS_E_OK;
@@ -3537,15 +3536,14 @@ int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size
     size_t b = fl_rd32(t + 12), m = fl_rd32(t + 16), coded = fl_rd32(t + 20);
     if (size > end || a < 8 || a > b || n > b - a || b > size || m > size - b || coded > m)
         return CLARUS_E_DATA;
-    /* No section has been written or published yet. Borrow the largest
-       requested one. Touching a deferred sibling would commit its pages
-       even when the caller uses only the other locale. */
+    /* Only the current range is private. Borrow the largest requested
+       section within it, keeping a deferred sibling's pages untouched. */
     void *work = NULL;
     size_t capacity = 0;
     if (pool && wanted) {
         for (uint32_t i = 0; i < wanted->nsection; i++) {
             const clarus_pk_dirent *d = wanted->dir + i;
-            if (d->size > capacity && !(d->offset & 7u) && d->offset <= bytes &&
+            if (d->size > capacity && !(d->offset & 7u) && d->offset >= first && d->offset <= bytes &&
                 d->size <= bytes - d->offset) {
                 work = pool + d->offset;
                 capacity = d->size;
@@ -3575,6 +3573,12 @@ int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size
     memcpy(src, CLARUS_PK_FILT_MAGIC, 4);
     *length = size;
     return CLARUS_E_OK;
+}
+
+int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size_t bytes,
+                               const clarus_pack *wanted)
+{
+    return restore_words(src, length, pool, 0, bytes, wanted);
 }
 
 /* One static rANS distribution for a run of signed six-bit values.
@@ -3653,7 +3657,7 @@ static bool tree_codec(uint8_t codec)
 struct clarus_pk_pending {
     clarus_pk_pending *next;
     const uint8_t *stream;
-    uint8_t *dst;
+    uint8_t *dst;  /* Section start, or the pool base for a dictionary pair. */
     size_t off;
     uint32_t size, encoded, raw;
     uint8_t codec, source;
@@ -3675,7 +3679,7 @@ static bool requested(const clarus_pack *wanted, size_t off, uint32_t len)
 /* Entropy streams and resident pronunciations stay valid for the
    family's lifetime. Copy the pronunciation column only when a
    deferred lexicon depends on the temporary input buffer. */
-static int load_or_defer(clarus_pk_pending **pending, const clarus_pack *wanted,
+static bool defer_stream(clarus_pk_pending **pending, const clarus_pack *wanted,
                          size_t off, const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
                          const uint8_t *stream, uint32_t size, uint8_t codec, uint8_t source)
 {
@@ -3691,9 +3695,18 @@ static int load_or_defer(clarus_pk_pending **pending, const clarus_pack *wanted,
                 p->stream = p->prefix + len;
             }
             *pending = p;
-            return CLARUS_E_OK;
+            return true;
         }
     }
+    return false;
+}
+
+static int load_or_defer(clarus_pk_pending **pending, const clarus_pack *wanted,
+                         size_t off, const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
+                         const uint8_t *stream, uint32_t size, uint8_t codec, uint8_t source)
+{
+    if (defer_stream(pending, wanted, off, prefix, len, dst, raw, stream, size, codec, source))
+        return CLARUS_E_OK;
     return unfilter_stream(prefix, len, dst, raw, stream, size, codec, source);
 }
 
@@ -3706,6 +3719,9 @@ void clarus_pk_discard_pending(clarus_pk_pending **pending)
     }
 }
 
+static int open_pair(uint8_t *src, uint32_t *encoded, uint8_t *pool, size_t off, uint32_t raw,
+                     const clarus_pack *wanted, clarus_pk_pending **pending);
+
 int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wanted)
 {
     while (*pending) {
@@ -3714,7 +3730,22 @@ int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wante
             pending = &p->next;
             continue;
         }
-        int rc = unfilter_stream(p->prefix, p->encoded, p->dst, p->raw, p->stream, p->size, p->codec, p->source);
+        int rc;
+        if (p->codec == CLARUS_PK_CODEC_LEX_PAIR) {
+            clarus_pk_pending *other = NULL;
+            rc = open_pair(p->prefix, &p->encoded, p->dst, p->off, p->raw, wanted, &other);
+            if (rc)
+                clarus_pk_discard_pending(&other);
+            while (other) {
+                clarus_pk_pending *next = other->next;
+                other->next = p->next;
+                p->next = other;
+                other = next;
+            }
+        } else {
+            rc = unfilter_stream(p->prefix, p->encoded, p->dst, p->raw,
+                                 p->stream, p->size, p->codec, p->source);
+        }
         if (rc != CLARUS_E_OK)
             return rc;
         *pending = p->next;
@@ -3723,12 +3754,15 @@ int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wante
     return CLARUS_E_OK;
 }
 
-int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
-                              size_t tree_len, uint8_t *dst, size_t dst_len,
-                              const clarus_pack *wanted, clarus_pk_pending **pending)
+/* Keep offsets relative to the whole pool, even when expanding just
+   the two dictionaries. Only the outer level owns a writable prefix. */
+static int unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                           size_t tree_len, uint8_t *dst, size_t dst_len,
+                           const clarus_pack *wanted, clarus_pk_pending **pending,
+                           size_t out_pos, uint8_t *work)
 {
     uint32_t nsec;
-    size_t dir_pos, pay_pos, out_pos = 0;
+    size_t dir_pos, pay_pos;
     struct lex_base base = { 0 };
 
     if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0) ||
@@ -3778,6 +3812,18 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
                                dst + out_pos, raw_len, trees, size, codec, 0);
             trees += size;
             tree_len -= size;
+        } else if (codec == CLARUS_PK_CODEC_LEX_PAIR && work) {
+            /* Queue the shared spelling record only once. Its two
+               dictionaries can still open independently afterwards. */
+            uint8_t *pair = work + pay_pos;
+            if (raw_len != padded || enc_len < WORD_PAIR_HEADER + WORD_TRAILER ||
+                memcmp(pair, CLARUS_PK_WORD_MAGIC, 4) || fl_rd32(pair + 4) != 2 ||
+                (pair[8] != CLARUS_PK_CODEC_LEX_LETTERS && pair[8] != CLARUS_PK_CODEC_LEX_SHORT) ||
+                pair[17] != CLARUS_PK_CODEC_LEX_SHORT_RULES)
+                return CLARUS_E_DATA;
+            uint32_t n = enc_len;
+            rc = defer_stream(pending, wanted, out_pos, pair, n, dst, raw_len, NULL, 0, codec, 0)
+                 ? CLARUS_E_OK : open_pair(pair, &n, dst, out_pos, raw_len, wanted, pending);
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
             rc = unfilter_table_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
         } else if (codec == CLARUS_PK_CODEC_LEX_SHORT || codec == CLARUS_PK_CODEC_LEX_LETTERS) {
@@ -3829,4 +3875,32 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
     }
 
     return (pay_pos == src_len && out_pos == dst_len && !tree_len) ? CLARUS_E_OK : CLARUS_E_DATA;
+}
+
+static int open_pair(uint8_t *src, uint32_t *encoded, uint8_t *pool, size_t off, uint32_t raw,
+                     const clarus_pack *wanted, clarus_pk_pending **pending)
+{
+    size_t len = *encoded;
+    int rc = restore_words(src, &len, pool, off, off + raw, wanted);
+    if (rc)
+        return rc;
+    /* A retry after allocation failure sees the restored CF01 bytes. */
+    *encoded = (uint32_t)len;
+    return unfilter_family(src, len, NULL, 0, pool, off + raw, wanted, pending, off, NULL);
+}
+
+int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                              size_t tree_len, uint8_t *dst, size_t dst_len,
+                              const clarus_pack *wanted, clarus_pk_pending **pending)
+{
+    return unfilter_family(src, src_len, trees, tree_len, dst, dst_len, wanted, pending, 0, NULL);
+}
+
+int clarus_pk_expand(uint8_t *src, size_t length, const uint8_t *trees, size_t tree_len,
+                     uint8_t *dst, size_t bytes, const clarus_pack *wanted, clarus_pk_pending **pending)
+{
+    int rc = clarus_pk_restore_words_in(src, &length, dst, bytes, wanted);
+    if (rc)
+        return rc;
+    return unfilter_family(src, length, trees, tree_len, dst, bytes, wanted, pending, 0, src);
 }

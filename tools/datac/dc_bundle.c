@@ -376,15 +376,13 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         if (filt != NULL) {
             filt_len = dc_try_spellings(filt, filt_len, &comp, &comp_len, &properties);
             uint8_t *dtmp = dc_grow(NULL, filt_len);
-            size_t restored = filt_len;
 
             check = dc_grow(NULL, fc->raw_size);
             int drc = clarus_lz_unpack(comp, comp_len, dtmp, filt_len, properties);
             if (drc == CLARUS_E_OK)
                 try_literals(dtmp, filt_len, &comp, &comp_len, &properties);
             if (drc != CLARUS_E_OK ||
-                clarus_pk_restore_words(dtmp, &restored) != CLARUS_E_OK ||
-                clarus_pk_unfilter_split(dtmp, restored, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
+                clarus_pk_expand(dtmp, filt_len, trees, tree_len, check, fc->raw_size, NULL, NULL) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: filtered roundtrip mismatch for family '%s'\n", fc->fam);
                 free(dtmp);

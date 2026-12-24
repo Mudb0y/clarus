@@ -3119,20 +3119,76 @@ static void test_resident_lex(void)
     memcpy(next, base, HEAD);
     put32(next + 40, 1 + ENTRIES);
     memset(next + HEAD + 1, LEX_COPY, ENTRIES);
-    uint8_t out[2 * PAD];
     clarus_pk_pending *pending = NULL;
     clarus_pk_dirent entry = { .size = RAW };
     clarus_pack wanted = { .dir = &entry, .nsection = 1 };
-    memset(out, 0x7e, sizeof out);
-    CHECK_EQ(clarus_pk_unfilter_family(pair, sizeof pair, NULL, 0, out, sizeof out, &wanted, &pending), CLARUS_E_OK);
+
+    /* A third view needs only the eight bytes before the dictionaries.
+       Both spellings are a..q, with two readings for a. */
+    static const uint8_t coded[] = { 132, 140, 187, 123, 102, 241, 99, 128, 157, 255, 89 };
+    enum { START = 26 + 8, A = 26 + 44, B = A + BASE, RECORD = sizeof pair + WORD_TRAILER };
+    uint8_t family[START + RECORD] = { 0 }, tmp[sizeof family], pool[8 + 2 * PAD];
+    memcpy(family, CLARUS_PK_FILT_MAGIC, 4);
+    put32(family + 4, 2);
+    family[8] = CLARUS_PK_CODEC_RAW;
+    put32(family + 9, 8);
+    put32(family + 13, 8);
+    family[17] = CLARUS_PK_CODEC_LEX_PAIR;
+    put32(family + 18, 2 * PAD);
+    put32(family + 22, RECORD);
+    memcpy(family + 26, "acoustic", 8);
+    uint8_t *record = family + START, *t = record + sizeof pair;
+    memcpy(record, pair, sizeof pair);
+    memcpy(record, CLARUS_PK_WORD_MAGIC, 4);
+    memset(record + A, 0, 2 * WORDS);
+    memset(record + B, 0, 2 * WORDS);
+    memcpy(record + B, coded, sizeof coded);
+    put32(t, sizeof pair);
+    put32(t + 4, A);
+    put32(t + 8, 2 * WORDS);
+    put32(t + 12, B);
+    put32(t + 16, 2 * WORDS);
+    put32(t + 20, sizeof coded);
+    for (unsigned first = 0; first < 2; first++) {
+        memcpy(tmp, family, sizeof tmp);
+        memset(pool, 0x7e, sizeof pool);
+        entry = (clarus_pk_dirent){ .size = 8 };
+        CHECK_EQ(clarus_pk_expand(tmp, sizeof tmp, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_OK);
+        CHECK(pending != NULL && pool[8] == 0x7e && pool[8 + PAD] == 0x7e);
+        memset(tmp, 0, sizeof tmp);
+        entry = (clarus_pk_dirent){ .offset = 8 + first * PAD, .size = RAW };
+        CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+        CHECK(memcmp(pool + entry.offset, raw, PAD) == 0);
+        entry.offset = 8 + (1 - first) * PAD;
+        CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+        CHECK(pending == NULL);
+        CHECK(memcmp(pool, "acoustic", 8) == 0);
+        CHECK(memcmp(pool + 8, raw, PAD) == 0 && memcmp(pool + 8 + PAD, raw, PAD) == 0);
+    }
+
+    /* Check the outer record even when the caller can defer it. */
+    entry = (clarus_pk_dirent){ .size = 8 };
+    record[8] = CLARUS_PK_CODEC_LEX_PAIR;
+    CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_DATA);
+    CHECK(pending == NULL);
+    record[8] = CLARUS_PK_CODEC_LEX_SHORT;
+    put32(t + 20, 2 * WORDS + 1);
+    CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_OK);
+    entry = (clarus_pk_dirent){ .offset = 8, .size = RAW };
+    CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_DATA);
+    clarus_pk_discard_pending(&pending);
+
+    entry = (clarus_pk_dirent){ .size = RAW };
+    memset(pool, 0x7e, 2 * PAD);
+    CHECK_EQ(clarus_pk_unfilter_family(pair, sizeof pair, NULL, 0, pool, 2 * PAD, &wanted, &pending), CLARUS_E_OK);
     CHECK(pending != NULL);
-    CHECK(memcmp(out, raw, PAD) == 0);
+    CHECK(memcmp(pool, raw, PAD) == 0);
     memset(pair, 0, sizeof pair);
     entry.offset = PAD;
-    CHECK_EQ(out[PAD], 0x7e);
+    CHECK_EQ(pool[PAD], 0x7e);
     CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
     CHECK(pending == NULL);
-    CHECK(memcmp(out, raw, PAD) == 0 && memcmp(out + PAD, raw, PAD) == 0);
+    CHECK(memcmp(pool, raw, PAD) == 0 && memcmp(pool + PAD, raw, PAD) == 0);
 }
 
 /* Both dictionaries need the first pronunciation column. Reopen
