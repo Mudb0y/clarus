@@ -33,10 +33,13 @@ enum {
 };
 
 /* Move a thirty-second of the way toward the observed bit, rounding
-   toward the previous frequency. Both counts stay at least 31. */
+   toward the previous frequency. For a zero we add TOTAL/32 minus
+   ceil(p/32). For a one the two TOTAL/32 terms cancel and we subtract
+   floor(p/32). Both counts stay at least 31. */
 static inline uint16_t clarus_lz_update(unsigned p, unsigned bit)
 {
-    return (uint16_t)((31u * p + (bit ? 31u : CLARUS_LZ_TOTAL)) >> 5);
+    unsigned bias = bit ? CLARUS_LZ_TOTAL : 31u;
+    return (uint16_t)(p + (CLARUS_LZ_TOTAL >> 5) - ((p + bias) >> 5));
 }
 
 int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,

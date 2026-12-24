@@ -108,11 +108,12 @@ static inline uint32_t rc_bit(lz_rc *rc, uint16_t *prob)
     if (rc->range)
         return range_bit(rc, prob);
     uint32_t p = *prob, x = rc->code;
-    uint32_t slot = x % CLARUS_LZ_TOTAL, zeros = p * (x >> CLARUS_LZ_BITS);
+    uint32_t slot = x % CLARUS_LZ_TOTAL;
     unsigned bit = slot >= p;
-    /* Each complete block contributes p zeros. Count preceding
-       zeros or subtract them from x to get the corresponding rank. */
-    rc->code = bit ? x - zeros - p : zeros + slot;
+    /* Count zeros through the current block. For a one, all those
+       zeros precede x. For a zero, replace the last p with its slot. */
+    uint32_t zeros = p * ((x >> CLARUS_LZ_BITS) + 1u);
+    rc->code = bit ? x - zeros : zeros + slot - p;
     *prob = clarus_lz_update(p, bit);
     refill_word(rc);
     return bit;
@@ -127,7 +128,8 @@ static uint32_t rc_bittree(lz_rc *rc, uint16_t *probs, unsigned nbits)
     return m - (1u << nbits);
 }
 
-static uint32_t rc_rev_bittree(lz_rc *rc, uint16_t *probs, unsigned nbits)
+/* Share the reverse traversal between short distances and alignment. */
+static CLARUS_NOINLINE uint32_t rc_rev_bittree(lz_rc *rc, uint16_t *probs, unsigned nbits)
 {
     uint32_t m = 1, sym = 0;
 

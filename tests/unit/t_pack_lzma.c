@@ -89,6 +89,12 @@ static void test_literal_runs(void)
 
 static void test_word_stream(void)
 {
+    /* Check every frequency against the two rounding rules directly. */
+    for (unsigned p = 31; p <= CLARUS_LZ_TOTAL - 31; p++) {
+        CHECK_EQ(clarus_lz_update(p, 0), p + (CLARUS_LZ_TOTAL - p) / 32);
+        CHECK_EQ(clarus_lz_update(p, 1), p - p / 32);
+    }
+
     /* Independently encoded at lc=2, pb=1. The seven literals "Clarus!"
        precede two matches (distance 7, length 238 and distance 210,
        length 14), '?', rep1 length 6, short rep0 and rep0 length 13.
