@@ -2438,6 +2438,76 @@ static void test_guard_alignment(void)
     }
 }
 
+/* The compiler sees one token at a time. The loader receives columns.
+   Reuse a mask from the preceding group, define another and end with
+   a partial shape word. Exercise both ways of storing answers. */
+static void test_bit_columns(bool packed)
+{
+    enum { N = CLM_ANSWER_GROUP + 35 };
+    const uint8_t ops[] = { 128, 143, 127, 135, 97, 128 };
+    const uint8_t masks[] = { 127, 128, 1, 127 }, below[] = { 255, 255, 7 };
+    const uint8_t *args[] = { masks, below, NULL };
+    const uint32_t sizes[] = { sizeof masks, sizeof below, 0 };
+    clm_guard_columns guards = {
+        .ops = ops, .args = args, .sizes = sizes, .remaining = 4, .nops = sizeof ops,
+        .next_set = CLM_HOT_SETS
+    };
+    uint8_t shape[(N + 7) / 8] = { 0 }, literals[N];
+    uint8_t expected[N], code[N], pool[N], reference[N];
+    clm_bit_header h = { .count = N };
+    clm_bit_writer w;
+    clm_values v;
+    clm_answers a;
+    uint32_t len = 0, words = 0, n = 0;
+    for (unsigned pass = 0; pass < 2; pass++) {
+        CHECK(clarus_clm_bit_begin(&w, pass ? expected : NULL, len, h, NULL));
+        if (packed)
+            CHECK(clarus_clm_values_begin(&w, &v, pass ? reference : NULL, words));
+        n = 0;
+        unsigned id = 0;
+        for (unsigned i = 0; i < N; i++) {
+            if (i == 1) {
+                CHECK(clarus_clm_bit_put(&w, 128, 0, 127));
+            } else if (i == CLM_ANSWER_GROUP - 2) {
+                CHECK(clarus_clm_bit_put(&w, 143, 127, 131071));
+            } else if (i == CLM_ANSWER_GROUP) {
+                CHECK(clarus_clm_bit_put(&w, 135, 97, 127));
+                id = 0;
+            } else if (i == N - 2) {
+                CHECK(clarus_clm_bit_put(&w, 128, 0, 128));
+            } else {
+                literals[n++] = (uint8_t)(id++ % 17);
+                shape[i / 8] |= (uint8_t)(128u >> (i % 8));
+                CHECK(clarus_clm_bit_put(&w, 0, 0, literals[n - 1]));
+            }
+        }
+        h.guard_bits = w.gp;
+        h.answer_bits = w.ap;
+        len = clarus_clm_bit_size(&h);
+        /* Four pad bytes for packed values, or three offsets and
+           seventeen halfwords per group for the plain pool. */
+        words = packed ? (v.used + 7u) / 4u : 3 + 17;
+        if (len > sizeof code || words > sizeof pool / 4u) {
+            CHECK(false);
+            return;
+        }
+    }
+
+    CHECK(clarus_clm_bit_begin(&w, code, len, h, NULL));
+    if (packed)
+        CHECK(clarus_clm_values_begin(&w, &v, pool, words));
+    else
+        CHECK(clarus_clm_answers_begin(&a, N, pool, words));
+    CHECK(clarus_clm_bit_columns(&w, packed ? NULL : &a, shape, literals, n, &guards));
+    CHECK(!guards.nops && !guards.remaining && guards.next_set == 129);
+    CHECK(memcmp(guards.at, sizes, sizeof sizes) == 0);
+    CHECK(memcmp(code, expected, len) == 0);
+    if (packed)
+        CHECK(memcmp(pool, reference, words * 4) == 0);
+    else
+        CHECK(a.groups == 2 && a.used == a.limit);
+}
+
 /* One common value needs zero primary bits. Place exceptions on both
    sides of a word and a block boundary, including the final default.
    The same six exceptions can use literal deltas or a small table. */
@@ -3062,6 +3132,8 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
     test_guard_alignment();
+    test_bit_columns(false);
+    test_bit_columns(true);
     test_guard_prefixes();
     test_index_runs();
     test_output_bounds();

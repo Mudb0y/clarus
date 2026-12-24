@@ -1067,12 +1067,12 @@ static uint16_t code_cell(unsigned sym, unsigned len)
     return (uint16_t)(sym + ((len - 1u) << 8) + ((width - 1u) << 11));
 }
 
-static unsigned reverse_byte(unsigned n)
+/* Reverse bits within each byte without changing the order of bytes. */
+static uint32_t reverse_octets(uint32_t x)
 {
-    unsigned result = 0;
-    for (unsigned j = 0; j < 8; j++)
-        result = (result << 1) | ((n >> j) & 1u);
-    return result;
+    x = ((x & 0x55555555u) << 1) | ((x >> 1) & 0x55555555u);
+    x = ((x & 0x33333333u) << 2) | ((x >> 2) & 0x33333333u);
+    return ((x & 0x0F0F0F0Fu) << 4) | ((x >> 4) & 0x0F0F0F0Fu);
 }
 
 /* Canonical prefixes, reversed for the low-bit-first instruction
@@ -1090,7 +1090,7 @@ bool clarus_clm_codes(clm_codes *book, const uint8_t *lengths)
                 continue;
             if (next >= 256)
                 return false;
-            unsigned prefix = reverse_byte(next);
+            unsigned prefix = reverse_octets(next);
             book->prefix[sym] = (uint8_t)prefix;
             uint16_t cell = code_cell(sym, len);
             for (unsigned i = prefix; i < 256; i += 1u << len)
@@ -1110,7 +1110,7 @@ bool clarus_clm_lengths(const uint8_t *data, uint8_t *lengths)
     if (lengths)
         memset(lengths, 0, CLM_CODE_BYTES);
     for (unsigned next = 0; next < 256;) {
-        unsigned prefix = reverse_byte(next);
+        unsigned prefix = reverse_octets(next);
         uint16_t cell;
         memcpy(&cell, data + prefix * 2u, 2);
         unsigned sym = cell & 255u, len = 1u + ((cell >> 8) & 7u);
@@ -1543,67 +1543,62 @@ bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bi
     return true;
 }
 
-/* Tag zero denotes a local answer ID, or a signed halfword when
-   selecting a value layout. Guard arguments are set IDs or
-   unsigned zigzag values, exactly as they appear in the bundle columns. */
-bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value)
+static bool put_bit_answer(clm_bit_writer *w, uint32_t value)
 {
-    uint32_t i = w->ordinal;
-    if (i >= w->header.count)
-        return false;
-    if (!(i % CLM_ANSWER_GROUP))
-        w->first_set = w->next_set;
-    if (!tag) {
-        if (w->values) {
-            clm_values *v = w->values;
-            if (value > UINT16_MAX)
-                return false;
-            if (!w->used)
-                memset(v->slots, 0, sizeof v->slots);
-            unsigned k = answer_slot(v->slots, (const uint8_t *)v->value, (int16_t)value);
-            if (!v->slots[k]) {
-                v->slots[k] = (uint16_t)(w->distinct + 1u);
-                v->freq[w->distinct] = 0;
-                v->value[w->distinct] = (int16_t)value;
-            }
-            value = v->slots[k] - 1u;
-            v->freq[value]++;
-        }
-        if (value >= CLM_ANSWER_GROUP)
+    if (w->values) {
+        clm_values *v = w->values;
+        if (value > UINT16_MAX)
             return false;
-        w->ids[w->used++] = (uint16_t)value;
-        if (value >= w->distinct)
-            w->distinct = value + 1u;
-    } else {
-        uint32_t code;
-        unsigned width;
-        if (tag < 128u || !put_guard(w->codes, tag, feat, value, w->first_set, &code, &width))
-            return false;
-        if (w->codes && !w->shape) {
-            uint32_t plain;
-            if (!guard_code(tag, feat, value, w->first_set, &plain))
-                return false;
-            w->plain_guards += guard_width[plain & 511u];
+        if (!w->used)
+            memset(v->slots, 0, sizeof v->slots);
+        unsigned k = answer_slot(v->slots, (const uint8_t *)v->value, (int16_t)value);
+        if (!v->slots[k]) {
+            v->slots[k] = (uint16_t)(w->distinct + 1u);
+            v->freq[w->distinct] = 0;
+            v->value[w->distinct] = (int16_t)value;
         }
-        if (tag < 136u && value == w->next_set)
-            w->next_set++;
-        if (w->shape) {
-            if (width > w->header.guard_bits - w->gp)
-                return false;
-            w->shape[i / 8u] |= (uint8_t)(1u << (i & 7u));
-            write_bits(w->guards, w->gp, code);
-        }
-        w->gp += width;
-        if (w->gp > CLM_BIT_OFFSET)
-            return false;
+        value = v->slots[k] - 1u;
+        v->freq[value]++;
     }
-    w->ordinal++;
-    if (w->ordinal % CLM_ANSWER_GROUP && w->ordinal < w->header.count)
-        return true;
+    if (value >= CLM_ANSWER_GROUP)
+        return false;
+    w->ids[w->used++] = (uint16_t)value;
+    if (value >= w->distinct)
+        w->distinct = value + 1u;
+    return true;
+}
+
+static bool put_bit_guard(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value)
+{
+    uint32_t code;
+    unsigned width;
+    if (tag < 128u || !put_guard(w->codes, tag, feat, value, w->first_set, &code, &width))
+        return false;
+    if (w->codes && !w->shape) {
+        uint32_t plain;
+        if (!guard_code(tag, feat, value, w->first_set, &plain))
+            return false;
+        w->plain_guards += guard_width[plain & 511u];
+    }
+    if (tag < 136u && value == w->next_set)
+        w->next_set++;
+    if (w->shape) {
+        if (width > w->header.guard_bits - w->gp)
+            return false;
+        write_bits(w->guards, w->gp, code);
+    }
+    w->gp += width;
+    if (w->gp > CLM_BIT_OFFSET)
+        return false;
+    return true;
+}
+
+static bool finish_group(clm_bit_writer *w, uint32_t number)
+{
     if (!w->used)
         return false;
     unsigned width = answer_width(w->distinct), extra = 0;
-    if (w->values && !pack_values(w, i / CLM_ANSWER_GROUP, &width, &extra))
+    if (w->values && !pack_values(w, number, &width, &extra))
         return false;
     uint32_t bits = width * w->used;
     if (bits > UINT32_MAX - w->ap)
@@ -1615,7 +1610,7 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
             .bias = w->ap - w->rank * width,
             .first_set = (uint16_t)w->first_set, .width = (uint8_t)width, .extra = (uint8_t)extra
         };
-        memcpy(w->groups + (i / CLM_ANSWER_GROUP) * sizeof group, &group, sizeof group);
+        memcpy(w->groups + number * sizeof group, &group, sizeof group);
         if (width)
             for (uint32_t k = 0; k < w->used; k++)
                 write_bits(w->answers, w->ap + k * width, w->ids[k]);
@@ -1625,6 +1620,100 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
     w->used = w->distinct = 0;
     return !w->groups || w->ordinal < w->header.count ||
            (w->gp == w->header.guard_bits && w->ap == w->header.answer_bits);
+}
+
+/* Tag zero denotes a local answer ID, or a signed halfword when
+   selecting a value layout. Guard arguments are set IDs or
+   unsigned zigzag values, exactly as they appear in the bundle columns. */
+bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value)
+{
+    uint32_t i = w->ordinal;
+    if (i >= w->header.count)
+        return false;
+    if (!(i % CLM_ANSWER_GROUP))
+        w->first_set = w->next_set;
+    if (tag) {
+        if (!put_bit_guard(w, tag, feat, value))
+            return false;
+        if (w->shape)
+            w->shape[i / 8u] |= (uint8_t)(1u << (i & 7u));
+    } else if (!put_bit_answer(w, value)) {
+        return false;
+    }
+    w->ordinal++;
+    if (w->ordinal % CLM_ANSWER_GROUP && w->ordinal < w->header.count)
+        return true;
+    return finish_group(w, i / CLM_ANSWER_GROUP);
+}
+
+/* Bundles mark answers high bit first. The evaluator marks guards
+   low bit first. Count the answers while converting each group. */
+static unsigned restore_shape(const uint8_t *bits, unsigned n, uint8_t *dst)
+{
+    unsigned answers = 0;
+    while (n >= 32) {
+        uint32_t word = read_word(bits);
+        answers += clarus_count_ones(word);
+        word = reverse_octets(~word);
+        memcpy(dst, &word, 4);
+        bits += 4;
+        dst += 4;
+        n -= 32;
+    }
+    if (n) {
+        uint32_t word = 0;
+        memcpy(&word, bits, bit_bytes(n));
+        answers += clarus_count_ones(word);
+        word = reverse_octets(~word) & ((1u << n) - 1u);
+        memcpy(dst, &word, bit_bytes(n));
+    }
+    return answers;
+}
+
+/* Within a group the two streams have independent order and offsets.
+   Use the shape to split the work once, then consume each column in
+   order, sharing the compiler's field encoding and size checks. */
+bool clarus_clm_bit_columns(clm_bit_writer *w, clm_answers *answers, const uint8_t *shape,
+                            const uint8_t *values, uint32_t nvalues, clm_guard_columns *guards)
+{
+    _Static_assert(CLM_ANSWER_GROUP % 32 == 0, "whole shape words per group");
+    uint32_t v = 0;
+    while (w->ordinal < w->header.count) {
+        uint32_t start = w->ordinal;
+        uint32_t left = w->header.count - start;
+        unsigned step = left < CLM_ANSWER_GROUP ? left : CLM_ANSWER_GROUP;
+        unsigned n = restore_shape(shape + start / 8, step, w->shape + start / 8);
+        if (!n || n > step || step - n > guards->remaining)
+            return false;
+        w->first_set = w->next_set;
+        for (unsigned j = 0; j < n; j++) {
+            if (v == nvalues || values[v] >= 128)
+                return false;
+            uint8_t tag = values[v++];
+            int32_t arg;
+            if (!clm_literal(values, nvalues, &v, tag, &arg))
+                return false;
+            if (w->values) {
+                if (arg < INT16_MIN || arg > INT16_MAX || !put_bit_answer(w, (uint16_t)arg))
+                    return false;
+            } else {
+                uint8_t id[2];
+                if (!clarus_clm_intern(answers, start, arg, id, sizeof id) ||
+                    !put_bit_answer(w, clm_answer_id(id)))
+                    return false;
+            }
+        }
+        for (unsigned j = n; j < step; j++) {
+            uint8_t tag, feat;
+            uint32_t arg;
+            if (!clm_column_guard(guards, 3, &tag, &feat, &arg) || !put_bit_guard(w, tag, feat, arg))
+                return false;
+        }
+        w->ordinal += step;
+        if (!finish_group(w, start / CLM_ANSWER_GROUP))
+            return false;
+    }
+    return v == nvalues;
 }
 
 /* Return the encoded guard tag, or zero on a malformed field. The

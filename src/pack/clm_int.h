@@ -1,10 +1,8 @@
 /*
  * pack/clm_int.h -- the layout of a compiled model. Private to src/pack.
  *
- * Besides pack/clm.c only three things include this: tools/datac/kind_model.c, which writes the
- * layout; the data compiler's listing of a pack; and the unit tests of the evaluator, which build
- * blobs by hand. Everything else sees a model through pack/clm.h. docs/FORMATS.md describes the
- * same layout in words.
+ * The loader, family filter, compiler and tests share this layout.
+ * Public model access goes through pack/clm.h. See docs/FORMATS.md.
  *
  * A compiled model is a header and its tables, little-endian, 4-byte aligned, addressed by
  * offsets from the start of the blob and never by pointers. Indices between tables are element
@@ -1126,6 +1124,46 @@ uint32_t clarus_clm_bit_size(const clm_bit_header *header);
 bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bit_header header,
                           const clm_codes *book);
 bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value);
+
+/* The family filter supplies guard tags and three operand columns in
+   encounter order. The opcode column also contains feature escapes. */
+typedef struct clm_guard_columns {
+    const uint8_t *ops, *const *args;
+    const uint32_t *sizes;
+    uint32_t remaining, nops, at[3], next_set;
+} clm_guard_columns;
+
+static inline bool clm_column_guard(clm_guard_columns *g, unsigned shift, uint8_t *tag,
+                                    uint8_t *feat, uint32_t *arg)
+{
+    if (!g->remaining || !g->nops || *g->ops < 128)
+        return false;
+    g->remaining--;
+    g->nops--;
+    *tag = *g->ops++;
+    *feat = 0;
+    *arg = 0;
+    unsigned k = (*tag - 128u) >> shift;
+    if (k >= 3)
+        return true;
+    unsigned mask = (1u << shift) - 1u;
+    if ((*tag & mask) == mask) {
+        if (!g->nops)
+            return false;
+        g->nops--;
+        *feat = *g->ops++;
+    }
+    if (!clm_read_uleb(g->args[k], g->sizes[k], &g->at[k], arg))
+        return false;
+    /* The first use of a new mask is encoded as 127. Larger IDs
+       refer to previously numbered masks and are biased by one. */
+    if (!k && *arg >= CLM_HOT_SETS)
+        *arg = *arg == CLM_HOT_SETS ? g->next_set++ : *arg - 1;
+    return true;
+}
+
+bool clarus_clm_bit_columns(clm_bit_writer *w, clm_answers *answers, const uint8_t *shape,
+                            const uint8_t *values, uint32_t nvalues, clm_guard_columns *guards);
 /* The row reader requires a checked layout and prefix table. The
    compiler and compatibility tests can also inspect standalone tokens. */
 bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint32_t *pos,
