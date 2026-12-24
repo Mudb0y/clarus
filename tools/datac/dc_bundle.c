@@ -462,11 +462,13 @@ static bool share_directories(fam_chunk *index, loaded_pack *packs, int count,
 
     uint8_t *check = dc_grow(NULL, size);
     size_t best = size - sizeof(clarus_pk_chunk);
-    for (unsigned lc = 0; lc <= 2; lc++) {
+    /* Also try the standard raw settings on the aligned directory. */
+    for (unsigned lc = 0; lc <= 3; lc++) {
         uint8_t *data = NULL;
         size_t bytes = 0;
         uint8_t properties;
-        if (dc_lz_pack(raw, size, lc, 0, &data, &bytes, &properties) == 0 &&
+        unsigned pb = lc == 3 ? 2 : 0;
+        if (dc_lz_pack(raw, size, lc, pb, &data, &bytes, &properties) == 0 &&
             align8(bytes) < best &&
             clarus_lz_unpack(data, bytes, check, size, properties) == CLARUS_E_OK &&
             !memcmp(check, raw, size)) {

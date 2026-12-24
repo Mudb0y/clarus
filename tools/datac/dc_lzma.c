@@ -748,22 +748,17 @@ static void init_model(enc_model *m, uint16_t initial)
         p[i] = initial;
 }
 
-/* Replay the same parse with word frequencies. The step count is exact
-   because updating the probability never changes which bits we emit. */
-static void try_words(lz_enc *e, const uint8_t *raw, size_t raw_len, uint8_t *properties)
+/* Contexts affect the probabilities, never the number or order of bits
+   in the saved parse. Every replay therefore fits the same buffer. */
+static void replay_words(lz_enc *e, const uint8_t *raw, size_t raw_len, const uint8_t *at,
+                         unsigned lc, unsigned pb, uint8_t *properties)
 {
     rc_enc *rc = &e->rc;
-    uint8_t *path = e->path;
-    const uint8_t *at = path;
     uint8_t state = 0;
     uint32_t rep[4] = { 0 };
-    e->path = NULL;
-    if (rc->count <= SIZE_MAX / sizeof *rc->steps - 2)
-        rc->steps = malloc(((size_t)rc->count + 2) * sizeof *rc->steps);
-    if (!rc->steps) {
-        free(path);
-        return;
-    }
+    e->lc = lc;
+    e->lc_shift = 8u - lc;
+    e->pos_mask = (1u << pb) - 1u;
     rc->count = 2;
     init_model(&e->m, CLARUS_LZ_TOTAL / 2);
     for (size_t pos = 0; pos < raw_len;) {
@@ -774,8 +769,6 @@ static void try_words(lz_enc *e, const uint8_t *raw, size_t raw_len, uint8_t *pr
         emit_symbol(e, raw, pos, dist, len, &state, rep);
         pos += len;
     }
-    free(path);
-
     /* Encode in reverse, overwriting only steps already consumed. A
        step can emit at most one word. Two extra words at the beginning
        hold the initial state for the forward decoder. */
@@ -800,8 +793,31 @@ static void try_words(lz_enc *e, const uint8_t *raw, size_t raw_len, uint8_t *pr
         memcpy(dst, &x, sizeof x);
         memcpy(rc->buf, dst, bytes);
         rc->len = bytes;
-        *properties |= CLARUS_LZ_WORDS;
+        *properties = (uint8_t)(CLARUS_LZ_WORDS | (pb << 4) | lc);
     }
+}
+
+static void try_words(lz_enc *e, const uint8_t *raw, size_t raw_len, uint8_t *properties)
+{
+    rc_enc *rc = &e->rc;
+    uint8_t *path = e->path;
+    e->path = NULL;
+    if (rc->count <= SIZE_MAX / sizeof *rc->steps - 2)
+        rc->steps = malloc(((size_t)rc->count + 2) * sizeof *rc->steps);
+    if (rc->steps) {
+        unsigned lc = *properties & 15u, pb = *properties >> 4;
+        replay_words(e, raw, raw_len, path, lc, pb, properties);
+        /* Filtered columns start with four literal contexts. If
+           pooling them in pairs helps, also test even/odd positions
+           for streams with frequent two-byte fields. */
+        if (lc == 2 && pb == 0) {
+            size_t best = rc->len;
+            replay_words(e, raw, raw_len, path, 1, 0, properties);
+            if (rc->len < best)
+                replay_words(e, raw, raw_len, path, 1, 1, properties);
+        }
+    }
+    free(path);
     free(rc->steps);
 }
 

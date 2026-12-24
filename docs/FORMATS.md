@@ -248,7 +248,10 @@ only when the complete prefix shrinks and the decoded bytes match.
 Bit 7 selects binary rANS with 16-bit refills for the compressed
 stream. The compiler prices a single sequence of LZMA1 literals,
 matches and repeats, then tries both entropy coders on that sequence.
-It sets bit 7 only if the word stream is smaller. This choice is
+For filtered data it can replay the sequence with fewer literal
+contexts and separate counts for even and odd positions. The stored
+`lc` and `pb` describe the winning stream. The compiler sets bit 7
+only if that word stream is smaller than the raw stream. This choice is
 independent of bit 6 and also applies to the shared directory.
 
 The word stream starts with a u32le state `x >= 65536` followed by
