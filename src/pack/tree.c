@@ -419,16 +419,20 @@ static unsigned code_bit(coder *c, uint32_t split, unsigned value)
             /* The split removes at most 12 bits. One word always
                suffices. A byte stream needs a second byte exactly
                when the first shift cannot reach BASE. */
-            unsigned n = c->min_state == WORD_BASE || x < BASE / 256u ? 2u : 1u;
-            if (n > c->size - c->pos) {
-                c->failed = true;
-                return 0;
-            }
-            if (n == 1)
-                x = (x << 8) | c->src[c->pos];
-            else
+            if (c->min_state == BASE && x >= BASE / 256u) {
+                if (c->pos == c->size) {
+                    c->failed = true;
+                    return 0;
+                }
+                x = (x << 8) | c->src[c->pos++];
+            } else {
+                if (c->size - c->pos < 2) {
+                    c->failed = true;
+                    return 0;
+                }
                 x = (x << 16) | ((c->src[c->pos] << 8) | c->src[c->pos + 1]);
-            c->pos += n;
+                c->pos += 2;
+            }
         }
         c->state = x;
     }
