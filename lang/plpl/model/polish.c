@@ -13,8 +13,8 @@
 #include "model/targets.h"
 #include "seam/framegen.h"
 
-extern const unsigned char clarus_pack_enus[];
-extern const size_t clarus_pack_enus_size;
+extern const unsigned char clarus_pack_enus_acoustic[];
+extern const size_t clarus_pack_enus_acoustic_size;
 
 bool clarus_polish_voice(const clarus_langdata *pl, const clarus_stretch *s)
 {
@@ -51,7 +51,8 @@ static int english(clarus_langdata *us)
         *us = english_data;
         return 0;
     }
-    int rc = clarus_langdata_open(us, clarus_pack_enus, clarus_pack_enus_size, clarus_feat_schema_at, NULL);
+    int rc = clarus_langdata_open(us, clarus_pack_enus_acoustic, clarus_pack_enus_acoustic_size,
+                                  clarus_feat_schema_at, NULL);
     if (rc == 0) {
         us->acoustic_donor = true;
         clarus_dur_bind(us);

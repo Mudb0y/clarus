@@ -50,11 +50,11 @@ static void *speak_job(void *arg)
 
 static void concurrent(void)
 {
-    enum { N = 4 };
+    enum { N = 5 };
     static job alone[N], together[N];
-    static const char *const langs[N] = { "en-US", "de-DE", "fr-FR", "en-GB" };
+    static const char *const langs[N] = { "pl-PL", "en-US", "de-DE", "fr-FR", "en-GB" };
     static const char *const texts[N] = {
-        "The engines are independent.", "Die Maschinen sind unabhängig.",
+        "Jest godzina ósma.", "The engines are independent.", "Die Maschinen sind unabhängig.",
         "Les moteurs sont indépendants.", "The engines are independent."
     };
     pthread_t th[N];
@@ -63,8 +63,8 @@ static void concurrent(void)
         alone[i].language = together[i].language = clarus_language_find(langs[i]) != NULL ? langs[i] : "en-US";
         alone[i].text = together[i].text = texts[i];
     }
-    /* Open the US and British engines together before either locale
-       has warmed the shared English pack. */
+    /* Polish voice 1 also uses the English family. Race its acoustic
+       view against both complete dictionaries on a cold cache. */
     for (int i = 0; i < N; i++)
         CHECK(pthread_create(&th[i], NULL, speak_job, &together[i]) == 0);
     for (int i = 0; i < N; i++)

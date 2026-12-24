@@ -209,6 +209,13 @@ family. It releases the shared directory with the cached families.
 The family byte counts exclude both forms of directory. The library
 size includes them.
 
+When Polish is included, the compiler adds an internal `enus_acoustic`
+directory for its first voice. It points into the US English family
+at the sound inventory, voice settings and acoustic programs. Polish
+supplies its own words and segments. The English lexicon and spelling
+weights can stay compressed until an English reader requests them.
+This directory adds no selectable language.
+
 Families with a segment VM program place source manifests last in the
 shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.

@@ -503,6 +503,45 @@ static bool share_directories(fam_chunk *index, loaded_pack *packs, int count,
     return true;
 }
 
+/* Polish voice 1 borrows US acoustic predictions for segments that
+   are already realised. Give it a directory into the same family so
+   it never requests the English lexicon or spelling weights. */
+static bool acoustic_directory(loaded_pack *packs, int count)
+{
+    const loaded_pack *us = NULL;
+    bool polish = false;
+    const char tag[] = "enus_acoustic";
+    for (int i = 0; i < count; i++) {
+        if (!strcmp(packs[i].tag, "enus"))
+            us = &packs[i];
+        if (!strcmp(packs[i].tag, "plpl"))
+            polish = true;
+        if (!strcmp(packs[i].tag, tag))
+            return false;
+    }
+    if (!us || !polish)
+        return false;
+
+    loaded_pack *view = &packs[count];
+    view->tag = dc_grow(NULL, sizeof tag);
+    memcpy(view->tag, tag, sizeof tag);
+    view->fam_id = us->fam_id;
+    view->stub = dc_grow(NULL, us->stub_size);
+    view->stub_size = sizeof(clarus_pk_header);
+    for (uint32_t i = 0; i < us->p.nsection; i++) {
+        const char *name = us->p.dir[i].name;
+        if (strcmp(name, "language") && strcmp(name, "codes") && strcmp(name, "phonemes") &&
+            strcmp(name, "sounds") && strcmp(name, "presets") && strcmp(name, "setup") &&
+            strncmp(name, "model/", 6))
+            continue;
+        size_t pos = sizeof(clarus_pk_header) + i * sizeof(clarus_pk_dirent);
+        memcpy(view->stub + view->stub_size, us->stub + pos, sizeof(clarus_pk_dirent));
+        view->stub_size += sizeof(clarus_pk_dirent);
+        view->p.nsection++;
+    }
+    return true;
+}
+
 int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, bool procedural)
 {
     loaded_pack *packs = NULL;
@@ -513,8 +552,9 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
     size_t tot_raw = 0, tot_stored = 0, tot_tree = 0, tot_weights = 0;
 
     if (nspec > 0) {
-        packs = dc_grow(NULL, (size_t)nspec * sizeof *packs);
-        memset(packs, 0, (size_t)nspec * sizeof *packs);
+        /* Reserve one extra directory for the Polish acoustic view. */
+        packs = dc_grow(NULL, ((size_t)nspec + 1) * sizeof *packs);
+        memset(packs, 0, ((size_t)nspec + 1) * sizeof *packs);
         fams = dc_grow(NULL, ((size_t)nspec + 1) * sizeof *fams);
         memset(fams, 0, ((size_t)nspec + 1) * sizeof *fams);
     }
@@ -585,6 +625,8 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
                 tot_stored, tot_tree);
     }
 
+    if (acoustic_directory(packs, nspec))
+        nspec++;
     for (int i = 0; i < nspec; i++) {
         clarus_pk_header h;
 
