@@ -1624,8 +1624,11 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
            (w->gp == w->header.guard_bits && w->ap == w->header.answer_bits);
 }
 
-static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header header, uint32_t ordinal,
-                           uint32_t rank, uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg)
+/* check_bit_layout verifies every prefix cell, including copies, before
+   check_rows starts. A standalone token has no such guarantee. */
+static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header header, bool book_checked,
+                           uint32_t ordinal, uint32_t rank, uint32_t *pos,
+                           uint8_t *tag, uint16_t *feat, int32_t *arg)
 {
     if (ordinal >= header.count)
         return false;
@@ -1651,7 +1654,8 @@ static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header 
         memcpy(&cell, book + (bits & 255u) * 2u, 2);
         unsigned sym = cell & 255u, len = 1u + ((cell >> 8) & 7u);
         unsigned width = 1u + (cell >> 11);
-        if (sym >= CLM_SYMBOLS || cell != code_cell(sym, len) || width > header.guard_bits - *pos)
+        if (width > header.guard_bits - *pos ||
+            (!book_checked && (sym >= CLM_SYMBOLS || cell != code_cell(sym, len))))
             return false;
         *arg = 0;
         *tag = sym < CLM_DENSE_COUNT ? (uint8_t)(sym + CLM_DENSE_BASE)
@@ -1672,6 +1676,7 @@ static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header 
     return true;
 }
 
+#if defined(CLARUS_HOST_TOOL) || defined(CLARUS_LEGACY_TEST)
 /* The sequential reader also works on an unaligned bundle section.
    Callers pass the global answer rank even when reading a guard. */
 bool clarus_clm_bit_token(uint32_t format, const uint8_t *code, uint32_t size, uint32_t ordinal,
@@ -1683,8 +1688,9 @@ bool clarus_clm_bit_token(uint32_t format, const uint8_t *code, uint32_t size, u
     memcpy(&header, code, sizeof header);
     if (header.guard_bits > CLM_BIT_OFFSET || size != clarus_clm_bit_size(&header) + clm_prefix_bytes(format))
         return false;
-    return read_bit_token(format, code, header, ordinal, rank, pos, tag, feat, arg);
+    return read_bit_token(format, code, header, false, ordinal, rank, pos, tag, feat, arg);
 }
+#endif
 
 /* check_bit_layout verifies the spans and mask ranks once for the
    section. The row reader still checks each guard and answer ID. */
@@ -1703,7 +1709,7 @@ bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint3
                         uint8_t *tag, uint16_t *feat, int32_t *arg)
 {
     const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
-    if (!read_bit_token(h->format, (const uint8_t *)p, *p, ordinal, rank, pos, tag, feat, arg))
+    if (!read_bit_token(h->format, (const uint8_t *)p, *p, true, ordinal, rank, pos, tag, feat, arg))
         return false;
     if (*tag)
         return true;
@@ -1812,8 +1818,8 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             if (bits) {
                 guard = bit_guard(shape, ordinal);
                 if (guard) {
-                    if (pos >= header.guard_bits)
-                        return false;
+                    /* BIT_PAD covers a lookahead even at the exact end.
+                       The 24-bit offset plus a width of 1..32 cannot wrap. */
                     unsigned width;
                     if (book) {
                         uint16_t cell;
@@ -1822,9 +1828,9 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
                     } else {
                         width = guard_size(stream, pos);
                     }
-                    if (width > header.guard_bits - pos)
-                        return false;
                     pos += width;
+                    if (pos > header.guard_bits)
+                        return false;
                 }
             } else {
                 uint8_t op;
@@ -1943,9 +1949,19 @@ static bool check_bit_layout(const clm_hdr *h)
             (!values && (group->extra || width != answer_width(offset[j + 1u] - offset[j]))))
             return false;
         uint32_t start = rank;
-        do {
-            rank += !bit_guard(shape, i++);
-        } while (i < p->count && i % CLM_ANSWER_GROUP);
+        uint32_t n = p->count - i;
+        if (n > CLM_ANSWER_GROUP)
+            n = CLM_ANSWER_GROUP;
+        /* Each zero in the shape is one answer. A partial final word
+           may include guard data, so keep only the current group's bits. */
+        uint32_t end = i + n;
+        rank += n;
+        while (i < end) {
+            uint32_t count = end - i < 32u ? end - i : 32u;
+            uint32_t word = bit_field(shape, i);
+            rank -= clarus_count_ones(word << (32u - count));
+            i += count;
+        }
         if (values && !check_value_group(pool, words, j, group, start, rank - start))
             return false;
         uint32_t bits = width * (rank - start);

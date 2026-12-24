@@ -2403,11 +2403,11 @@ static void test_bit_groups(void)
 /* One common value needs zero primary bits. Place exceptions on both
    sides of a word and a block boundary, including the final default.
    The same six exceptions can use literal deltas or a small table. */
-static void test_sparse_answers(bool literal)
+static void test_sparse_answers(bool literal, bool prefix)
 {
     enum { PAIRS = 128, COUNT = 2 * PAIRS + 1 };
     const uint32_t format = CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX |
-                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES;
+                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES | (prefix ? CLARUS_CLM_PREFIX : 0);
     uint8_t *tab[CLM_T_N] = { NULL };
     uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
     clm_use use = { .set = SET, .kind = 1 };
@@ -2424,20 +2424,32 @@ static void test_sparse_answers(bool literal)
     v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
     const unsigned entries[] = { 0, 31, 32, 63, 64, 127, 128 };
     const uint16_t delta[] = { 0, 1, 32768, 65535, 1, 32768, 65535 };
-    uint8_t code[20 + 33 + 112 + 4] = { 0 };
+    clm_codes book;
+    uint8_t code[20 + sizeof book.decode + 33 + 112 + 4] = { 0 };
+    unsigned extra = clm_prefix_bytes(format);
+    uint32_t bytes = 20 + extra + 33 + 112 + 4;
+    if (prefix) {
+        uint8_t lengths[CLM_CODE_BYTES];
+        memset(lengths, 0x88, sizeof lengths);
+        memset(lengths, 0x77, 24);
+        CHECK(clarus_clm_codes(&book, lengths));
+        memcpy(code + 20, book.decode, sizeof book.decode);
+    }
     code[0] = 1;
     code[1] = 1;
     code[4] = 128;
     code[5] = 3;
     code[16] = 127;
     code[19] = literal ? 16 : 2;
-    memset(code + 20, 0x55, 32);
+    memset(code + 20 + extra, 0x55, 32);
     for (unsigned i = 0; i < PAIRS; i++) {
         unsigned tag = 24;
         for (unsigned j = 1; j <= 5; j++)
             if (i == entries[j])
                 tag += j;
-        unsigned at = 53 + i * 7 / 8;
+        if (prefix)
+            tag = book.prefix[tag - 24];
+        unsigned at = 53 + extra + i * 7 / 8;
         unsigned bits = tag << (i * 7 % 8);
         code[at] |= (uint8_t)bits;
         code[at + 1] |= (uint8_t)(bits >> 8);
@@ -2464,11 +2476,11 @@ static void test_sparse_answers(bool literal)
         pool[masks + 31] = 0x09;
     }
     v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], pool, length);
-    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, bytes);
     uint32_t words = clm_row_words(format, COUNT);
     n[CLM_T_YES] = words * 4;
     tab[CLM_T_YES] = calloc(words, 4);
-    CHECK(clarus_clm_row_index(format, code, sizeof code, tab[CLM_T_YES], words));
+    CHECK(clarus_clm_row_index(format, code, bytes, tab[CLM_T_YES], words));
     size_t size;
     clarus_clm m;
     uint8_t *b = v2_finish(tab, n, format, &size);
@@ -2479,6 +2491,13 @@ static void test_sparse_answers(bool literal)
         CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
         CHECK_EQ(entry, entries[i]);
         CHECK_EQ(result, INT16_MIN + (int32_t)delta[i]);
+    }
+    if (prefix) {
+        /* Only six codes occur. Reject damage to an unused entry too. */
+        uint8_t *cells = TB_TAB(b, CLM_T_NODE, uint8_t) + 20;
+        cells[2 * 255] ^= 128;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        cells[2 * 255] ^= 128;
     }
     uint8_t *values = TB_TAB(b, CLM_T_BITS, uint8_t);
     const unsigned bad[] = { 0, 4, 10, 12, 14, 15, masks, masks + 10, masks + 20, masks + 23, length - 1 };
@@ -2570,6 +2589,21 @@ static void test_guard_prefixes(void)
         CHECK_EQ(pos - before, codes[j].width);
     }
     CHECK_EQ(pos, h.guard_bits);
+
+    /* A standalone token must check its own cell on unaligned input. */
+    uint8_t tag;
+    uint16_t feat;
+    int32_t arg;
+    pos = 0;
+    uint8_t *first = code + sizeof h + sizeof(clm_bit_group) + 2u * w.guards[0];
+    first[0] = 255;
+    CHECK(!clarus_clm_bit_token(format, code, size, 0, 0, &pos, &tag, &feat, &arg));
+
+    /* Shape says guard, but the first guard already starts at the end. */
+    uint8_t empty[sizeof h + sizeof(clm_bit_group) + 1 + 4] = { 1 };
+    uint8_t index[8];
+    empty[sizeof h + sizeof(clm_bit_group)] = 1;
+    CHECK(!clarus_clm_row_index(format & ~CLARUS_CLM_PREFIX, empty, sizeof empty, index, 2));
 }
 
 static void test_ranks(void)
@@ -2887,8 +2921,10 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
     test_guard_prefixes();
-    test_sparse_answers(false);
-    test_sparse_answers(true);
+    test_sparse_answers(false, false);
+    test_sparse_answers(true, false);
+    test_sparse_answers(false, true);
+    test_sparse_answers(true, true);
     test_ranks();
     return clarus_test_end();
 }

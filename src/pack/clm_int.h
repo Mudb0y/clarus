@@ -1126,6 +1126,8 @@ uint32_t clarus_clm_bit_size(const clm_bit_header *header);
 bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bit_header header,
                           const clm_codes *book);
 bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value);
+/* The row reader requires a checked layout and prefix table. The
+   compiler and compatibility tests can also inspect standalone tokens. */
 bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint32_t *pos,
                         uint8_t *tag, uint16_t *feat, int32_t *arg);
 bool clarus_clm_bit_token(uint32_t format, const uint8_t *code, uint32_t size, uint32_t ordinal,
