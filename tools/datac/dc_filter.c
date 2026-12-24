@@ -4252,7 +4252,7 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
                             r->argument_saving + r->calibration_saving + r->constraint_saving +
                             r->set_saving + r->rank_saving;
         if (r->popular)
-            fprintf(fp, "  counting uses of recent answers saved %zu bytes\n", r->rank_saving);
+            fprintf(fp, "  counting recent answers by enclosing guard saved %zu bytes\n", r->rank_saving);
         if (r->set_context)
             fprintf(fp, "  narrowing groups with short tests and remaining sounds saved %zu bytes\n",
                     r->set_saving);

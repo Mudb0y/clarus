@@ -44,7 +44,7 @@ typedef struct clarus_tree_rules {
     size_t original, before_branch, history_saving, shape_saving, argument_saving;
     size_t calibration_saving, constraint_saving, set_saving, rank_saving;
     bool branch, pooled, feature_tail, by_depth, discount, scoped, longer;
-    bool shape_context, relative, calibrated, constrained, set_context, popular;
+    bool shape_context, relative, calibrated, constrained, set_context, popular, parent_rank;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

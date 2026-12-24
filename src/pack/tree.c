@@ -26,6 +26,7 @@ enum {
     CONTEXTS = TAIL + 128 - SHORT_LEAVES,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
     SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16, POPULAR = 32,
+    PARENT_RANK = 64,
     SMALL_LIMIT = SHORT_LEAVES + (125 - SHORT_LEAVES) * 256
 };
 
@@ -124,6 +125,7 @@ typedef struct prediction {
         counts reuse[128][32];
         answer_history longer;
     } answers;
+    counts enclosing[128][4][RECENT];
     counts delta[256][32];
     counts change[32];              /* literal or signed step number */
     uint8_t parent[DEPTH];
@@ -146,7 +148,8 @@ typedef struct coder {
     const prediction *model;
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
-    bool discount, scoped, longer, shape_context, relative, calibrated, constrained, set_context, popular;
+    bool discount, scoped, longer, shape_context, relative, calibrated, constrained;
+    bool set_context, popular, parent_rank;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -614,6 +617,63 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
     return true;
 }
 
+/* For each of the last eight shape patterns, group splits at ranks
+   1, 2, 16, 4 and 8 separately. Group the remaining splits by the
+   size of the interval they halve. These integer coefficients are
+   part of the stream format. They predict bits, never the answer.
+   Columns are shared, recent ranks, parent, usage and constant. */
+static const uint8_t rank_group[RECENT] = { 0, 1, 5, 3, 5, 7, 5, 4, 5, 7, 5, 6, 5, 7, 5, 2 };
+static const int8_t rank_weights[8][8][5] = {
+    {
+        {   1,   4,   4,  11,   0 }, {   5,   5,   4,   8,  -8 },
+        {  10,   3,   2,   0,  -5 }, {   7,   3,   1,   7,  -6 },
+        {   8,   2,   1,   4,  -5 }, {   3,   1,   1,  13,   1 },
+        {   5,   1,   0,   4,   3 }, {   4,   1,   0,   7,   3 },
+    },
+    {
+        {  14,   7,  10,  15, -10 }, {   4,   8,   3,  10,   0 },
+        {   9,   8,   2,   0,  -1 }, {   6,   7,   1,   7,   1 },
+        {   7,   7,   0,   3,  -2 }, {   5,   3,   1,  14,   1 },
+        {   7,   4,   0,   3,   1 }, {   6,   4,   0,   7,   1 },
+    },
+    {
+        {   3,   4,   8,   9,   1 }, {   6,   5,   5,   8,   2 },
+        {  10,   6,   2,  -2,   2 }, {   7,   5,   1,   6,  -1 },
+        {   8,   4,   1,   3,  -2 }, {   4,   1,   0,  12,   2 },
+        {   6,   3,   0,   2,   3 }, {   5,   2,   0,   6,   2 },
+    },
+    {
+        {   0,   5,   6,  15,   0 }, {   4,   6,   8,   9,   9 },
+        {  12,   5,   2,   2,  -2 }, {   8,   4,   2,   8,   4 },
+        {   8,   3,   1,   5,  -2 }, {   6,   2,   1,  15,   1 },
+        {   8,   1,   0,   2,   4 }, {   4,   1,   1,   9,   2 },
+    },
+    {
+        {   4,   5,   5,   7,   0 }, {   6,   5,   5,   7,   4 },
+        {  11,   4,   2,   0,   1 }, {   7,   4,   2,   6,   1 },
+        {   8,   2,   1,   4,  -2 }, {   4,   2,   1,  12,   2 },
+        {   6,   1,   0,   2,   4 }, {   5,   1,   1,   6,   3 },
+    },
+    {
+        {  11,   8,   7,  16, -10 }, {   4,   8,   4,   8,  -2 },
+        {  10,   8,   1,   0,  -1 }, {   7,   7,   1,   7,   1 },
+        {   9,   5,   0,   4,  -2 }, {   6,   3,   0,  12,   1 },
+        {   8,   4,   0,   2,   2 }, {   5,   3,   0,   6,   2 },
+    },
+    {
+        {   2,   5,   4,  10,   1 }, {   5,   4,   6,   8,  -2 },
+        {  11,   4,   2,   0,  -1 }, {   8,   3,   2,   6,  -3 },
+        {   9,   3,   1,   4,  -3 }, {   4,   1,   0,  10,   2 },
+        {   8,   2,   1,   2,   1 }, {   5,   1,   1,   6,   2 },
+    },
+    {
+        {  -1,   3,  16,  13,  -2 }, {   3,   5,  11,  10,  -5 },
+        {  13,   2,   4,   0,   3 }, {   6,   2,   4,   8,   2 },
+        {  10,   1,   2,   3,   0 }, {   5,   1,   1,  13,   3 },
+        {   6,   2,   1,   4,   4 }, {   5,   0,   1,   8,   4 },
+    },
+};
+
 /* Positions zero, one and a miss account for most answers. Code
    each of them in two decisions. Split the remaining positions
    into runs of two, four and eight, then halve each run. Each
@@ -625,36 +685,44 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
     const guard_history *g = &p->extra.short_op.history;
     const int16_t *odds = p->split + ODDS_BASE;
     unsigned lo = 0, hi = RECENT + 1;
-    a->hits[RECENT] = 4;
+    a->hits[RECENT] = c->parent_rank ? 1 : 4;
     while (hi > lo + 1) {
         unsigned mid = hi == RECENT + 1 ? (lo ? RECENT : 2) :
                        lo && lo * 2 < hi ? lo * 2 : (lo + hi) / 2;
         unsigned k = mid - 1;
-        counts shared = p->list[k], side = base[k], span = local[k];
-        unsigned mix1 = mix(p, p->split[shared], side, 8);
-        unsigned blend = mix(p, mix1, span, 48);
+        counts shared = p->list[k], side = base[k], context = local[k];
 
         /* Weigh the same recent positions by usage as well as by
            distance. Counts travel with their answers to the front. */
-        unsigned left = 1, right = 1;
-        for (unsigned j = lo; j < mid; j++)
+        unsigned left = 1 + a->hits[lo], right = 1 + a->hits[mid];
+        for (unsigned j = lo + 1; j < mid; j++)
             left += a->hits[j];
-        for (unsigned j = mid; j < hi; j++)
+        for (unsigned j = mid + 1; j < hi; j++)
             right += a->hits[j];
-        int balance = 4 * (g->log2[left] - g->log2[right]);
-        int16_t *w = a->correction[history & 3u][k];
-        int common = 4 * odds[shared];
-        int recent = 4 * odds[side];
-        int nearby = 4 * odds[span];
-        int score = 16 * g->odds[blend] + (w[0] * common + w[1] * recent + w[2] * nearby +
-                    w[3] * balance + w[4] * 128) / 512;
-        unsigned split = from_odds(g->split, score);
-        unsigned v = code_bit(c, split, rank >= mid);
-        int error = (int)((1u - v) * SCALE) - (int)split;
-        update_weights(w, common, recent, nearby, balance, error);
+        int balance = g->log2[left] - g->log2[right];
+        unsigned v;
+        if (c->parent_rank) {
+            const int8_t *w = rank_weights[history & 7u][rank_group[k]];
+            int score = w[0] * odds[shared] + w[1] * odds[side] + w[2] * odds[context] +
+                        w[3] * balance + w[4] * UNIT;
+            v = code_bit(c, from_odds(g->split, score), rank >= mid);
+        } else {
+            /* The original popularity stream adapts its blend at
+               each split and uses span for the local counts. */
+            unsigned mix1 = mix(p, p->split[shared], side, 8);
+            unsigned blend = mix(p, mix1, context, 48);
+            int16_t *w = a->correction[history & 3u][k];
+            int common = 4 * odds[shared], recent = 4 * odds[side], nearby = 4 * odds[context];
+            int score = 16 * g->odds[blend] + (w[0] * common + w[1] * recent + w[2] * nearby +
+                        w[3] * (4 * balance) + w[4] * 128) / 512;
+            unsigned split = from_odds(g->split, score);
+            v = code_bit(c, split, rank >= mid);
+            int error = (int)((1u - v) * SCALE) - (int)split;
+            update_weights(w, common, recent, nearby, 4 * balance, error);
+        }
         p->list[k] = p->next[v][shared];
         base[k] = p->next[v][side];
-        local[k] = p->next[v][span];
+        local[k] = p->next[v][context];
         if (v)
             lo = mid;
         else
@@ -677,7 +745,7 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
    bit selects the older list. A hit in the first list takes four more
    bits, so each context needs only 16 counters. */
 static unsigned recent_rank(coder *c, prediction *p, unsigned last, unsigned history,
-                            unsigned span, unsigned rank)
+                            unsigned span, unsigned rank, unsigned parent)
 {
     answer_history *a = &p->answers.longer;
     unsigned prior = a->prior;
@@ -687,6 +755,8 @@ static unsigned recent_rank(coder *c, prediction *p, unsigned last, unsigned his
     counts *base = p->rank[(history & 3u) + 4 * (group >> 1)][last] + 16 * (group & 1u);
 
     a->prior = last;
+    if (c->parent_rank)
+        local = p->enclosing[parent & 127u][history & 3u];
     if (c->popular)
         return popular_rank(c, p, base, local, history, rank);
     if (bit(c, base, local, p->list, 8, 48, rank == RECENT))
@@ -761,7 +831,7 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
     }
 #endif
     if (c->longer)
-        rank = recent_rank(c, p, *last, history, span, rank);
+        rank = recent_rank(c, p, *last, history, span, rank, parent);
     else
         rank = symbol(c, p->rank[c->compact ? history & 3u : c->use_rules ? history & 7u : 0][*last],
                       c->branch ? p->answers.reuse[(c->by_depth ? run : parent) & 127u] : NULL,
@@ -1365,6 +1435,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.constrained = rules->constrained;
         c.set_context = rules->set_context;
         c.popular = rules->popular;
+        c.parent_rank = rules->parent_rank;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -1387,7 +1458,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
        a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
                      (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u) |
-                     (c.set_context ? SET_CONTEXT : 0u) | (c.popular ? POPULAR : 0u);
+                     (c.set_context ? SET_CONTEXT : 0u) | (c.popular ? POPULAR : 0u) |
+                     (c.parent_rank ? PARENT_RANK : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1536,7 +1608,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
             } else {
                 if (!trial.longer || !(trial.discount || trial.calibrated || trial.constrained))
                     continue;
-                trial.popular = true;
+                trial.popular = trial.parent_rank = true;
                 saving = &trial.rank_saving;
             }
             size_t n = encode(streams, candidate, size, NULL, &trial);
@@ -1586,7 +1658,8 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED | SET_CONTEXT | POPULAR;
+            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED |
+                             SET_CONTEXT | POPULAR | PARENT_RANK;
             if (!src[1] || (src[1] & ~known) ||
                 ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount) || length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
@@ -1596,6 +1669,9 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
             c.constrained = (src[1] & CONSTRAINED) != 0;
             c.set_context = (src[1] & SET_CONTEXT) != 0;
             c.popular = (src[1] & POPULAR) != 0;
+            c.parent_rank = (src[1] & PARENT_RANK) != 0;
+            if (c.parent_rank && !c.popular)
+                return CLARUS_E_DATA;
             if (c.constrained && (!streams.guards || !streams.dense || !c.shape_context))
                 return CLARUS_E_DATA;
             c.pos += 2;

@@ -1067,7 +1067,8 @@ step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
 byte combines 1 for ending counts, 2 for relative arguments,
 4 for guard calibration, 8 for implied comparisons, 16 for
-short set contexts and 32 for recent answer counts. Zero and unknown flags are invalid.
+short set contexts, 32 for recent answer counts and 64 for counting
+answer ranks by enclosing guard. Zero and unknown flags are invalid.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
 
@@ -1178,6 +1179,30 @@ four times the difference between L of one plus the summed counts
 on the zero side and L of one plus the summed counts on the one
 side. The last is 128. Use the same scaling, rounding and updates
 as for guard calibration.
+
+**Counting by enclosing guard.** Bit 6 requires bit 5. Keep the
+same position code and count updates, with a fixed miss count of
+one. Replace the span estimate by compact counts for the low seven
+bits of the nearest guard (zero at the root) and the two preceding
+shape bits. As before, each boundary has its own counts.
+
+Use the three preceding shape bits and the boundary group to select
+a row of five signed bytes from `rank_weights` in the
+[integer coder](../src/pack/tree.c). Boundaries before positions
+1, 2, 16, 4 and 8 have groups 0 through 4 respectively. Remaining
+splits of two, eight and four positions have groups 5, 6 and 7
+respectively. Multiply the row by these five inputs and sum.
+
+1. Log odds of the shared count.
+2. Log odds from the recent ranks and shape.
+3. Log odds from the enclosing guard and shape.
+4. The difference in L of the summed usage counts with one added
+   on each side.
+5. The constant 32.
+
+Use the usual rounding and saturation for the resulting sixteenths
+of a log unit. The weights stay fixed throughout the stream. This
+changes only the frequencies used for lossless coding.
 
 The compiler tries each extension on the best complete encoding so
 far. All enabled extensions share the same two bytes.

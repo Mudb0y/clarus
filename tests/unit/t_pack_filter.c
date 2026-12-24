@@ -1283,6 +1283,49 @@ static void test_popular_answers(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+/* Each byte encodes a pair of nested comparisons on both sides of
+   guard 255 and one answer at the root. Fill the first list,
+   spill into the older one and revisit both common and rare ranks. */
+static void test_parent_rank(void)
+{
+    uint8_t encoded[] = {
+        0xA1, 0x60, 0x50, 0x01, 0x80, 0x00, 0xB6, 0x37, 0xFA, 0x5F, 0x99, 0xFE,
+        0xBA, 0xED, 0xE6, 0x04, 0x69, 0xC6, 0xD1, 0x32, 0x9E, 0x5E, 0x1E, 0x34,
+        0x6C, 0xC5, 0x03, 0xCD, 0xBA, 0xD1, 0x02, 0xE2, 0x84, 0xA2, 0x51, 0xB5,
+        0x18, 0x77, 0xD9, 0xC8, 0x1F, 0xE0, 0x2E, 0x16, 0x7E, 0x49, 0xCB, 0xCA,
+        0x75, 0xC1, 0x0D, 0x72, 0xC2, 0x27, 0x9D, 0x25, 0x05, 0x2E, 0xD0, 0xEC,
+        0x98, 0x4A, 0x06, 0xFB, 0xA6, 0xC5, 0x9F, 0x48, 0xD0, 0x16, 0x53, 0x4F,
+        0x67
+    };
+    uint8_t shape[24], op[72], leaf[120];
+    clarus_tree_streams streams = {
+        .nodes = 192, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 0x37);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], i % 3 == 1 ? 152 : 255);
+    for (unsigned i = 0; i < sizeof leaf; i++) {
+        unsigned answer = i < 24 ? i : i % 3 ? i % 16 : i % 2;
+        CHECK_EQ(leaf[i], answer + 1);
+    }
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[1] = 0x40;  /* needs recent answer counts */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[1] = 0xE0;  /* reserved flag */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[1] = 0x60;
+    encoded[4] = 0;  /* no second list */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[4] = 0x80;
+    encoded[0] = 0xC1;  /* no odds tables */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_older_answers(void)
 {
     /* Four passes over 24 distinct answers, eight with two bytes.
@@ -3012,6 +3055,7 @@ int main(void)
     test_masks_in_scope();
     test_older_answers();
     test_popular_answers();
+    test_parent_rank();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();
