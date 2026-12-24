@@ -1222,7 +1222,7 @@ static inline uint8_t decode_prefix(unsigned cell, const uint8_t *guards, uint32
     return (uint8_t)(128u + CLM_FEATURE_TAGS * op + slot);
 }
 
-static void write_bits(uint8_t *stream, uint32_t pos, uint32_t value)
+static void write_guard_bits(uint8_t *stream, uint32_t pos, uint32_t value)
 {
     uint8_t *p = stream + pos / 8u;
     /* BIT_PAD also covers an unaligned write at the last bit. Merge
@@ -1235,6 +1235,16 @@ static void write_bits(uint8_t *stream, uint32_t pos, uint32_t value)
     memcpy(p, &word, sizeof word);
     if (bits >> 32)
         p[4] |= (uint8_t)(bits >> 32);
+}
+
+/* Answer IDs and deltas use at most 16 bits and are appended in
+   order. Only the first byte can contain earlier bits. The four
+   bytes of padding cover a final store in either answer buffer. */
+static void append_answer_bits(uint8_t *stream, uint32_t pos, uint32_t value)
+{
+    uint8_t *p = stream + pos / 8u;
+    uint32_t word = *p | (value << (pos & 7u));
+    memcpy(p, &word, sizeof word);
 }
 
 static unsigned answer_width(uint32_t count)
@@ -1365,7 +1375,7 @@ static bool pack_values(clm_bit_writer *w, uint32_t group, unsigned *width, unsi
     uint8_t *table = v->pool + start + sizeof plan.header;
     unsigned count = plan.header.count;
     for (unsigned i = 0; i < count; i++)
-        write_bits(table, i * bits, (uint32_t)(v->value[v->order[i]] - lo));
+        append_answer_bits(table, i * bits, (uint32_t)(v->value[v->order[i]] - lo));
     uint8_t *masks = table + bit_bytes(count * bits);
     uint8_t *high = masks + plan.header.blocks * VALUE_STRIDE;
     unsigned common = 1u << plan.width;
@@ -1380,7 +1390,7 @@ static bool pack_values(clm_bit_writer *w, uint32_t group, unsigned *width, unsi
             if (id >= common) {
                 block[2 + i % VALUE_BLOCK / 8] |= (uint8_t)(1u << (i % 8));
                 id = count == common ? (uint32_t)(v->value[j] - lo) : id - common;
-                write_bits(high, exceptions * plan.extra, id >> plan.width);
+                append_answer_bits(high, exceptions * plan.extra, id >> plan.width);
                 exceptions++;
             }
         }
@@ -1555,16 +1565,17 @@ static bool put_bit_answer(clm_bit_writer *w, uint32_t value)
         if (!v->slots[k]) {
             v->slots[k] = (uint16_t)(w->distinct + 1u);
             v->freq[w->distinct] = 0;
-            v->value[w->distinct] = (int16_t)value;
+            v->value[w->distinct++] = (int16_t)value;
         }
         value = v->slots[k] - 1u;
         v->freq[value]++;
+    } else {
+        if (value >= CLM_ANSWER_GROUP)
+            return false;
+        if (value >= w->distinct)
+            w->distinct = value + 1u;
     }
-    if (value >= CLM_ANSWER_GROUP)
-        return false;
     w->ids[w->used++] = (uint16_t)value;
-    if (value >= w->distinct)
-        w->distinct = value + 1u;
     return true;
 }
 
@@ -1574,23 +1585,15 @@ static bool put_bit_guard(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_
     unsigned width;
     if (tag < 128u || !put_guard(w->codes, tag, feat, value, w->first_set, &code, &width))
         return false;
-    if (w->codes && !w->shape) {
-        uint32_t plain;
-        if (!guard_code(tag, feat, value, w->first_set, &plain))
-            return false;
-        w->plain_guards += guard_width[plain & 511u];
-    }
     if (tag < 136u && value == w->next_set)
         w->next_set++;
     if (w->shape) {
         if (width > w->header.guard_bits - w->gp)
             return false;
-        write_bits(w->guards, w->gp, code);
+        write_guard_bits(w->guards, w->gp, code);
     }
     w->gp += width;
-    if (w->gp > CLM_BIT_OFFSET)
-        return false;
-    return true;
+    return w->gp <= CLM_BIT_OFFSET;
 }
 
 static bool finish_group(clm_bit_writer *w, uint32_t number)
@@ -1613,7 +1616,7 @@ static bool finish_group(clm_bit_writer *w, uint32_t number)
         memcpy(w->groups + number * sizeof group, &group, sizeof group);
         if (width)
             for (uint32_t k = 0; k < w->used; k++)
-                write_bits(w->answers, w->ap + k * width, w->ids[k]);
+                append_answer_bits(w->answers, w->ap + k * width, w->ids[k]);
     }
     w->ap += bits;
     w->rank += w->used;
@@ -1635,8 +1638,15 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
     if (tag) {
         if (!put_bit_guard(w, tag, feat, value))
             return false;
-        if (w->shape)
+        if (w->shape) {
             w->shape[i / 8u] |= (uint8_t)(1u << (i & 7u));
+        } else if (w->codes) {
+            /* Only the compiler compares the cost without a prefix table. */
+            uint32_t plain;
+            if (!guard_code(tag, feat, value, w->first_set, &plain))
+                return false;
+            w->plain_guards += guard_width[plain & 511u];
+        }
     } else if (!put_bit_answer(w, value)) {
         return false;
     }
