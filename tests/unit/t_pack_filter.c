@@ -2771,6 +2771,82 @@ static void test_lex_short(void)
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof short_pair), CLARUS_E_DATA);
 }
 
+/* A retained c changes from final to medial in abcd. Its old
+   rank no longer identifies a sound in the new list. Successive
+   variants then exclude the first, last and middle choices of a.
+   Both an escaped rank and a literal pronunciation can recur. */
+static bool letter_choices(clarus_letter_stream *s)
+{
+    static const struct {
+        const char *word;
+        uint8_t shared, drop, ranks[5];
+    } rows[] = {
+        { "abc",   0, 0, { 0, 1, 0 } },
+        { "abcd",  3, 0, { 0 } },
+        { "abcde", 4, 2, { 0, 15, 0 } },
+        { "abcde", 5, 5, { 2, 0, 1, 15, 0 } },
+        { "abcde", 5, 5, { 0, 1, 0, 15, 0 } },
+        { "abcde", 5, 5, { 1, 0, 0, 15, 0 } },
+        { "abcde", 5, 5, { 2, 1, 1, 15, 0 } },
+        { "abcde", 5, 2, { 15, 0 } },
+        { "abcde", 5, LX_ESCAPE, { 0 } },
+        { "abcde", 5, 5, { 2, 0, 1, 3, 0 } }
+    };
+    static const uint8_t counts[] = { 3, 2, 2, 18, 1 };
+    static const uint8_t phone[] = { 3, 0x85, 7, 9 };
+    for (size_t r = 0; r < sizeof rows / sizeof *rows; r++) {
+        const uint8_t *word = (const uint8_t *)rows[r].word;
+        unsigned n = (unsigned)strlen(rows[r].word);
+        unsigned drop = clarus_letter_drop(s, word, n, rows[r].shared, rows[r].drop);
+        if (drop != rows[r].drop)
+            return false;
+        if (drop == LX_ESCAPE)
+            continue;
+        unsigned start = rows[r].shared - drop;
+        for (unsigned i = start; i < n; i++) {
+            unsigned group = clarus_letter_group(word, n, i);
+            unsigned choices = i + 1 == n ? 1 : counts[i];
+            unsigned rank = rows[r].ranks[i - start];
+            if (clarus_letter_rank(s, word, n, i, group, phone, i, choices, rank) != rank)
+                return false;
+        }
+    }
+    return true;
+}
+
+/* Reference prefixes, including an escaped list position. */
+static void check_letter_stream(const uint8_t *stream, size_t size)
+{
+    for (size_t len = 0; len <= size; len++) {
+        clarus_letter_stream *s = NULL;
+        int rc = clarus_letter_open(&s, stream, len);
+        if (len < 4) {
+            CHECK_EQ(rc, CLARUS_E_DATA);
+            continue;
+        }
+        CHECK_EQ(rc, CLARUS_E_OK);
+        if (rc == CLARUS_E_OK) {
+            bool complete = letter_choices(s) && clarus_letter_done(s);
+            CHECK_EQ(complete, len == size);
+            clarus_letter_close(s);
+        }
+    }
+}
+
+static void test_letter_streams(void)
+{
+    static const uint8_t adaptive[] = {
+        0x2c, 0x09, 0x58, 0xde, 0x01, 0x24, 0x86, 0x00, 0xeb, 0x76, 0xf4,
+        0xb6, 0xe0, 0xe5, 0xd6, 0xe3, 0x28, 0x49, 0x0e, 0xaa, 0x77
+    };
+    static const uint8_t fixed[] = {
+        0xb6, 0xc5, 0x17, 0xcf, 0x44, 0x06, 0x0f, 0x06, 0x3d, 0x31, 0x63,
+        0xfa, 0x40, 0xa5, 0x00
+    };
+    check_letter_stream(adaptive, sizeof adaptive);
+    check_letter_stream(fixed, sizeof fixed);
+}
+
 /* A letter can supply two sounds or be silent. The second reading
    of x is literal, so xy must restart the alignment. Both xy and xyz
    then lend their entire readings to the following spelling. */
@@ -2863,7 +2939,10 @@ static void test_lex_letters(void)
     base[HEAD + sizeof stream - 1] ^= 1;  /* wrong final state */
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
     base[HEAD + sizeof stream - 1] ^= 1;
-    base[HEAD] = 128;  /* initial state out of range */
+    static const uint8_t fixed[] = { 0xa7, 0xc8, 0x19, 0x66, 0x2d, 0xa9 };
+    memcpy(base + HEAD, fixed, sizeof fixed);
+    fuzz_cf01(pair, sizeof pair, raw, sizeof raw, 1500);
+    base[HEAD] = 128;  /* low 31 bits below the initial state range */
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
     put32(base + 36, UINT32_MAX);
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
@@ -3148,6 +3227,7 @@ int main(void)
     test_lex_v2();
     test_nonrhotic();
     test_lex_short();
+    test_letter_streams();
     test_lex_letters();
     test_deferred_lex();
     test_resident_lex();

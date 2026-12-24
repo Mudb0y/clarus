@@ -78,22 +78,23 @@ cc -O2 -std=c11 -DCLARUS_RULE_VM -DCLARUS_STATIC -Isrc -Iinclude \
 zig-out/tune-columns
 ```
 
-Each `rank` row starts with the three preceding shape bits as a
-number and the boundary group. Each `guard` row starts with the
-opcode prefix, including the leading one. The number of bits
-observed and the signed coefficients follow in format order for
-[answer ranks](FORMATS.md#counting-by-enclosing-guard) and
-[outer guards](FORMATS.md#outer-guard).
+Each [answer rank](FORMATS.md#counting-by-enclosing-guard) row
+starts with `rank`, the three preceding shape bits as a number and
+the boundary group. Each [outer guard](FORMATS.md#outer-guard) row
+starts with `guard` and the opcode prefix, including the leading one.
+Each English `letter` row starts with the position group and the
+unary bit position capped at five. The number of bits observed and
+the signed coefficients follow in format order.
 
-Starting at `(4, 4, 4, 4, 0)` for ranks and
-`(4, 4, 4, 4, −4, 12, 0)` for guards, the probe tries changes of
+Starting at `(4, 4, 4, 4, 0)` for ranks, `(4, 4, 4, 4, −4, 12, 0)`
+for guards and `(4, 4, 4, 4, 4, 0)` for letters, the probe tries changes of
 four, two and one. It minimizes the sum of code lengths using the
 decoder's integer frequencies and replays the guard offsets in
 stream order. A star and a nonzero exit status flag differences
 or a row with no observations.
 
-The original 15-language build uses 4,224,598 rank bits and
-9,129,904 guard bits in this search.
+The 15-language build uses 4,224,598 rank bits, 9,129,904 guard
+bits and 1,308,550 letter bits in this search.
 A subset or a change to the language data can give a different fit.
 The coefficients belong to the compressed format. Keep those for
 existing streams and compare the size and speed of any new encoding
@@ -2363,6 +2364,33 @@ again, taking 142.0 and 203.4 ms. This tradeoff keeps the ability
 to defer the full US dictionary. The combined resident totals for
 the two orders stayed unchanged. All 268,588 readings, their tags
 and their variants matched the originals in both orders.
+
+#### Using the sound before a letter pair
+
+The compiler knows which fragments are unchanged when it shares a
+pronunciation prefix. If the word continues in the same choice list,
+the first changed sound must use a different rank. This allows the
+[letter stream](FORMATS.md#31-embedded-language-families) to skip one
+position in its unary code. An earlier rank stops being reliable at a
+changed spelling boundary, where the following letter selects a
+different list. The reader forgets that rank even if the corresponding
+sound was retained.
+
+The previous phone is especially useful in combination with the
+current letter pair. Counting those together, looking one letter
+further ahead and using the fixed coefficients above reduced the
+choice stream from 104,922 to 87,265 bytes. The coefficients occupy
+180 bytes. A trial coding a separate repeat flag for later ranks
+in the overlap took more space. The 41 literal readings, the choice
+lists and the phoneme strings are unchanged.
+
+Against `6877e09`, the English family fell from 1,270,164 to
+1,252,248 bytes and the pinned library fell by 17,024 bytes.
+In 24 alternating rounds on one CPU, median elapsed CPU time from
+engine creation through the first utterance went from 275.0 to
+263.5 ms for US English and 282.2 to 273.2 ms for British English.
+Warm medians changed by less than 0.02 ms. All 268,588 readings,
+their tags and variant counts matched in both loading orders.
 
 #### Shared English spellings
 

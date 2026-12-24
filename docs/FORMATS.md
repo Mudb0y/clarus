@@ -869,6 +869,36 @@ the overlap and whether a primary stress mark has already occurred.
 Counts start afresh at each dictionary. The decoder rejects a truncated
 stream, unused bytes or an incorrect terminal state.
 
+**Letter frequencies.** The top bit of the initial big-endian rANS
+state selects the frequency calculation. Strip it before checking
+that the state lies in `[2^23, 2^31)`. A clear bit uses the original
+adaptive coefficients and a count limit of 14. A set bit uses the
+[letter coefficients](../src/pack/column_weights.h) and a count limit
+of 21. Both use a quarter observation on each side and shorten a run
+to six on its first exception. The two counts share one byte by
+numbering pairs in order of total count, then zero count.
+
+The fixed form has four groups of ranks and one group of drops.
+For ranks, distinguish the first change in the shared prefix, the
+rest of that prefix, the first new letter and the remaining suffix.
+Use the unary bit position capped at five to select a row in that
+group. The row scales the overall log odds, four local log odds and
+a constant. Counts still change after each bit. For drops, the
+first local count uses the two letters where the spellings diverge
+and the length of the new suffix capped at seven. For ranks, combine
+the choice list separately with remaining length and stress, the
+previous packed phone, and the letter two places ahead. The fourth
+key combines the old rank with stress and position group.
+
+The writer retains the longest prefix with unchanged sounds. At the
+first change, omit the old rank from the unary code if it still refers
+to the same list. Keep the bit positions of all other ranks. When
+omitting the last rank, its predecessor needs no stop bit. A rank of
+15 can stand for several choices and is never omitted. Forget the
+rank just before a changed suffix because its following letter can
+change its list, even when its sound stays the same. After an escaped
+drop forget all ranks because the reading may have been literal.
+
 The decoder reconstructs the original packed readings before applying
 the 16-word block boundaries. A British-first load can walk this same
 stream directly to obtain the inputs to its pronunciation rewrites.

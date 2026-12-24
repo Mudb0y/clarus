@@ -234,7 +234,7 @@ static void start_odds(uint16_t *logs, uint16_t *split, int16_t *inverse)
 }
 
 /* There are 1 + ... + total pairs with smaller totals. */
-static uint8_t guard_state(counts pair)
+static uint8_t count_state(counts pair)
 {
     unsigned total = pair >> 6;
     return (uint8_t)(total * (total + 1) / 2 + (pair & 63u));
@@ -255,21 +255,21 @@ static void start_history(guard_history *g, bool outer_guard)
     for (unsigned total = 0; total <= limit; total++) {
         for (unsigned z = 0; z <= total; z++) {
             counts pair = (counts)((total << 6) | z);
-            unsigned i = guard_state(pair), o = total - z;
+            unsigned i = count_state(pair), o = total - z;
             int odds = g->log2[2 * z + 1] - g->log2[2 * o + 1];
             if (outer_guard) {
                 g->state[i].local = (int16_t)odds;
                 if (total <= SHARED_LIMIT) {
-                    g->quick[i][0] = guard_state(updated(z, o, 0, true, SHARED_LIMIT, 1));
-                    g->quick[i][1] = guard_state(updated(z, o, 1, true, SHARED_LIMIT, 1));
+                    g->quick[i][0] = count_state(updated(z, o, 0, true, SHARED_LIMIT, 1));
+                    g->quick[i][1] = count_state(updated(z, o, 1, true, SHARED_LIMIT, 1));
                 }
             } else {
                 g->raw[i] = pair;
                 g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
                 g->state[i].local = (int16_t)((z && o ? 3 : 4) * odds);
             }
-            g->state[i].next[0] = guard_state(updated(z, o, 0, true, limit, 6));
-            g->state[i].next[1] = guard_state(updated(z, o, 1, true, limit, 6));
+            g->state[i].next[0] = count_state(updated(z, o, 0, true, limit, 6));
+            g->state[i].next[1] = count_state(updated(z, o, 1, true, limit, 6));
         }
     }
     /* Initial weights of the original calibrated stream. */
@@ -1788,35 +1788,48 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
     return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
-/* Common tags get short gamma codes. Include the ninth score bit as
-   the top bit of the code value. Estimate each bit from the whole
-   lexicon, the previous tag at this prefix length and the final
-   character. Both ends adapt the counts from already coded rows. */
-enum { TAG_LIMIT = 14, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
+/* Dictionary columns share the quarter-observation prior. The old
+   streams halve their counts after 14 observations. With consecutive
+   state numbers we can fit 21 observations in the same byte. */
+enum { TAG_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
+_Static_assert((DICT_LIMIT + 1) * (DICT_LIMIT + 2) / 2 <= 256, "dictionary states need one byte");
+
 typedef struct small_counts {
-    uint16_t logs[256], split[BOUND + 1];
+    uint16_t split[BOUND + 1];
     int16_t term[256];
-    uint8_t next[2][256];
+    union {
+        uint16_t logs[256];
+        uint8_t next[2][256];
+    };
 } small_counts;
 
-typedef struct tag_history {
+typedef struct column_history {
     small_counts table;
-    int16_t weights[LENGTH_GROUPS][16][3];
     uint8_t global[256], local[TAG_BUCKETS];
+} column_history;
+
+typedef struct tag_history {
+    column_history counts;
+    int16_t weights[LENGTH_GROUPS][16][3];
 } tag_history;
 
-static void start_counts(small_counts *p)
+static void start_counts(small_counts *p, bool fixed)
 {
+    unsigned limit = fixed ? DICT_LIMIT : TAG_LIMIT;
+    int scale = fixed ? 1 : 4;
     start_odds(p->logs, p->split, NULL);
-    /* Each byte holds two four-bit counts. A quarter observation
-       on each side keeps unseen outcomes possible. */
-    for (unsigned i = 0; i < 256; i++) {
-        unsigned z = i & 15, o = i >> 4;
-        p->term[i] = (int16_t)(4 * (p->logs[4 * z + 1] - p->logs[4 * o + 1]));
-        for (unsigned v = 0; v <= 1; v++) {
-            counts c = updated(z, o, v, true, TAG_LIMIT, 6);
-            unsigned zeros = c & 63u;
-            p->next[v][i] = (uint8_t)(zeros + 16 * ((c >> 6) - zeros));
+    unsigned i = 0;
+    for (unsigned n = 0; n <= limit; n++) {
+        for (unsigned z = 0; z <= n; z++)
+            p->term[i++] = (int16_t)(scale * (p->logs[4 * z + 1] - p->logs[4 * (n - z) + 1]));
+    }
+    /* The log table is dead once we have the differences. Fill the
+       transitions in the same (total, zeros) order as count_state. */
+    i = 0;
+    for (unsigned n = 0; n <= limit; n++) {
+        for (unsigned z = 0; z <= n; z++, i++) {
+            for (unsigned v = 0; v <= 1; v++)
+                p->next[v][i] = count_state(updated(z, n - z, v, true, limit, 6));
         }
     }
 }
@@ -1831,15 +1844,20 @@ static inline unsigned tag_bucket(unsigned key)
     return tag_hash(key) >> (32u - TAG_BITS);
 }
 
-static bool tag_rows(coder *c, tag_history *p, const clarus_tag_keys *keys,
+/* Common tags get short gamma codes. Include the ninth score bit as
+   the top bit of the code value. Estimate each bit from the whole
+   lexicon, the previous tag at this prefix length and the final
+   character. Both ends adapt the counts from already coded rows. */
+static bool tag_rows(coder *c, tag_history *tags, const clarus_tag_keys *keys,
                      const uint8_t *input, uint8_t *output)
 {
+    column_history *p = &tags->counts;
     const uint8_t *cursor = keys->data, *end = cursor + keys->size;
     unsigned previous = 0, last = 0;
     if (keys->shift > 6)
         return false;
     unsigned mask = (1u << keys->shift) - 1;
-    start_counts(&p->table);
+    start_counts(&p->table, false);
     for (uint32_t row = 0; row < keys->rows; row++) {
         unsigned keep, n;
         if (!clarus_front_span(&cursor, end, !(row & mask), last, &keep, &n))
@@ -1864,7 +1882,7 @@ static bool tag_rows(coder *c, tag_history *p, const clarus_tag_keys *keys,
             uint8_t *b = &p->local[tag_bucket(context * 1021u + prefix)];
             uint8_t *d = &p->local[tag_bucket(ending * 1021u + prefix)];
             int x = p->table.term[*a], y = p->table.term[*b], z = p->table.term[*d];
-            int16_t *w = p->weights[length - 1][prefix & 15];
+            int16_t *w = tags->weights[length - 1][prefix & 15];
             int score = (w[0] * x + w[1] * y + w[2] * z) / 512;
             unsigned split = from_odds(p->table.split, score);
             unsigned v = code_bit(c, split, (wanted >> shift) & 1);
@@ -1940,11 +1958,11 @@ int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint
    Interleave the two, sharing the same count and odds tables as tags. */
 struct clarus_letter_stream {
     coder c;
-    tag_history counts;
+    column_history counts;
     int16_t weights[5][LX_ESCAPE][5];
-    uint8_t prior[LX_GRAPHEMES];
+    uint8_t prior[LX_GRAPHEMES], spelling[LX_GRAPHEMES + 1];
     unsigned shared;
-    bool first;
+    bool first, fixed, reset;
 };
 
 int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t len)
@@ -1958,6 +1976,7 @@ int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t le
     s->c.size = len;
 #ifdef CLARUS_HOST_TOOL
     if (!src) {
+        s->fixed = true;
         if (len > SIZE_MAX / sizeof *s->c.steps || !(s->c.steps = malloc(len * sizeof *s->c.steps))) {
             free(s);
             return CLARUS_E_NOMEM;
@@ -1967,12 +1986,16 @@ int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t le
     {
         for (unsigned i = 0; i < 4; i++)
             s->c.state = (s->c.state << 8) | src[s->c.pos++];
-        if (s->c.state < BASE || s->c.state >= BASE * 256u) {
+        /* A normalized rANS state occupies only the low 31 bits. */
+        s->fixed = (s->c.state & 0x80000000u) != 0;
+        s->c.state &= 0x7fffffffu;
+        if (s->c.state < BASE) {
             free(s);
             return CLARUS_E_DATA;
         }
     }
-    start_counts(&s->counts.table);
+    s->reset = true;
+    start_counts(&s->counts.table, s->fixed);
     *out = s;
     return CLARUS_E_OK;
 }
@@ -1998,45 +2021,85 @@ size_t clarus_letter_flush(clarus_letter_stream *s, uint8_t *dst, size_t capacit
         return 0;
     size_t size = flush_bits(&s->c, dst, capacity);
     memmove(dst, dst + capacity - size, size);
+    if (size && s->fixed)
+        dst[0] |= 128u;
     return size;
 }
 #endif
 
-/* A run of zeros selects the index. The final choice needs no stop
-   bit. An index of 15, as in the nibble format, uses a literal byte. */
-static unsigned letter_index(clarus_letter_stream *s, unsigned group, unsigned keys[4],
-                             unsigned limit, unsigned value)
+/* Original streams adapt five coefficients after every bit. Score
+   before changing any counts, then update slots in order. When two
+   keys hash to the same slot the second sees the first update. */
+static unsigned adaptive_index(clarus_letter_stream *s, unsigned group, const unsigned keys[4],
+                               unsigned limit, unsigned value)
 {
-    tag_history *p = &s->counts;
+    column_history *p = &s->counts;
     unsigned base = group == 4 ? 4 : 0;
-    /* Precompute the four hash bases once per index. The eight
-       positions separate the four rank keys from the four drop keys. */
-    for (unsigned j = 0; j < 4; j++)
-        keys[j] = tag_hash((keys[j] * 8 + base + j) * 17);
     unsigned i = 0;
-    for (; i < limit && i < LX_ESCAPE; i++) {
+    for (; i < limit; i++) {
         int16_t *w = s->weights[group][i];
+        uint8_t *slot[5];
+        slot[0] = &p->global[base * LX_ESCAPE + i];
+        for (unsigned j = 0; j < 4; j++)
+            slot[j + 1] = &p->local[(keys[j] + tag_hash(i)) >> (32u - TAG_BITS)];
+        int score = 0;
+        for (unsigned j = 0; j < 5; j++)
+            score += w[j] * p->table.term[*slot[j]];
+        unsigned split = from_odds(p->table.split, score / 512);
+        unsigned stop = code_bit(&s->c, split, value == i);
+        int error = (int)((1u - stop) * SCALE) - (int)split;
+        for (unsigned j = 0; j < 5; j++) {
+            adjust(w + j, p->table.term[*slot[j]], error);
+            *slot[j] = p->table.next[stop][*slot[j]];
+        }
+        if (stop)
+            break;
+    }
+    return i;
+}
+
+/* A run of zeros selects the index. The final choice needs no stop
+   bit. An index of 15, as in the nibble format, uses a literal byte.
+   Skip an impossible choice without renumbering the other ranks. */
+static unsigned letter_index(clarus_letter_stream *s, unsigned group, unsigned keys[4],
+                             unsigned limit, unsigned value, unsigned skip)
+{
+    column_history *p = &s->counts;
+    unsigned base = group == 4 ? 4 : 0;
+    /* Separate the four rank keys from the four drop keys. */
+    for (unsigned j = 0; j < 4; j++)
+        keys[j] = tag_hash((keys[j] * 8 + base + j) * (s->fixed ? 107 : 17));
+    if (limit > LX_ESCAPE)
+        limit = LX_ESCAPE;
+    if (!s->fixed)
+        return adaptive_index(s, group, keys, limit, value);
+    if (limit == skip)
+        limit--;
+    unsigned i = 0;
+    for (; i < limit; i++) {
+        if (i == skip)
+            continue;
+        unsigned level = i < LETTER_LEVELS ? i : LETTER_LEVELS - 1;
+        const int8_t *w = letter_weights[group][level];
         unsigned offset = tag_hash(i);
         uint8_t *a = &p->global[base * LX_ESCAPE + i];
         uint8_t *b = &p->local[(keys[0] + offset) >> (32u - TAG_BITS)];
         uint8_t *c = &p->local[(keys[1] + offset) >> (32u - TAG_BITS)];
         uint8_t *d = &p->local[(keys[2] + offset) >> (32u - TAG_BITS)];
         uint8_t *e = &p->local[(keys[3] + offset) >> (32u - TAG_BITS)];
-        int score = w[0] * p->table.term[*a] + w[1] * p->table.term[*b] + w[2] * p->table.term[*c] +
-                    w[3] * p->table.term[*d] + w[4] * p->table.term[*e];
-        unsigned split = from_odds(p->table.split, score / 512);
-        unsigned stop = code_bit(&s->c, split, value == i);
-        int error = (int)((1u - stop) * SCALE) - (int)split;
-        adjust(w, p->table.term[*a], error);
-        *a = p->table.next[stop][*a];
-        adjust(w + 1, p->table.term[*b], error);
-        *b = p->table.next[stop][*b];
-        adjust(w + 2, p->table.term[*c], error);
-        *c = p->table.next[stop][*c];
-        adjust(w + 3, p->table.term[*d], error);
-        *d = p->table.next[stop][*d];
-        adjust(w + 4, p->table.term[*e], error);
-        *e = p->table.next[stop][*e];
+        int x = p->table.term[*a], y = p->table.term[*b], z = p->table.term[*c];
+        int u = p->table.term[*d], v = p->table.term[*e];
+        int score = w[0] * x + w[1] * y + w[2] * z + w[3] * u + w[4] * v + w[5] * UNIT;
+        unsigned stop = code_bit(&s->c, from_odds(p->table.split, score), value == i);
+#ifdef CLARUS_OBSERVE_LETTER
+        CLARUS_OBSERVE_LETTER(group, level, x, y, z, u, v, stop);
+#endif
+        const uint8_t *next = p->table.next[stop];
+        *a = next[*a];
+        *b = next[*b];
+        *c = next[*c];
+        *d = next[*d];
+        *e = next[*e];
         if (stop)
             break;
     }
@@ -2046,16 +2109,33 @@ static unsigned letter_index(clarus_letter_stream *s, unsigned group, unsigned k
 unsigned clarus_letter_drop(clarus_letter_stream *s, const uint8_t *word, unsigned len,
                             unsigned shared, unsigned drop)
 {
+    if (len > LX_GRAPHEMES || shared > len) {
+        s->c.failed = true;
+        return LX_LITERAL;
+    }
     unsigned next = shared < len ? word[shared] : 0;
     unsigned last = shared ? word[shared - 1] : 0;
     unsigned prev = shared > 1 ? word[shared - 2] : 0;
     /* Look at the letters on either side of the spelling change. */
     unsigned keys[4] = { next * 32 + shared, prev * 256 + last, shared, last * 256 + next };
+    if (s->fixed) {
+        unsigned rest = len - shared < 7 ? len - shared : 7;
+        keys[0] = (s->spelling[shared] * 8 + rest) * 256 + next;
+        memcpy(s->spelling, word, len);
+        s->spelling[len] = 0;
+        /* A literal can break the alignment. Even a retained sound
+           can change lists at the last letter before a new suffix. */
+        if (s->reset)
+            memset(s->prior, LX_LITERAL, sizeof s->prior);
+        else if (shared)
+            s->prior[shared - 1] = LX_LITERAL;
+    }
     /* Keep all and keep none are the two common cases. Leave the
        escape range alone so the literal column works in both forms. */
     if (shared < LX_ESCAPE && drop && drop <= shared)
         drop = drop == shared ? 1 : drop + 1;
-    drop = letter_index(s, 4, keys, LX_ESCAPE, drop);
+    drop = letter_index(s, 4, keys, LX_ESCAPE, drop, LX_LITERAL);
+    s->reset = drop == LX_ESCAPE;
     if (shared < LX_ESCAPE && drop && drop <= shared)
         drop = drop == 1 ? shared : drop - 1;
     s->shared = shared;
@@ -2067,18 +2147,43 @@ unsigned clarus_letter_rank(clarus_letter_stream *s, const uint8_t *word, unsign
                             unsigned i, unsigned group, const uint8_t *phone, unsigned n,
                             unsigned choices, unsigned rank)
 {
+    if (choices == 1) {
+        s->first = false;
+        s->prior[i] = 0;
+        return 0;
+    }
     /* The first change, the remaining overlap, the new spelling
-       boundary and the suffix have different rank distributions.
-       Reuse a previous rank only while the next letter also agrees. */
+       boundary and the suffix have different rank distributions. */
     unsigned part = i < s->shared ? (s->first ? 0 : 1) : (i == s->shared ? 2 : 3);
     unsigned old = i + 1 < s->shared ? s->prior[i] : LX_LITERAL;
     unsigned left = len - i < 7 ? len - i : 7;
-    unsigned stressed = 0;
-    for (unsigned j = 0; j < n; j++)
-        stressed |= (phone[j] >> 6) == 2;
-    unsigned keys[4] = { left * LX_CONTEXTS + group, (n ? phone[n - 1] * 256u : 0) + word[i],
-                         old * 4 + part, stressed * LX_CONTEXTS + group };
-    rank = letter_index(s, part, keys, choices - 1, rank);
+    unsigned j = 0;
+    while (j < n && (phone[j] >> 6) != 2)
+        j++;
+    unsigned stressed = j != n;
+    unsigned last = n ? phone[n - 1] : 0;
+    unsigned keys[4], skip = LX_LITERAL;
+    if (s->fixed) {
+        /* The compiler retains the longest unchanged pronunciation
+           prefix. At its first change in the same list, the old rank
+           cannot recur. An escape can represent several ranks. */
+        if (part == 0 && old < LX_ESCAPE && old < choices)
+            skip = old;
+#ifdef CLARUS_HOST_TOOL
+        if (!s->c.src && skip != LX_LITERAL && rank == skip)
+            s->c.failed = true;
+#endif
+        keys[0] = (left + 8 * stressed) * LX_CONTEXTS + group;
+        keys[1] = last * LX_CONTEXTS + group;
+        keys[2] = group * 128 + (i + 2 < len ? word[i + 2] : 0);
+        keys[3] = old * 8 + stressed * 4 + part;
+    } else {
+        keys[0] = left * LX_CONTEXTS + group;
+        keys[1] = last * 256 + word[i];
+        keys[2] = old * 4 + part;
+        keys[3] = stressed * LX_CONTEXTS + group;
+    }
+    rank = letter_index(s, part, keys, choices - 1, rank, skip);
     s->first = false;
     s->prior[i] = (uint8_t)rank;
     return rank;
@@ -2156,7 +2261,7 @@ static bool spelling_rows(coder *c, word_history *p, const uint8_t *input, uint8
     uint8_t word[3 + WORD_LENGTH] = { 0 };
     unsigned n = 0;
     size_t i = 0;
-    start_counts(&p->table);
+    start_counts(&p->table, false);
     while (i < size && !c->failed) {
         unsigned last = word[n + 2];
         unsigned ending = (last * WORD_LETTERS + word[n + 1]) * WORD_LETTERS + word[n];
