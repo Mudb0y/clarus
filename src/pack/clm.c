@@ -1386,7 +1386,7 @@ static bool pack_values(clm_bit_writer *w, uint32_t group, unsigned *width, unsi
     return w->ordinal < w->header.count || v->end - v->used < 4u;
 }
 
-static uint32_t mask_word(const uint8_t *p)
+static uint32_t read_word(const uint8_t *p)
 {
     uint32_t word;
     memcpy(&word, p, 4);
@@ -1397,7 +1397,7 @@ static uint32_t mask_word(const uint8_t *p)
 static inline int value_exception(const uint8_t *masks, unsigned i)
 {
     const uint8_t *p = masks + i / VALUE_BLOCK * VALUE_STRIDE;
-    uint32_t word = mask_word(p + 2 + (i % VALUE_BLOCK) / 32u * 4u);
+    uint32_t word = read_word(p + 2 + (i % VALUE_BLOCK) / 32u * 4u);
     uint32_t bit = 1u << (i % 32u);
     if (!(word & bit))
         return -1;
@@ -1405,7 +1405,7 @@ static inline int value_exception(const uint8_t *masks, unsigned i)
     memcpy(&prev, p, 2);
     unsigned offset = prev + clarus_count_ones(word & (bit - 1u));
     if (i & 32u)
-        offset += clarus_count_ones(mask_word(p + 2));
+        offset += clarus_count_ones(read_word(p + 2));
     return (int)offset;
 }
 
@@ -1414,8 +1414,8 @@ static bool value_span(const uint8_t *pool, uint32_t words, uint32_t group,
 {
     if (words > UINT32_MAX / 4u || group + 1u >= words)
         return false;
-    uint32_t end = mask_word(pool + 4u * (group + 1u));
-    *start = mask_word(pool + 4u * group);
+    uint32_t end = read_word(pool + 4u * (group + 1u));
+    *start = read_word(pool + 4u * group);
     if (end > words * 4u - BIT_PAD || end < *start || end - *start < sizeof *h)
         return false;
     *size = end - *start - sizeof *h;
@@ -1500,7 +1500,7 @@ static bool check_value_group(const uint8_t *pool, uint32_t words, uint32_t g, c
         if (prior != exceptions)
             return false;
         for (unsigned i = 0; i < VALUE_BLOCK; i += 32) {
-            uint32_t mask = mask_word(p + 2 + i / 8);
+            uint32_t mask = read_word(p + 2 + i / 8);
             unsigned k = j * VALUE_BLOCK + i;
             if (k >= total ? mask != 0 : total - k < 32u && mask >> (total - k))
                 return false;
@@ -1721,36 +1721,23 @@ bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint3
     return *arg <= INT16_MAX;
 }
 
-static clm_row_block row_block(const uint8_t *index, uint32_t i, unsigned stride)
-{
-    clm_row_block b;
-    const uint8_t *p = index + (size_t)i * stride;
-    if (stride == sizeof b) {
-        memcpy(&b, p, sizeof b);
-    } else {
-        uint32_t info;
-        b.open = 0;
-        memcpy(&b.open, p, stride - 4u);
-        memcpy(&info, p + stride - 4u, 4);
-        b.start = info & CLM_PAGE_OFFSET;
-        b.depth = (uint8_t)((info >> CLM_DEPTH_SHIFT) & CLM_PAGE_DEPTH);
-        b.minimum = (uint8_t)((info >> CLM_MIN_SHIFT) & CLM_PAGE_DEPTH);
-        b.skip = (uint16_t)(info >> CLM_SKIP_SHIFT);
-    }
-    return b;
-}
+/* Inspect consecutive answers up to a sentinel that fits in one
+   word even when the first bit is at offset seven. */
+enum { ANSWER_RUN = 24 };
 
-static void put_block(uint8_t *index, uint32_t i, unsigned stride, const clm_row_block *b)
+static inline unsigned answer_run(const uint8_t *shape, uint32_t ordinal)
 {
-    uint8_t *p = index + (size_t)i * stride;
-    if (stride == sizeof *b) {
-        memcpy(p, b, sizeof *b);
-    } else {
-        uint32_t info = b->start | ((uint32_t)b->depth << CLM_DEPTH_SHIFT) |
-                        ((uint32_t)b->minimum << CLM_MIN_SHIFT) | ((uint32_t)b->skip << CLM_SKIP_SHIFT);
-        memcpy(p, &b->open, stride - 4u);
-        memcpy(p + stride - 4u, &info, 4);
+    uint32_t word = bit_field(shape, ordinal) | (1u << ANSWER_RUN);
+#if defined(__GNUC__) || defined(__clang__)
+    return (unsigned)__builtin_ctz(word);
+#else
+    unsigned n = 0;
+    while (!(word & 1u)) {
+        word >>= 1;
+        n++;
     }
+    return n;
+#endif
 }
 
 /* Construct the index after decompression, or check an incoming one
@@ -1764,6 +1751,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
     bool bits = clm_bit_rows(format);
     unsigned page = bits ? CLM_BIT_BLOCKS : CLM_PAGE_BLOCKS;
     unsigned stride = bits ? 4u : guards ? CLM_GUARD_BYTES : paged ? sizeof(clm_page_block) : sizeof(clm_row_block);
+    unsigned skip_shift = paged ? CLM_SKIP_SHIFT : 16u;
     const uint8_t *shape = NULL, *stream = NULL, *book = NULL;
     clm_bit_header header = { 0 };
     uint32_t pos = 0, depth = 0, n = 0, base = 0, ordinal = 0;
@@ -1772,7 +1760,7 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
     uint32_t data = paged ? words - clm_page_count(words, guards) : words;
     uint32_t blocks = guards ? (2u * data) / 3u : paged ? data / 2u : data / 3u;
     if (bits) {
-        if (len < sizeof header)
+        if (!guards || !paged || len < sizeof header)
             return false;
         memcpy(&header, code, sizeof header);
         if (!header.count || header.count > UINT32_MAX - CLM_STREAM ||
@@ -1810,62 +1798,83 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
            guard and stays put on an answer, except for the final
            answer which advances it by one. Thus a 32-position block
            contains at most sixteen guards, even across outputs. */
-        while (bits ? ordinal < header.count : pos < len) {
-            uint32_t at = guards ? ordinal + depth : ordinal;
-            if (at / CLM_ROW_STRIDE != n)
-                break;
-            bool guard;
-            if (bits) {
-                guard = bit_guard(shape, ordinal);
-                if (guard) {
-                    /* BIT_PAD covers a lookahead even at the exact end.
-                       The 24-bit offset plus a width of 1..32 cannot wrap. */
-                    unsigned width;
-                    if (book) {
-                        uint16_t cell;
-                        memcpy(&cell, book + 2u * (bit_field(stream, pos) & 255u), 2);
-                        width = 1u + (cell >> 11);
-                    } else {
-                        width = guard_size(stream, pos);
-                    }
-                    pos += width;
-                    if (pos > header.guard_bits)
-                        return false;
+        if (bits) {
+            /* Each answer closes one guard until depth reaches zero.
+               Further answers finish outputs of their own, so a run
+               can reach this block's end but must never pass it. */
+            uint32_t end = (n + 1u) * CLM_ROW_STRIDE;
+            uint32_t last = end < header.count ? end : header.count;
+            while (ordinal < last && ordinal + depth < end) {
+                unsigned run = answer_run(shape, ordinal);
+                if (run > last - ordinal)
+                    run = last - ordinal;
+                ordinal += run;
+                depth = depth > run ? depth - run : 0;
+                unsigned drop = run ? depth : UINT8_MAX;
+                if (drop < b.minimum)
+                    b.minimum = (uint8_t)drop;
+                if (run == ANSWER_RUN || ordinal == last)
+                    continue;
+                /* A shorter run ends at the next guard. BIT_PAD allows
+                   the width lookup even at the exact end of the stream. */
+                unsigned width;
+                if (book) {
+                    uint16_t cell;
+                    memcpy(&cell, book + 2u * (bit_field(stream, pos) & 255u), 2);
+                    width = 1u + (cell >> 11);
+                } else {
+                    width = guard_size(stream, pos);
                 }
-            } else {
+                pos += width;
+                if (pos > header.guard_bits || ++depth > CLM_STREAM)
+                    return false;
+                ordinal++;
+            }
+        } else {
+            while (pos < len) {
+                uint32_t at = guards ? ordinal + depth : ordinal;
+                if (at / CLM_ROW_STRIDE != n)
+                    break;
                 uint8_t op;
                 uint16_t feat;
                 int32_t arg;
                 if (!clm_row_token(format, code, len, &pos, &op, &feat, &arg))
                     return false;
-                guard = op != CLM_N_LEAF;
-            }
-            ordinal++;
-            if (guard) {
-                if (!bits)
+                ordinal++;
+                if (op != CLM_N_LEAF) {
                     b.open |= UINT32_C(1) << ((31u - at % CLM_ROW_STRIDE) >> guards);
-                if (++depth > CLM_STREAM)
-                    return false;
-            } else {
-                /* Remove the most recent guard in this block. */
-                b.open &= b.open - 1u;
-                if (depth)
-                    depth--;
-                if (depth < b.minimum)
-                    b.minimum = (uint8_t)depth;
+                    if (++depth > CLM_STREAM)
+                        return false;
+                } else {
+                    /* Remove the most recent guard in this block. */
+                    b.open &= b.open - 1u;
+                    if (depth)
+                        depth--;
+                    if (depth < b.minimum)
+                        b.minimum = (uint8_t)depth;
+                }
             }
         }
         /* Depth can exceed 31 inside the block. Only the two stored
            depths must fit. A block with no drops keeps the wide index. */
         if (paged && (b.depth > CLM_PAGE_DEPTH || b.minimum > CLM_PAGE_DEPTH))
             return false;
-        if (dst)
-            put_block(dst, n, stride, &b);
-        else {
-            clm_row_block got = row_block(index, n, stride);
-            if (memcmp(&got, &b, offsetof(clm_row_block, skip)))
-                return false;
-        }
+        /* Every layout ends in a word with the skip in its high
+           bits. The prefix holds start and open in a wide block,
+           just the open bits on a page, or nothing for bit rows. */
+        size_t off = (size_t)n * stride;
+        unsigned head = stride - 4u;
+        uint32_t info = paged ? b.start | ((uint32_t)b.depth << CLM_DEPTH_SHIFT) |
+                                ((uint32_t)b.minimum << CLM_MIN_SHIFT)
+                              : b.depth | ((uint32_t)b.minimum << 8);
+        const void *prefix = paged ? (const void *)&b.open : (const void *)&b;
+        if (dst) {
+            if (head)
+                memcpy(dst + off, prefix, head);
+            memcpy(dst + off + head, &info, 4);
+        } else if ((head && memcmp(index + off, prefix, head)) ||
+                   (read_word(index + off + head) & ((1u << skip_shift) - 1u)) != info)
+            return false;
         n++;
     }
     if (n != blocks || depth || (bits && pos != header.guard_bits))
@@ -1879,23 +1888,28 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
             return false;
     }
 
-    /* Each later skip has already been checked when we use it. Saturate
-       long distances so even a very large program fits the same index. */
-    uint32_t limit = paged ? UINT32_MAX >> CLM_SKIP_SHIFT : UINT16_MAX;
+    /* The backward pass needs only those final words. Each later
+       skip has already been checked when we use it. Saturate long
+       distances so even a very large program fits the same index. */
+    uint32_t limit = UINT32_MAX >> skip_shift;
+    unsigned min_shift = paged ? CLM_MIN_SHIFT : 8u;
+    unsigned min_mask = paged ? CLM_PAGE_DEPTH : 255u;
     for (uint32_t i = n; i-- > 0;) {
-        clm_row_block b = row_block(index, i, stride);
+        size_t off = (size_t)(i + 1u) * stride - 4u;
+        uint32_t info = read_word(index + off);
+        uint32_t low = (info >> min_shift) & min_mask;
         uint32_t j = i + 1;
         while (j < n && j - i < limit) {
-            clm_row_block next = row_block(index, j, stride);
-            if (next.minimum < b.minimum)
+            uint32_t next = read_word(index + (size_t)(j + 1u) * stride - 4u);
+            if (((next >> min_shift) & min_mask) < low)
                 break;
-            j += next.skip;
+            j += next >> skip_shift;
         }
-        uint16_t skip = (uint16_t)(j - i < limit ? j - i : limit);
+        uint32_t skip = j - i < limit ? j - i : limit;
         if (dst) {
-            b.skip = skip;
-            put_block(dst, i, stride, &b);
-        } else if (b.skip != skip)
+            info |= skip << skip_shift;
+            memcpy(dst + off, &info, 4);
+        } else if (info >> skip_shift != skip)
             return false;
     }
     return true;
@@ -2456,23 +2470,6 @@ _Static_assert(sizeof pooled_width == 256 && CLM_DIRECT_ANSWERS == 124, "pooled 
 #undef EIGHT
 _Static_assert(sizeof row_width == 256, "width for every ordered tag");
 
-/* Each answer removes one guard. Inspect up to 24 consecutive
-   answers (available even for a word starting at bit seven). */
-static inline unsigned answer_run(const uint8_t *shape, uint32_t ordinal)
-{
-    uint32_t word = bit_field(shape, ordinal) | (1u << 24);
-#if defined(__GNUC__) || defined(__clang__)
-    return (unsigned)__builtin_ctz(word);
-#else
-    unsigned n = 0;
-    while (!(word & 1u)) {
-        word >>= 1;
-        n++;
-    }
-    return n;
-#endif
-}
-
 static int32_t run_bit_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
 {
     const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
@@ -2542,7 +2539,7 @@ static int32_t run_bit_rows(const clm_hdr *h, const clm_out *o, const int32_t *f
             }
             ordinal += run;
             depth -= run;
-            if (run == 24)
+            if (run == ANSWER_RUN)
                 continue;
             if (left) {
                 uint16_t word;

@@ -2521,6 +2521,41 @@ static void test_sparse_answers(bool literal, bool prefix)
     free(b);
 }
 
+/* Two blocks build a depth of 30. A long run of answers then
+   closes the first output and crosses several output boundaries.
+   A guard in position 95 carries over to the partial final block. */
+static void test_index_runs(void)
+{
+    uint32_t format = CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS;
+    clm_bit_header h = { .count = 99, .guard_bits = 33 * 7 };
+    uint8_t bytes[96], index[21], *code = bytes + 1;
+    uint32_t size = clarus_clm_bit_size(&h);
+    clm_bit_writer w;
+    CHECK(size < sizeof bytes);
+    CHECK(clarus_clm_bit_begin(&w, code, size, h, NULL));
+    for (unsigned i = 0; i < h.count; i++) {
+        bool guard = (i < 34 && i != 15 && i != 32) || i == 95;
+        CHECK(clarus_clm_bit_put(&w, guard ? CLM_DENSE_BASE : 0, 0, 0));
+    }
+    const uint32_t expected[] = {
+        (14u << CLM_MIN_SHIFT) | (2u << CLM_SKIP_SHIFT),
+        112u | (15u << CLM_DEPTH_SHIFT) | (29u << CLM_MIN_SHIFT) | (1u << CLM_SKIP_SHIFT),
+        224u | (30u << CLM_DEPTH_SHIFT) | (2u << CLM_SKIP_SHIFT),
+        231u | (1u << CLM_DEPTH_SHIFT) | (1u << CLM_SKIP_SHIFT),
+        0
+    };
+    memset(index, 0xFF, sizeof index);
+    CHECK(clarus_clm_row_index(format, code, size, index + 1, 5));
+    CHECK_EQ(index[0], 0xFF);
+    CHECK(memcmp(index + 1, expected, sizeof expected) == 0);
+    CHECK(!clarus_clm_row_index(format, code, size, index + 1, 4));
+    CHECK(!clarus_clm_row_index(format & ~CLARUS_CLM_GUARD_INDEX, code, size, index + 1, 5));
+    /* Moving the last guard to the end leaves it open. */
+    w.shape[95 / 8] &= 0x7Fu;
+    w.shape[98 / 8] |= 4u;
+    CHECK(!clarus_clm_row_index(format, code, size, index + 1, 5));
+}
+
 static void test_guard_prefixes(void)
 {
     /* 48 seven-bit codes and 160 eight-bit codes fill one byte.
@@ -2921,6 +2956,7 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
     test_guard_prefixes();
+    test_index_runs();
     test_sparse_answers(false, false);
     test_sparse_answers(true, false);
     test_sparse_answers(false, true);
