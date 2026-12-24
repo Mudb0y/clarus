@@ -412,12 +412,9 @@ static unsigned from_odds(const uint16_t *split, int score)
    distribution. Compare the available fraction on the two sides of
    this bit. With implied tests, a wholly discounted side is very
    unlikely. Keep the usual positive lower bound on its frequency. */
-static int mass_score(const guard_history *g, unsigned i, bool constrained)
+static int mass_discount(const guard_history *g, unsigned i, int total, int penalty)
 {
-    int total = g->log2[g->all[i]];
-    int difference = g->available[i] ? g->log2[g->available[i]] - total :
-                     constrained ? -24 * UNIT : -6 * UNIT;
-    return constrained ? 9 * total + 14 * difference : 10 * total + 16 * difference;
+    return g->available[i] ? g->log2[g->available[i]] - total : penalty;
 }
 
 /* The odds for different bit prefixes can lean in different
@@ -425,11 +422,37 @@ static int mass_score(const guard_history *g, unsigned i, bool constrained)
    the actual bit. The term is at most 4 * BOUND, the error below
    4096. Translate by a multiple of the divisor so the shift has
    a positive operand. Round to nearest, ties toward positive values. */
+static inline int adjustment(int term, int error)
+{
+    return ((term * error + 16384 + (1 << 23)) >> 15) - 256;
+}
+
+static inline int16_t bounded_weight(int value)
+{
+    return (int16_t)(value < -8192 ? -8192 : value > 8192 ? 8192 : value);
+}
+
 static inline void adjust(int16_t *weight, int term, int error)
 {
-    int change = ((term * error + 16384 + (1 << 23)) >> 15) - 256;
-    int value = *weight + change;
-    *weight = (int16_t)(value < -8192 ? -8192 : value > 8192 ? 8192 : value);
+    *weight = bounded_weight(*weight + adjustment(term, error));
+}
+
+/* The guard and answer predictors each blend three histories, the
+   relative mass and a constant. Keep the independent products together
+   so the compiler can evaluate them in parallel before saturation. */
+static inline void update_weights(int16_t *w, int a, int b, int c, int balance, int error)
+{
+    int first = w[0] + adjustment(a, error);
+    int second = w[1] + adjustment(b, error);
+    int third = w[2] + adjustment(c, error);
+    int mass = w[3] + adjustment(balance, error);
+    int offset = w[4] + adjustment(128, error);
+
+    w[0] = bounded_weight(first);
+    w[1] = bounded_weight(second);
+    w[2] = bounded_weight(third);
+    w[3] = bounded_weight(mass);
+    w[4] = bounded_weight(offset);
 }
 
 static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, unsigned value)
@@ -438,15 +461,19 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
     unsigned prefix = 1;
     for (unsigned i = 7; i-- > 0;) {
         counts a = p->op[prefix], b = group[prefix], d = side[prefix];
-        int score = mass_score(g, 2 * prefix, c->constrained) -
-                    mass_score(g, 2 * prefix + 1, c->constrained);
+        unsigned j = 2 * prefix;
+        int left = g->log2[g->all[j]], right = g->log2[g->all[j + 1]];
+        int ratio = left - right;
+        int penalty = c->constrained ? -24 * UNIT : -6 * UNIT;
+        int discount = mass_discount(g, j, left, penalty) - mass_discount(g, j + 1, right, penalty);
+        int score = c->constrained ? 9 * ratio + 14 * discount : 10 * ratio + 16 * discount;
         int16_t *w = g->correction[prefix];
         int balance = 0;
         /* Each prefix gets its own blend of the shared, depth and
            parent counts. The last two terms correct for the relative
            masses and for any remaining tendency toward one side. */
         if (c->calibrated) {
-            balance = 4 * (g->log2[g->all[2 * prefix]] - g->log2[g->all[2 * prefix + 1]]);
+            balance = 4 * ratio;
             score += (w[0] * g->local[a] + w[1] * g->local[b] + w[2] * g->local[d] +
                       w[3] * balance + w[4] * 128) / 512;
         } else {
@@ -457,11 +484,7 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
         unsigned v = code_bit(c, split, (value >> i) & 1u);
         if (c->calibrated) {
             int error = (int)((1u - v) * SCALE) - (int)split;
-            adjust(w, g->local[a], error);
-            adjust(w + 1, g->local[b], error);
-            adjust(w + 2, g->local[d], error);
-            adjust(w + 3, balance, error);
-            adjust(w + 4, 128, error);
+            update_weights(w, g->local[a], g->local[b], g->local[d], balance, error);
         }
         p->op[prefix] = g->next[v][a];
         group[prefix] = g->next[v][b];
@@ -614,11 +637,7 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
         unsigned split = from_odds(g->split, score);
         unsigned v = code_bit(c, split, rank >= mid);
         int error = (int)((1u - v) * SCALE) - (int)split;
-        adjust(w, common, error);
-        adjust(w + 1, recent, error);
-        adjust(w + 2, nearby, error);
-        adjust(w + 3, balance, error);
-        adjust(w + 4, 128, error);
+        update_weights(w, common, recent, nearby, balance, error);
         p->list[k] = p->next[v][shared];
         base[k] = p->next[v][side];
         local[k] = p->next[v][span];
