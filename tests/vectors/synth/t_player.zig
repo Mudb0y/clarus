@@ -80,16 +80,16 @@ pub fn main(init: std.process.Init) !void {
     // ---- bypass noise, volume scaling, and configure/open state lifecycle ----------------------------
     try p.write("noise.frames", f.start().repeat(3, noise));
     try p.play("noise");
-    p.same("bypass noise", p.samples("noise.raw", 0, 8), "-36 -15 -76 112 -40 99 8 -97");
+    p.same("bypass noise", p.samples("noise.raw", 0, 8), "-105 -43 -222 328 -117 292 25 -284");
     try p.write("vol50.frames", f.head("volume=50").header().open().line(noise));
     try p.play("vol50");
-    p.same("volume 50, from the head", p.samples("vol50.raw", 0, 8), "-18 -7 -38 56 -20 49 4 -48");
+    p.same("volume 50, from the head", p.samples("vol50.raw", 0, 8), "-52 -21 -111 164 -58 146 12 -142");
     try p.write("volm150.frames", f.start().line("# volume=-150").line(noise));
     try p.play("volm150");
-    p.same("volume -150, from a volume line", p.samples("volm150.raw", 0, 8), "54 22 114 -168 60 -148 -12 145");
+    p.same("volume -150, from a volume line", p.samples("volm150.raw", 0, 8), "157 64 333 -492 175 -438 -37 426");
     try p.write("closed.frames", f.start().row("UI=5 AF=70 AB=60 AV=60"));
     try p.play("closed");
-    p.same("noise halved while the source is closed", p.samples("closed.raw", 0, 8), "-18 -8 -38 56 -20 49 4 -49");
+    p.same("noise halved while the source is closed", p.samples("closed.raw", 0, 8), "-53 -22 -111 164 -59 146 12 -142");
     // close and open leave the generators alone
     try p.write("reopen.frames", f.start().line(noise).line(noise).line("# close").open().line(noise));
     try p.play("reopen");
@@ -101,7 +101,7 @@ pub fn main(init: std.process.Init) !void {
     p.same(
         "noise starts again after configure",
         t.fmt("{s} / {s}", .{ p.samples("reconf.raw", 55, 8), p.samples("reconf.raw", 110, 8) }),
-        "-36 -15 -76 112 -40 99 8 -97 / -36 -15 -76 112 -40 99 8 -97",
+        "-105 -43 -222 328 -117 292 25 -284 / -105 -43 -222 328 -117 292 25 -284",
     );
     // create: a second synthesiser says what the first said, and is silent until its volume is set
     const all9 = "# configure SR=11025 NF=5 RS=8 GV=0 GH=0 GF=0 G0=0 OS=0 time_scale=100";
@@ -110,7 +110,7 @@ pub fn main(init: std.process.Init) !void {
     try p.play("create");
     p.same("create: no volume, no sound", p.zeros("create.raw", 55, 55), "1");
     p.same("create: the state ran on underneath", p.samples("create.raw", 110, 8), p.samples("noise.raw", 55, 8));
-    p.same("create: a new synthesiser says what the first said", p.samples("create.raw", 165, 8), "-36 -15 -76 112 -40 99 8 -97");
+    p.same("create: a new synthesiser says what the first said", p.samples("create.raw", 165, 8), "-105 -43 -222 328 -117 292 25 -284");
     {
         const rows = select(arena, p.read("create.emit"), .rows);
         const last = if (rows.len > 0) rows[rows.len - 1] else "";

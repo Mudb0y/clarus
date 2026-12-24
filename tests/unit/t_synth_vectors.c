@@ -177,15 +177,16 @@ int main(void)
 
     /* ---- 5.3, 3.9, 3.10, 5.4, 6.3: the noise generator through the bypass -------------------- */
     {
-        static const int32_t plain[8]  = { -36, -15, -76, 112, -40, 99, 8, -97 };
-        static const int32_t half[8]   = { -18, -7, -38, 56, -20, 49, 4, -48 };      /* volume 50   */
-        static const int32_t minus[8]  = { 54, 22, 114, -168, 60, -148, -12, 145 };  /* volume -150 */
-        static const int32_t closed[8] = { -18, -8, -38, 56, -20, 49, 4, -49 };      /* 3.10        */
+        static const int32_t plain[8]  = { -105, -43, -222, 328, -117, 292, 25, -284 };
+        static const int32_t half[8]   = { -52, -21, -111, 164, -58, 146, 12, -142 };  /* vol. 50 */
+        static const int32_t minus[8]  = { 157, 64, 333, -492, 175, -438, -37, 426 }; /* -150    */
+        static const int32_t closed[8] = { -53, -22, -111, 164, -59, 146, 12, -142 };  /* 3.10    */
         int32_t f[CLARUS_FRAME_N] = { 0 }, three[165];
         clarus_synth_cfg c = settings(11025, 5, 0);
         f[CLARUS_P_UI] = 5; f[CLARUS_P_AF] = 70; f[CLARUS_P_AB] = 60;
 
-        /* The worked example: level sum 130 saturates, g_AB = -128, nothing else is alive. */
+        /* The worked example: level sum 130, g_AB = -375 (-128 while LIN saturated from 121 dB;
+           it saturates from 163 dB now), nothing else is alive. */
         s = ready(11025, 5, 0);
         CHECK(s != NULL);
         if (s == NULL)

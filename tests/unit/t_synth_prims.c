@@ -76,14 +76,14 @@ int main(void)
     for (int32_t d = -300; d <= 0; d++)
         CHECK_EQ(clarus_synth_lin(d), 0);                      /* nought or less is silence, not unity */
     CHECK_EQ(clarus_synth_lin(INT32_MIN), 0);
-    for (int32_t d = 121; d <= 500; d++)
-        CHECK_EQ(clarus_synth_lin(d), 1048576);                /* saturated from 121 dB */
-    CHECK_EQ(clarus_synth_lin(INT32_MAX), 1048576);
-    CHECK(clarus_synth_lin(120) < 1048576);
+    for (int32_t d = 163; d <= 500; d++)
+        CHECK_EQ(clarus_synth_lin(d), 134217728);              /* saturated from 163 dB, 2^27 */
+    CHECK_EQ(clarus_synth_lin(INT32_MAX), 134217728);
+    CHECK(clarus_synth_lin(162) < 134217728);
     CHECK_EQ(clarus_synth_lin(60), 989);                       /* t = 199: POW2_20[19] * 2^10 / 2^15 */
     CHECK_EQ(clarus_synth_lin(40), 97);                        /* t = 132: POW2_20[12] * 2^7 / 2^15  */
     CHECK_EQ(clarus_synth_lin(1), 1);                          /* t = 3: POW2_20[3] * 2 / 2^15       */
-    for (int32_t d = 1; d < 121; d++)
+    for (int32_t d = 1; d < 163; d++)
         CHECK(clarus_synth_lin(d) <= clarus_synth_lin(d + 1));
 
     /* ---- 3.9: the noise generator from a state of 8 ------------------------------------------- */
@@ -150,9 +150,9 @@ int main(void)
     CHECK(clarus_synth_q(4, clarus_synth_lin(79)) > 0);
     CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(1)), -1);
     CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(0)), 0);
-    CHECK_EQ(clarus_synth_q(4, clarus_synth_lin(121)), 128);
-    CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(121)), -128);
-    CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(130)), -128);    /* the worked example's g_AB */
+    CHECK_EQ(clarus_synth_q(4, clarus_synth_lin(163)), 16384);
+    CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(163)), -16384);
+    CHECK_EQ(clarus_synth_q(-4, clarus_synth_lin(130)), -375);    /* the worked example's g_AB */
     CHECK(clarus_synth_q(12800, clarus_synth_lin(98)) <= 32767);
     CHECK(clarus_synth_q(12800, clarus_synth_lin(99)) > 32767);
 
