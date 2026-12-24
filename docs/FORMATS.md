@@ -349,13 +349,25 @@ one continuation bit after each letter. The maximum length is 31.
 The decoder restores the compact headers and ASCII suffixes in the first
 slot. Only the stored symbols determine the spellings.
 
-Bit 31 of the initial big-endian rANS state selects the spelling
-encoding. Clear it before checking the state. With the bit clear,
+**Dictionary column headers.** The spelling, letter and tag streams
+share the same rANS header. Two leading zero bytes introduce the
+fixed encoding with word refills. Read a full big-endian u32 state
+at offset two, then big-endian u16 words. The initial state must be
+at least 65,536. Refill once whenever the state falls below 65,536.
+The stream ends with all bytes consumed and the state back at 65,536.
+
+Earlier streams start directly with a big-endian u32. Bit 31 selects
+the fixed encoding when set and the original encoding when clear.
+Remove that bit and check that the state is at least `2^23`. This lower
+bound rules out two leading zero bytes. Refill one byte at a time
+below `2^23` and require `2^23` as the final state.
+
+**Spelling frequencies.** In the original encoding,
 suffix letters use increasing alphabetic order and the variant count
 uses two bits. The four counts per split cover the field and three
 local contexts, with a limit of 14 observations.
 
-With the bit set, the first letter counts back from z to the smallest
+In the fixed encoding, the first letter counts back from z to the smallest
 legal letter. Further letters use the zero-based ranks in
 `qj'xvzwpfbmukhycdgtolirsane`. Both versions omit a bit if just one
 half of the five-bit range contains legal letters. Variant counts use
@@ -517,17 +529,16 @@ With `FRONT` spellings, both value columns may instead use `TCOL_TAGS`
 (14). The low byte stream is identical. Replace the high byte stream
 with a little-endian 32-bit byte length and a binary rANS stream in
 spelling order. For each high byte, move its low bit (the ninth
-score bit) to the top to obtain a value `x` in 0..255. Bit 31 of
-the initial big-endian rANS state selects the tag encoding. Clear it
-before checking the state.
+score bit) to the top to obtain a value `x` in 0..255. The dictionary
+column header selects the tag encoding.
 
-With the bit clear, use Elias gamma coding for `x + 1`. The three
+In the original encoding, use Elias gamma coding for `x + 1`. The three
 contexts are the whole dictionary, the preceding value and shared
 spelling prefix length within the block, and the final character.
 The last two include the word length capped at five. The decoder
 adjusts three integer weights after each bit.
 
-With the bit set, use `1` for zero, `01` for one and `00` followed
+In the fixed encoding, use `1` for zero, `01` for one and `00` followed
 by the gamma code for `x − 1` for all larger values. The maximum
 code length remains 17 bits. The [fixed coefficients](../src/pack/column_weights.h)
 use the length group (one to five characters, including longer words
@@ -971,10 +982,9 @@ the overlap and whether a primary stress mark has already occurred.
 Counts start afresh at each dictionary. The decoder rejects a truncated
 stream, unused bytes or an incorrect terminal state.
 
-**Letter frequencies.** The top bit of the initial big-endian rANS
-state selects the frequency calculation. Strip it before checking
-that the state lies in `[2^23, 2^31)`. A clear bit uses the original
-adaptive coefficients and a count limit of 14. A set bit uses the
+**Letter frequencies.** The dictionary column header selects the
+frequency calculation. The original encoding uses adaptive
+coefficients and a count limit of 14. The fixed encoding uses the
 [letter coefficients](../src/pack/column_weights.h) and a count limit
 of 21. Both use a quarter observation on each side and shorten a run
 to six on its first exception. The two counts share one byte by

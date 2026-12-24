@@ -2190,6 +2190,12 @@ static void test_length_columns(void)
     CHECK(memcmp(out, "\125\0\125\002\125\004\125\377", 8) == 0);
     for (size_t n = 0; n < sizeof mixed; n++)
         CHECK_EQ(clarus_tags_decode(&keys, out, mixed, n), CLARUS_E_DATA);
+    static const uint8_t refills[] = { 0, 0, 44, 124, 171, 80, 74, 189 };
+    memset(out, 0x55, 8);
+    CHECK_EQ(clarus_tags_decode(&keys, out, refills, sizeof refills), CLARUS_E_OK);
+    CHECK(memcmp(out, "\125\0\125\002\125\004\125\377", 8) == 0);
+    for (size_t n = 0; n < sizeof refills; n++)
+        CHECK_EQ(clarus_tags_decode(&keys, out, refills, n), CLARUS_E_DATA);
     keys.shift = 7;
     CHECK_EQ(clarus_tags_decode(&keys, out, mixed, sizeof mixed), CLARUS_E_DATA);
     keys.shift = 2;
@@ -2447,6 +2453,20 @@ static void test_shared_words(void)
     CHECK(memcmp(out, words, sizeof out) == 0);
     CHECK_EQ(clarus_words_decode(out, sizeof out - 1, ranked, sizeof ranked, NULL, 0), CLARUS_E_DATA);
     CHECK_EQ(clarus_words_decode(out, sizeof out, (const uint8_t[]){ 128, 0, 0, 0 }, 4, NULL, 0),
+             CLARUS_E_DATA);
+
+    static const uint8_t refills[] = { 0, 0, 9, 132, 60, 199, 126, 56, 179, 36, 241, 57, 0, 0 };
+    for (size_t n = 0; n <= sizeof refills; n++) {
+        int rc = clarus_words_decode(out, sizeof out, refills, n, NULL, 0);
+        CHECK_EQ(rc, n == sizeof refills - 2 ? CLARUS_E_OK : CLARUS_E_DATA);
+        if (rc == CLARUS_E_OK)
+            CHECK(memcmp(out, words, sizeof out) == 0);
+    }
+    /* With word refills the top bit is part of the state. */
+    static const uint8_t high[] = { 0, 0, 138, 75, 11, 166 };
+    CHECK_EQ(clarus_words_decode(out, 3, high, sizeof high, NULL, 0), CLARUS_E_OK);
+    CHECK(memcmp(out, (uint8_t[]){ 192, 'd', 'g' }, 3) == 0);
+    CHECK_EQ(clarus_words_decode(out, 3, (uint8_t[]){ 0, 0, 0, 0, 255, 255 }, 6, NULL, 0),
              CLARUS_E_DATA);
 
     /* A 31-letter suffix containing every rank, a full drop, all
@@ -2951,7 +2971,7 @@ static void check_letter_stream(const uint8_t *stream, size_t size)
     for (size_t len = 0; len <= size; len++) {
         clarus_letter_stream *s = NULL;
         int rc = clarus_letter_open(&s, stream, len);
-        if (len < 4) {
+        if (len < 4 || (!stream[0] && !stream[1] && (len < 6 || (len & 1u)))) {
             CHECK_EQ(rc, CLARUS_E_DATA);
             continue;
         }
@@ -2976,6 +2996,10 @@ static void test_letter_streams(void)
     };
     check_letter_stream(adaptive, sizeof adaptive);
     check_letter_stream(fixed, sizeof fixed);
+    static const uint8_t refills[] = {
+        0, 0, 99, 62, 31, 160, 65, 102, 230, 166, 152, 125, 60, 219, 0, 138
+    };
+    check_letter_stream(refills, sizeof refills);
 }
 
 /* A letter can supply two sounds or be silent. The second reading

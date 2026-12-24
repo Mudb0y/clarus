@@ -1897,28 +1897,35 @@ static inline unsigned tag_bucket(unsigned key)
     return tag_hash(key) >> (32u - TAG_BITS);
 }
 
-/* A normalized rANS state occupies only the low 31 bits. The high
-   bit selects the newer encoding of this particular column. */
+/* A byte stream starts at or above 2^23, even after removing the
+   high flag bit. Two leading zeroes can therefore introduce a full
+   32-bit state with word refills and the newer column frequencies. */
 static bool open_column(coder *c)
 {
     if (c->size < 4)
         return false;
+    bool words = !c->src[0] && !c->src[1];
+    if (words && (c->size < 6 || (c->size & 1u)))
+        return false;
+    c->pos = words ? 2 : 0;
     for (unsigned i = 0; i < 4; i++)
         c->state = (c->state << 8) | c->src[c->pos++];
-    c->min_state = BASE;
-    c->extended_column = (c->state & 0x80000000u) != 0;
-    c->state &= 0x7fffffffu;
-    return c->state >= BASE;
+    c->min_state = words ? WORD_BASE : BASE;
+    c->extended_column = words || (c->state & 0x80000000u) != 0;
+    if (!words)
+        c->state &= 0x7fffffffu;
+    return c->state >= c->min_state;
 }
 
 #ifdef CLARUS_HOST_TOOL
 static size_t flush_column(coder *c, uint8_t *dst, size_t capacity)
 {
-    size_t size = flush_bits(c, dst, capacity, false);
-    memmove(dst, dst + capacity - size, size);
-    if (size && c->extended_column)
-        dst[0] |= 128u;
-    return size;
+    size_t size = flush_bits(c, dst, capacity, true);
+    if (!size || capacity - size < 2)
+        return 0;
+    memmove(dst + 2, dst + capacity - size, size);
+    dst[0] = dst[1] = 0;
+    return size + 2;
 }
 #endif
 
@@ -2082,7 +2089,7 @@ int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint
         return CLARUS_E_NOMEM;
     bool ok = tag_rows(&c, p, keys, NULL, indices);
     free(p);
-    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+    return ok && c.pos == length && c.state == c.min_state ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 /* An aligned dictionary has two streams of small integers. For each
@@ -2138,7 +2145,7 @@ void clarus_letter_close(clarus_letter_stream *s)
 
 bool clarus_letter_done(const clarus_letter_stream *s)
 {
-    return !s->c.failed && s->c.pos == s->c.size && s->c.state == BASE;
+    return !s->c.failed && s->c.pos == s->c.size && s->c.state == s->c.min_state;
 }
 
 #ifdef CLARUS_HOST_TOOL
@@ -2537,5 +2544,5 @@ int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t
     bool ok = spelling_rows(&c, p, NULL, words, bytes);
     if (p != work)
         free(p);
-    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+    return ok && c.pos == length && c.state == c.min_state ? CLARUS_E_OK : CLARUS_E_DATA;
 }
