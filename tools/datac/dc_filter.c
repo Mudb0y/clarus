@@ -4250,7 +4250,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
         size_t guard_size = tree_len + r->history_saving + r->shape_saving +
                             r->argument_saving + r->calibration_saving + r->constraint_saving +
-                            r->set_saving + r->rank_saving;
+                            r->set_saving + r->rank_saving + r->outer_saving;
+        if (r->outer_guard)
+            fprintf(fp, "  counting opcodes by the two enclosing guards saved %zu bytes\n", r->outer_saving);
         if (r->popular)
             fprintf(fp, "  counting recent answers by enclosing guard saved %zu bytes\n", r->rank_saving);
         if (r->set_context)

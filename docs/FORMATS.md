@@ -1067,8 +1067,9 @@ step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
 byte combines 1 for ending counts, 2 for relative arguments,
 4 for guard calibration, 8 for implied comparisons, 16 for
-short set contexts, 32 for recent answer counts and 64 for counting
-answer ranks by enclosing guard. Zero and unknown flags are invalid.
+short set contexts, 32 for recent answer counts, 64 for counting
+answer ranks by enclosing guard and 128 for the outer guard.
+The low byte must be nonzero.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
 
@@ -1190,7 +1191,7 @@ shape bits. As before, each boundary has its own counts.
 
 Use the three preceding shape bits and the boundary group to select
 a row of five signed bytes from `rank_weights` in the
-[integer coder](../src/pack/tree.c). Boundaries before positions
+[coefficient tables](../src/pack/column_weights.h). Boundaries before positions
 1, 2, 16, 4 and 8 have groups 0 through 4 respectively. Remaining
 splits of two, eight and four positions have groups 5, 6 and 7
 respectively. Multiply the row by these five inputs and sum.
@@ -1205,6 +1206,31 @@ respectively. Multiply the row by these five inputs and sum.
 Use the usual rounding and saturation for the resulting sixteenths
 of a log unit. The weights stay fixed throughout the stream. This
 changes only the frequencies used for lossless coding.
+
+<a id="outer-guard"></a>
+
+**Outer guard.** Bit 7 requires bits 2 and 3. Replace the five
+adaptive weights of guard calibration with a fixed row per opcode
+prefix and a single adaptive offset. Retain the same discounts for
+open and implied comparisons. For every prefix, beginning with 1,
+multiply the corresponding row of `guard_weights` in the
+[coefficient tables](../src/pack/column_weights.h) by these inputs.
+
+1. R of the shared count. Rescale at six observations. On a first
+   exception, limit the old run to one observation.
+2. R of the depth-group count.
+3. R of the parent count, including the side bit.
+4. R of the next enclosing guard's count. Use that guard's opcode
+   with its side bit, shifted right by one. Use zero if absent.
+5. L of the total mass for zero minus L of the total mass for one.
+6. The same difference for available mass. Use −320 for L of zero.
+7. The constant 32.
+
+Counts 2 through 4 rescale at 18 observations, limiting runs to six
+on the first exception. Each prefix starts with offset `B = 4096 × 512`.
+Add `floor(B / 256) − 8192` to the sum and use the usual rounding
+and tail table for the zero frequency `F`. After coding bit `v`, set
+`B = B − floor(B / 512) + (2 − v) × 4096 − F`.
 
 The compiler tries each extension on the best complete encoding so
 far. All enabled extensions share the same two bytes.

@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pack/column_weights.h"
 #include "pack/filter.h"
 #include "pack/lex_letters.h"
 #include "pack/tree.h"
@@ -26,9 +27,11 @@ enum {
     CONTEXTS = TAIL + 128 - SHORT_LEAVES,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
     SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16, POPULAR = 32,
-    PARENT_RANK = 64,
+    PARENT_RANK = 64, OUTER_GUARD = 128,
     SMALL_LIMIT = SHORT_LEAVES + (125 - SHORT_LEAVES) * 256
 };
+
+_Static_assert(CLARUS_COUNT(rank_group) == RECENT, "one group per rank boundary");
 
 /* Binary rANS with 12-bit frequencies. Keep the zero count and the
    total in six bits each. These are the two inputs to the per-bit
@@ -54,16 +57,23 @@ enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT 
 /* Number the possible (total, zeros) pairs consecutively. At most
    OP_LIMIT + 1 pairs have the same total. This fits one byte and
    preserves the full count for older streams that still blend it. */
-enum { OP_STATES = (OP_LIMIT + 1) * (OP_LIMIT + 2) / 2 };
+enum {
+    OUTER_LIMIT = 18, SHARED_LIMIT = 6,
+    OP_STATES = (OP_LIMIT + 1) * (OP_LIMIT + 2) / 2,
+    OUTER_STATES = (OUTER_LIMIT + 1) * (OUTER_LIMIT + 2) / 2,
+    SHARED_STATES = (SHARED_LIMIT + 1) * (SHARED_LIMIT + 2) / 2
+};
 /* The first 127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
 enum { HOT_MASKS = 127 };
-_Static_assert(OP_STATES <= 256, "guard states must fit in one byte");
+_Static_assert(OP_STATES <= OUTER_STATES && OUTER_STATES <= 256, "guard states must fit in one byte");
 _Static_assert(128 + 2 * (2 * PERIOD - 1) <= UINT8_MAX, "guard masses must fit in one byte");
 
 typedef struct guard_history {
     uint16_t open[128];
     uint8_t all[256], available[256];
     int16_t correction[128][5];
+    uint32_t offset[128];
+    uint8_t quick[SHARED_STATES][2];
     unsigned clock;
     uint16_t log2[256], split[BOUND + 1];
     int16_t odds[SCALE];
@@ -71,7 +81,7 @@ typedef struct guard_history {
     struct {
         int16_t local;
         uint8_t next[2];
-    } state[OP_STATES];
+    } state[OUTER_STATES];
     counts raw[OP_STATES];
     uint8_t shared[128], group[DEPTH / 8][128];
 } guard_history;
@@ -111,13 +121,14 @@ typedef struct prediction {
        in this model. These arrays are shared across features and branches. */
     counts op[128], argument[3][256], list[32], ending[256], literal[256];
     counts shape[256];              /* last eight leaf/test decisions */
-    /* Discounted guards need only one byte per count. The other
-       half of the same workspace can hold the per-guard ranks. */
+    /* Discounted guards need only one byte per count. The other half
+       of the workspace holds the outer guard and per-guard ranks. */
     union {
         counts wide[128][256];
         struct {
             uint8_t side[256][128];
             counts enclosing[128][4][RECENT];
+            uint8_t grand[128][128];
         } compact;
     } test;
     counts byte[CONTEXTS][256];     /* indexed by the prefix including a leading 1 */
@@ -169,7 +180,7 @@ typedef struct coder {
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
     bool discount, scoped, longer, shape_context, relative, calibrated, constrained;
-    bool set_context, popular, parent_rank;
+    bool set_context, popular, parent_rank, outer_guard;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -225,23 +236,39 @@ static uint8_t guard_state(counts pair)
     return (uint8_t)(total * (total + 1) / 2 + (pair & 63u));
 }
 
-static void start_history(guard_history *g)
+static void start_history(guard_history *g, bool outer_guard)
 {
     start_odds(g->log2, g->split, g->odds);
-    for (unsigned total = 0; total <= OP_LIMIT; total++) {
+    unsigned limit = outer_guard ? OUTER_LIMIT : OP_LIMIT;
+    if (outer_guard) {
+        /* Leave L(0) at zero. Adding ten bits to the other entries
+           gives an empty side log mass of -10 bits in differences. */
+        for (unsigned i = 1; i < 256; i++)
+            g->log2[i] += 10 * UNIT;
+        for (unsigned i = 1; i < 128; i++)
+            g->offset[i] = SCALE * 512u;
+    }
+    for (unsigned total = 0; total <= limit; total++) {
         for (unsigned z = 0; z <= total; z++) {
             counts pair = (counts)((total << 6) | z);
             unsigned i = guard_state(pair), o = total - z;
             int odds = g->log2[2 * z + 1] - g->log2[2 * o + 1];
-            g->raw[i] = pair;
-            g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
-            g->state[i].local = (int16_t)((z && o ? 3 : 4) * odds);
-            g->state[i].next[0] = guard_state(updated(z, o, 0, true, OP_LIMIT, 6));
-            g->state[i].next[1] = guard_state(updated(z, o, 1, true, OP_LIMIT, 6));
+            if (outer_guard) {
+                g->state[i].local = (int16_t)odds;
+                if (total <= SHARED_LIMIT) {
+                    g->quick[i][0] = guard_state(updated(z, o, 0, true, SHARED_LIMIT, 1));
+                    g->quick[i][1] = guard_state(updated(z, o, 1, true, SHARED_LIMIT, 1));
+                }
+            } else {
+                g->raw[i] = pair;
+                g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
+                g->state[i].local = (int16_t)((z && o ? 3 : 4) * odds);
+            }
+            g->state[i].next[0] = guard_state(updated(z, o, 0, true, limit, 6));
+            g->state[i].next[1] = guard_state(updated(z, o, 1, true, limit, 6));
         }
     }
-    /* Begin with equal weight (640/512) for the three count
-       histories. Balance and constant corrections start at zero. */
+    /* Initial weights of the original calibrated stream. */
     for (unsigned i = 1; i < 128; i++)
         g->correction[i][0] = g->correction[i][1] = g->correction[i][2] = 640;
     for (unsigned width = 1; width <= 128; width *= 2)
@@ -294,7 +321,7 @@ static prediction *new_model(coder *c)
     if (p) {
         guard_history *g = &p->extra.short_op.history;
         if (c->discount || c->shape_context)
-            start_history(g);
+            start_history(g, c->outer_guard);
         unsigned states = c->compact ? ODDS_BASE : CLARUS_COUNT(p->split);
         for (unsigned i = 0; i < states; i++) {
             unsigned z = i & 63u, total = i >> 6;
@@ -497,6 +524,45 @@ static inline void update_weights(int16_t *w, int a, int b, int c, int balance, 
     w[4] = bounded_weight(offset);
 }
 
+/* Blend four histories with a fixed row per opcode prefix. The
+   outer guard keeps its side bit but groups adjacent opcodes in
+   pairs. Only the offset adapts in addition to the counts. */
+static uint8_t outer_bits(coder *c, prediction *p, unsigned parent_id, unsigned depth, unsigned value)
+{
+    guard_history *g = &p->extra.short_op.history;
+    unsigned outer = depth > 1 ? p->parent[depth - 2] : 0;
+    uint8_t *group = g->group[depth >> 3], *side = p->test.compact.side[parent_id];
+    uint8_t *grand = p->test.compact.grand[outer >> 1];
+    unsigned prefix = 1;
+    for (unsigned i = 7; i-- > 0;) {
+        uint8_t a = g->shared[prefix], b = group[prefix], d = side[prefix], e = grand[prefix];
+        unsigned j = 2 * prefix;
+        int all = g->log2[g->all[j]] - g->log2[g->all[j + 1]];
+        int allowed = g->log2[g->available[j]] - g->log2[g->available[j + 1]];
+        const int8_t *w = guard_weights[prefix];
+        unsigned offset = g->offset[prefix];
+        int score = w[0] * g->state[a].local + w[1] * g->state[b].local +
+                    w[2] * g->state[d].local + w[3] * g->state[e].local +
+                    w[4] * all + w[5] * allowed + w[6] * UNIT + (int)(offset >> 8) - 2 * SCALE;
+        unsigned split = from_odds(g->split, score);
+        unsigned v = code_bit(c, split, (value >> i) & 1u);
+#ifdef CLARUS_OBSERVE_GUARD
+        CLARUS_OBSERVE_GUARD(prefix, g->clock, g->state[a].local, g->state[b].local,
+                             g->state[d].local, g->state[e].local, all, allowed, v);
+#endif
+        /* Retain 511/512 of the correction and add the split error.
+           Bias by 512 * SCALE to keep the arithmetic unsigned.
+           The recurrence is bounded by 1024 * SCALE. */
+        g->offset[prefix] = offset - (offset >> 9) + (2u - v) * SCALE - split;
+        g->shared[prefix] = g->quick[a][v];
+        group[prefix] = g->state[b].next[v];
+        side[prefix] = g->state[d].next[v];
+        grand[prefix] = g->state[e].next[v];
+        prefix = 2 * prefix + v;
+    }
+    return (uint8_t)prefix;
+}
+
 static uint8_t guard_bits(coder *c, prediction *p, unsigned parent_id, unsigned depth, unsigned value)
 {
     guard_history *g = &p->extra.short_op.history;
@@ -555,7 +621,9 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
     s->size[TREE_OP]--;
     if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
-    if (c->discount) {
+    if (c->outer_guard) {
+        *op = outer_bits(c, p, parent, depth, c->src ? 0 : *v);
+    } else if (c->discount) {
         *op = guard_bits(c, p, parent, depth, c->src ? 0 : *v);
     } else {
         counts *side = parent & 128u ? base + 128 : c->by_depth ? base : p->extra.right[id];
@@ -646,63 +714,6 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
             return false;
     return true;
 }
-
-/* For each of the last eight shape patterns, group splits at ranks
-   1, 2, 16, 4 and 8 separately. Group the remaining splits by the
-   size of the interval they halve. These integer coefficients are
-   part of the stream format. They predict bits, never the answer.
-   Columns are shared, recent ranks, parent, usage and constant. */
-static const uint8_t rank_group[RECENT] = { 0, 1, 5, 3, 5, 7, 5, 4, 5, 7, 5, 6, 5, 7, 5, 2 };
-static const int8_t rank_weights[8][8][5] = {
-    {
-        {   1,   4,   4,  11,   0 }, {   5,   5,   4,   8,  -8 },
-        {  10,   3,   2,   0,  -5 }, {   7,   3,   1,   7,  -6 },
-        {   8,   2,   1,   4,  -5 }, {   3,   1,   1,  13,   1 },
-        {   5,   1,   0,   4,   3 }, {   4,   1,   0,   7,   3 },
-    },
-    {
-        {  14,   7,  10,  15, -10 }, {   4,   8,   3,  10,   0 },
-        {   9,   8,   2,   0,  -1 }, {   6,   7,   1,   7,   1 },
-        {   7,   7,   0,   3,  -2 }, {   5,   3,   1,  14,   1 },
-        {   7,   4,   0,   3,   1 }, {   6,   4,   0,   7,   1 },
-    },
-    {
-        {   3,   4,   8,   9,   1 }, {   6,   5,   5,   8,   2 },
-        {  10,   6,   2,  -2,   2 }, {   7,   5,   1,   6,  -1 },
-        {   8,   4,   1,   3,  -2 }, {   4,   1,   0,  12,   2 },
-        {   6,   3,   0,   2,   3 }, {   5,   2,   0,   6,   2 },
-    },
-    {
-        {   0,   5,   6,  15,   0 }, {   4,   6,   8,   9,   9 },
-        {  12,   5,   2,   2,  -2 }, {   8,   4,   2,   8,   4 },
-        {   8,   3,   1,   5,  -2 }, {   6,   2,   1,  15,   1 },
-        {   8,   1,   0,   2,   4 }, {   4,   1,   1,   9,   2 },
-    },
-    {
-        {   4,   5,   5,   7,   0 }, {   6,   5,   5,   7,   4 },
-        {  11,   4,   2,   0,   1 }, {   7,   4,   2,   6,   1 },
-        {   8,   2,   1,   4,  -2 }, {   4,   2,   1,  12,   2 },
-        {   6,   1,   0,   2,   4 }, {   5,   1,   1,   6,   3 },
-    },
-    {
-        {  11,   8,   7,  16, -10 }, {   4,   8,   4,   8,  -2 },
-        {  10,   8,   1,   0,  -1 }, {   7,   7,   1,   7,   1 },
-        {   9,   5,   0,   4,  -2 }, {   6,   3,   0,  12,   1 },
-        {   8,   4,   0,   2,   2 }, {   5,   3,   0,   6,   2 },
-    },
-    {
-        {   2,   5,   4,  10,   1 }, {   5,   4,   6,   8,  -2 },
-        {  11,   4,   2,   0,  -1 }, {   8,   3,   2,   6,  -3 },
-        {   9,   3,   1,   4,  -3 }, {   4,   1,   0,  10,   2 },
-        {   8,   2,   1,   2,   1 }, {   5,   1,   1,   6,   2 },
-    },
-    {
-        {  -1,   3,  16,  13,  -2 }, {   3,   5,  11,  10,  -5 },
-        {  13,   2,   4,   0,   3 }, {   6,   2,   4,   8,   2 },
-        {  10,   1,   2,   3,   0 }, {   5,   1,   1,  13,   3 },
-        {   6,   2,   1,   4,   4 }, {   5,   0,   1,   8,   4 },
-    },
-};
 
 /* Positions zero, one and a miss account for most answers. Code
    each of them in two decisions. Split the remaining positions
@@ -1466,6 +1477,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.shape_context = rules->shape_context;
         c.relative = rules->relative;
         c.calibrated = rules->calibrated;
+        c.outer_guard = rules->outer_guard;
         c.constrained = rules->constrained;
         c.set_context = rules->set_context;
         c.popular = rules->popular;
@@ -1493,7 +1505,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
                      (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u) |
                      (c.set_context ? SET_CONTEXT : 0u) | (c.popular ? POPULAR : 0u) |
-                     (c.parent_rank ? PARENT_RANK : 0u);
+                     (c.parent_rank ? PARENT_RANK : 0u) | (c.outer_guard ? OUTER_GUARD : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1613,7 +1625,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
        including the marker that they share. Keep the earlier guard
        choice for the size report even if calibration adds discounts. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        for (unsigned pass = 0; pass < 6; pass++) {
+        for (unsigned pass = 0; pass < 7; pass++) {
             clarus_tree_rules trial = *rules;
             size_t *saving;
             if (pass == 0) {
@@ -1639,11 +1651,16 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
                     continue;
                 trial.set_context = true;
                 saving = &trial.set_saving;
-            } else {
+            } else if (pass == 5) {
                 if (!trial.longer || !(trial.discount || trial.calibrated || trial.constrained))
                     continue;
                 trial.popular = trial.parent_rank = true;
                 saving = &trial.rank_saving;
+            } else {
+                if (!trial.calibrated || !trial.constrained)
+                    continue;
+                trial.outer_guard = true;
+                saving = &trial.outer_saving;
             }
             size_t n = encode(streams, candidate, size, NULL, &trial);
             if (n && n < size) {
@@ -1692,10 +1709,8 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED |
-                             SET_CONTEXT | POPULAR | PARENT_RANK;
-            if (!src[1] || (src[1] & ~known) ||
-                ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount) || length < 7u + c.nstep * 2u)
+            if (!src[1] || length < 7u + c.nstep * 2u ||
+                ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount))
                 return CLARUS_E_DATA;
             c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
             c.relative = (src[1] & RELATIVE) != 0;
@@ -1704,6 +1719,9 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
             c.set_context = (src[1] & SET_CONTEXT) != 0;
             c.popular = (src[1] & POPULAR) != 0;
             c.parent_rank = (src[1] & PARENT_RANK) != 0;
+            c.outer_guard = (src[1] & OUTER_GUARD) != 0;
+            if (c.outer_guard && (!c.calibrated || !c.constrained))
+                return CLARUS_E_DATA;
             if (c.parent_rank && !c.popular)
                 return CLARUS_E_DATA;
             if (c.constrained && (!streams.guards || !streams.dense || !c.shape_context))

@@ -1072,6 +1072,45 @@ static void test_guard_limits(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+/* A short equality with a nested threshold on each side. The
+   outer-guard counts see both sides and two mass rescalings. */
+static void test_outer_guards(void)
+{
+    uint8_t encoded[] = {
+        0xA1, 0x8D, 0x50, 0x01, 0x80, 0x1B, 0xD4, 0x65, 0x05, 0x22, 0x0E, 0x85,
+        0x68, 0x41, 0xF5, 0x92, 0xD2, 0xD9, 0xD6, 0x91, 0xEE, 0xD3, 0xC9, 0xB6,
+        0x2E, 0x78, 0x21, 0xC8, 0x7C, 0x20, 0x74, 0x6D, 0x6F, 0xCC, 0x91, 0x0B,
+        0xA3, 0x02, 0xA7, 0x93, 0xFF, 0x2F, 0x90, 0xCB, 0xA4, 0x37, 0x1B, 0x82,
+        0xEC, 0x76, 0x3D, 0x05, 0x73, 0x72, 0xE9, 0xCF, 0x76
+    };
+    static const uint8_t guards[440] = {
+        [16] = 4, [24] = 4, 3, 1, 0, 4, 2, 255, 255, 4, 2, 1, 0
+    };
+    uint8_t shape[24], op[72], leaf[120];
+    clarus_tree_streams streams = {
+        .nodes = 192, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .guards = guards,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 0x37);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], 152 + i % 3);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i % 4);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[1] = 0x89;  /* needs calibration */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[1] = 0x85;  /* needs implied comparisons */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[1] = 0x8D;
+    streams.guards = NULL;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_shape_context(void)
 {
     /* The longest supported chain, then 257 answers cycling 1..8.
@@ -1113,7 +1152,7 @@ static void test_shape_context(void)
     encoded[3] = 0;  /* zero step */
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
     encoded[3] = 1;
-    encoded[1] = 0xff;  /* unknown extension */
+    encoded[1] = 0xff;  /* missing prerequisites for other extensions */
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
     encoded[1] = 1;
     encoded[0] = 0xD1;  /* no depth groups */
@@ -1316,7 +1355,7 @@ static void test_parent_rank(void)
         CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
     encoded[1] = 0x40;  /* needs recent answer counts */
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
-    encoded[1] = 0xE0;  /* reserved flag */
+    encoded[1] = 0xE0;  /* no calibration or implied comparisons */
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
     encoded[1] = 0x60;
     encoded[4] = 0;  /* no second list */
@@ -3051,6 +3090,7 @@ int main(void)
     test_guard_discount();
     test_shape_context();
     test_guard_limits();
+    test_outer_guards();
     test_relative_thresholds();
     test_masks_in_scope();
     test_older_answers();

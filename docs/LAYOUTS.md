@@ -65,7 +65,7 @@ After verifying a smaller release, use
 and review the diff. For an intentional increase, include the reason
 with the change. The comparison never updates the limits itself.
 
-### Reproducing the answer rank table
+### Reproducing the column weights
 
 The [column probe](../tools/dev/probes/tune_columns.c) uses a native
 static build and the actual decoder. Run it from the checkout on Linux.
@@ -78,15 +78,22 @@ cc -O2 -std=c11 -DCLARUS_RULE_VM -DCLARUS_STATIC -Isrc -Iinclude \
 zig-out/tune-columns
 ```
 
-Each row shows the three preceding shape bits as a number, the
-boundary group, the number of bits observed and the five integer
-weights in [format order](FORMATS.md#counting-by-enclosing-guard).
-The probe starts with equal weights and zero bias. It tries changes
-of four, two and one, minimizing the sum of the code lengths using
-the exact integer frequencies of the decoder. A star and a nonzero
-exit status flag differences or a row with no observations.
+Each `rank` row starts with the three preceding shape bits as a
+number and the boundary group. Each `guard` row starts with the
+opcode prefix, including the leading one. The number of bits
+observed and the signed coefficients follow in format order for
+[answer ranks](FORMATS.md#counting-by-enclosing-guard) and
+[outer guards](FORMATS.md#outer-guard).
 
-The original 15-language build uses 4,224,598 bits in this search.
+Starting at `(4, 4, 4, 4, 0)` for ranks and
+`(4, 4, 4, 4, −4, 12, 0)` for guards, the probe tries changes of
+four, two and one. It minimizes the sum of code lengths using the
+decoder's integer frequencies and replays the guard offsets in
+stream order. A star and a nonzero exit status flag differences
+or a row with no observations.
+
+The original 15-language build uses 4,224,598 rank bits and
+9,129,904 guard bits in this search.
 A subset or a change to the language data can give a different fit.
 The coefficients belong to the compressed format. Keep those for
 existing streams and compare the size and speed of any new encoding
