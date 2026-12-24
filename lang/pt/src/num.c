@@ -59,15 +59,18 @@ static void nword(pt_nc *c, unsigned n, int col)
 
 static void sword(pt_nc *c, unsigned long long scale, int col)
 {
-    char k[32] = "s:";
-    char r[24];
-    unsigned i = 0, n = 2;
+    char k[24];
+    char *p = k + sizeof k;
 
-    do { r[i++] = (char)('0' + scale % 10); scale /= 10; } while (scale != 0);
-    while (i > 0)
-        k[n++] = r[--i];
-    k[n] = 0;
-    word(c, k, col);
+    *--p = 0;
+    do {
+        uint64_t q = clarus_udiv64(scale, 10);
+        *--p = (char)('0' + (scale - 10 * q));
+        scale = q;
+    } while (scale);
+    *--p = ':';
+    *--p = 's';
+    word(c, p, col);
 }
 
 /* v in 1..99 */
@@ -131,7 +134,7 @@ void pt_nc_card(pt_nc *c, unsigned long long v, bool fem)
             sword(c, S[i], q == 1 ? C_MASC : C_FEM);        /* the singular, or the plural */
         }
         if (r != 0) {
-            pt_nc_z(c, r < 100 || r % 100 == 0 ? " e " : " ");
+            pt_nc_z(c, r < 100 || clarus_umod64(r, 100) == 0 ? " e " : " ");
             pt_nc_card(c, r, fem);
         }
         return;
@@ -165,20 +168,21 @@ void pt_nc_ord(pt_nc *c, unsigned long long v, bool fem)
         }
         return;
     }
-    if (v >= 100) {
-        nword(c, (unsigned)(clarus_udiv64(v, 100) * 100), col);
-        v = clarus_umod64(v, 100);
-        if (v != 0)
+    unsigned tail = (unsigned)v;           /* less than 1000 */
+    if (tail >= 100) {
+        nword(c, tail / 100 * 100, col);
+        tail %= 100;
+        if (tail != 0)
             pt_nc_z(c, " ");
     }
-    if (v >= 10) {
-        nword(c, (unsigned)(v / 10 * 10), col);
-        v %= 10;
-        if (v != 0)
+    if (tail >= 10) {
+        nword(c, tail / 10 * 10, col);
+        tail %= 10;
+        if (tail != 0)
             pt_nc_z(c, " ");
     }
-    if (v != 0)
-        nword(c, (unsigned)v, col);
+    if (tail != 0)
+        nword(c, tail, col);
 }
 
 

@@ -214,20 +214,25 @@ static bool is_won_counter(const uint32_t *cps, size_t n)
     return n >= 1 && cps[0] == u'원' && is_particle_start(cps + 1, n - 1);
 }
 
+/* The accumulated value stays at or below 10^15, so even one more
+   decimal digit fits in uint64_t. Retain the last value on overflow. */
+static uint64_t append_digit(uint64_t v, uint32_t cp, bool *overflow)
+{
+    uint64_t next = 10 * v + (cp - '0');
+    if (next <= 1000000000000000ULL)
+        return next;
+    *overflow = true;
+    return v;
+}
+
 static size_t parse_raw_digits(const uint32_t *cps, size_t n, uint64_t *val, bool *overflow)
 {
     size_t i = 0;
     uint64_t v = 0;
 
     *overflow = false;
-    while (i < n && ko_is_ascii_digit(cps[i])) {
-        uint64_t d = (uint64_t)(cps[i] - '0');
-        if (v > (1000000000000000ULL - d) / 10ULL)
-            *overflow = true;
-        else
-            v = v * 10ULL + d;
-        i++;
-    }
+    while (i < n && ko_is_ascii_digit(cps[i]))
+        v = append_digit(v, cps[i++], overflow);
     *val = v;
     return i;
 }
@@ -235,31 +240,16 @@ static size_t parse_raw_digits(const uint32_t *cps, size_t n, uint64_t *val, boo
 /* Parses digits with optional strict thousands grouping commas (e.g. 1,234,567). */
 static size_t parse_grouped_int(const uint32_t *cps, size_t n, uint64_t *val, bool *overflow)
 {
-    size_t i = 0;
-    uint64_t v = 0;
-
-    *overflow = false;
-    if (n == 0 || !ko_is_ascii_digit(cps[0]))
+    uint64_t v;
+    size_t i = parse_raw_digits(cps, n, &v, overflow);
+    if (!i)
         return 0;
-    while (i < n && ko_is_ascii_digit(cps[i])) {
-        uint64_t d = (uint64_t)(cps[i] - '0');
-        if (v > (1000000000000000ULL - d) / 10ULL)
-            *overflow = true;
-        else
-            v = v * 10ULL + d;
-        i++;
-    }
     while (i + 3 < n && cps[i] == ',' &&
            ko_is_ascii_digit(cps[i + 1]) && ko_is_ascii_digit(cps[i + 2]) &&
            ko_is_ascii_digit(cps[i + 3]) &&
            (i + 4 >= n || !ko_is_ascii_digit(cps[i + 4]))) {
-        for (size_t j = 1; j <= 3; j++) {
-            uint64_t d = (uint64_t)(cps[i + j] - '0');
-            if (v > (1000000000000000ULL - d) / 10ULL)
-                *overflow = true;
-            else
-                v = v * 10ULL + d;
-        }
+        for (size_t j = 1; j <= 3; j++)
+            v = append_digit(v, cps[i + j], overflow);
         i += 4;
     }
     *val = v;

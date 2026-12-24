@@ -9,11 +9,11 @@
 
 #include <linux/types.h>
 #include <linux/version.h>
+#include <stdarg.h>                     /* some linux/sprintf.h versions expect va_list */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
 #include <linux/sprintf.h>              /* split out of linux/kernel.h in 6.4 */
 #else
 #include <linux/kernel.h>
 #endif
-#include <stdarg.h>			/* port/linux-kernel/include's */
 
 #endif /* CLARUS_K_STDIO_H */

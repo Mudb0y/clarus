@@ -170,9 +170,12 @@ static int spell(const clarus_langdata *d, const uint8_t *name, size_t nlen, uin
             i = e;
             continue;
         }
-        if (c == JOIN && fi_conv(5) && thousands && r.base >= 2000 && q % 10 == 0 && q % 100 != 10 && q != 0 &&
-            i > 0 && r.text[i - 1] == '<')
-            c = ' ';                        /* tuhatta stands apart from a quotient of tens or hundreds */
+        if (c == JOIN && fi_conv(5) && thousands && r.base >= 2000 && q != 0 &&
+            i > 0 && r.text[i - 1] == '<') {
+            unsigned last = (unsigned)clarus_umod64(q, 100);
+            if (last % 10 == 0 && last != 10)
+                c = ' ';                    /* tuhatta stands apart from a quotient of tens or hundreds */
+        }
         put(o, c);
     }
     return 0;

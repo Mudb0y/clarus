@@ -34,38 +34,31 @@ int it_num_ready(const clarus_langdata *d)
     return num_table(d, &size) == NULL ? CLARUS_E_DATA : 0;
 }
 
-static uint64_t pow10u(int e)
-{
-    uint64_t v = 1;
-
-    while (e-- > 0)
-        v *= 10;
-    return v;
-}
-
 static int say(const clarus_langdata *d, const char *set, size_t setn, uint64_t n, int depth, clarus_buf *out);
 
-/* The text of rule `base` of set (the cell of the row NAME:BASE). */
+/* Look up NAME:BASE. Building the key from the right also gives the
+   rule's divisor, one power of ten per digit after the first. */
 static const uint8_t *rule_text(const clarus_pk_table *t, size_t size, const char *set, size_t setn, uint64_t base,
-                                size_t *len)
+                                size_t *len, uint64_t *divisor)
 {
     uint8_t key[96];
-    char dig[24];
-    size_t k = 0, nd = 0;
+    size_t k = sizeof key;
     int row;
 
-    if (setn + 25 > sizeof key)
+    if (setn > sizeof key - 25)
         return NULL;
-    memcpy(key, set, setn);
-    k = setn;
-    key[k++] = ':';
+    *divisor = 1;
     do {
-        dig[nd++] = (char)('0' + base % 10);
-        base /= 10;
+        uint64_t q = clarus_udiv64(base, 10);
+        key[--k] = (uint8_t)('0' + (base - 10 * q));
+        if (q)
+            *divisor *= 10;
+        base = q;
     } while (base != 0);
-    while (nd > 0)
-        key[k++] = (uint8_t)dig[--nd];
-    row = clarus_pk_table_find(t, size, key, k);
+    key[--k] = ':';
+    k -= setn;
+    memcpy(key + k, set, setn);
+    row = clarus_pk_table_find(t, size, key + k, sizeof key - k);
     return row < 0 ? NULL : clarus_pk_table_cell(t, size, (uint32_t)row, 1, len);
 }
 
@@ -157,8 +150,8 @@ static int say(const clarus_langdata *d, const char *set, size_t setn, uint64_t 
     size_t size = 0, len = 0, blen = 0, i = 0;
     const clarus_pk_table *t = num_table(d, &size);
     const uint8_t *bases, *text;
-    uint64_t base = 0, b = 0;
-    int row, e = 0;
+    uint64_t base = 0, b = 0, div;
+    int row;
 
     if (t == NULL || depth > MAX_DEPTH)
         return CLARUS_E_DATA;
@@ -178,19 +171,10 @@ static int say(const clarus_langdata *d, const char *set, size_t setn, uint64_t 
         }
         i++;
     }
-    text = rule_text(t, size, set, setn, base, &len);
+    text = rule_text(t, size, set, setn, base, &len, &div);
     if (text == NULL)
         return CLARUS_E_DATA;
-    for (uint64_t x = base; x >= 10; x /= 10)
-        e++;
-    {
-        uint64_t div = base == 0 ? 1 : pow10u(e);
-
-        /* a rule of a base below ten, or the first of a set, takes the whole number as its remainder */
-        if (div == 0)
-            div = 1;
-        return run_text(d, set, setn, text, len, n, clarus_udiv64(n, div), clarus_umod64(n, div), depth, out);
-    }
+    return run_text(d, set, setn, text, len, n, clarus_udiv64(n, div), clarus_umod64(n, div), depth, out);
 }
 
 /* ---- the reader ---------------------------------------------------------------------------------- */

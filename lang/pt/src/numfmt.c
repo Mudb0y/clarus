@@ -313,7 +313,7 @@ static int try_money(clarus_front *fe, const clarus_tok *tok, uint32_t a, uint32
     if (cv == 0) {
         pt_nc_card(&c, iv, false);
         pt_nc_z(&c, " ");
-        if (iv >= 1000000 && iv % 1000000 == 0)
+        if (iv >= 1000000 && clarus_umod64(iv, 1000000) == 0)
             pt_nc_z(&c, "de ");
         currency_name(&c, code, iv != 1);
     } else {
