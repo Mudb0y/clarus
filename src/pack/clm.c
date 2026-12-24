@@ -2120,6 +2120,14 @@ static inline bit_program bit_view(const clm_hdr *h, const clm_bit_header *p)
     return r;
 }
 
+/* An ordinary comparison names a feature slot. The last slot in each
+   operator carries the seven-bit feature number in the stream. */
+static inline uint16_t mapped_slot(const bit_program *v, uint8_t tag, uint16_t extended)
+{
+    const uint8_t *map = (const uint8_t *)v->dict - CLM_MAP_BYTES;
+    return (tag & 7u) == 7u ? extended : map[tag - 128u];
+}
+
 static inline unsigned mapped_guard(const bit_program *v, uint32_t ordinal, uint32_t *position,
                                     uint32_t limit, uint16_t *feat, int32_t *arg)
 {
@@ -2133,9 +2141,7 @@ static inline unsigned mapped_guard(const bit_program *v, uint32_t ordinal, uint
         *arg = (int16_t)g->arg;
         return g->op;
     }
-    const uint8_t *map = (const uint8_t *)v->dict - CLM_MAP_BYTES;
-    if ((tag & 7u) != 7u)
-        *feat = map[tag - 128u];
+    *feat = mapped_slot(v, tag, *feat);
     return 1u + (tag - 128u) / CLM_FEATURE_TAGS;
 }
 
@@ -2192,9 +2198,18 @@ static bool check_bit_rows(const checker *k, const clm_out *o, uint32_t *pos, ui
             if (bit_guard(v.shape, i)) {
                 uint16_t f = 0;
                 int32_t arg = 0;
-                unsigned op = mapped_guard(&v, i, &cursor, p->guard_bits, &f, &arg);
-                if (!op || ++depth > CLM_STREAM || !feature_used(k, o->set, f) ||
-                    (op == CLM_N_IN && (uint32_t)arg >= sets))
+                uint8_t tag = read_bit_guard(v.book, true, v.guards, p->guard_bits,
+                                             &cursor, group->first_set, &f, &arg);
+                if (tag >= CLM_DENSE_BASE) {
+                    /* The dictionary check covers the operator and its
+                       argument. Feature use depends on this output. */
+                    f = v.dict[tag - CLM_DENSE_BASE].feat;
+                } else {
+                    if (!tag || (tag < 128u + CLM_FEATURE_TAGS && (uint32_t)arg >= sets))
+                        return false;
+                    f = mapped_slot(&v, tag, f);
+                }
+                if (++depth > CLM_STREAM || !feature_used(k, o->set, f))
                     return false;
             } else {
                 uint32_t rank = first + rows;

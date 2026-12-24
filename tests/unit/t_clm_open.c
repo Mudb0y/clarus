@@ -2285,6 +2285,17 @@ static void test_dense(uint32_t format)
         CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     }
     if (clm_bit_rows(format)) {
+        /* Opcode 255 uses the last dictionary entry. A valid comparison
+           still has to read a declared feature of this output. */
+        clm_guard *last = TB_TAB(b, CLM_T_INT, clm_guard) + TB_HDR(b)->tab[CLM_T_INT].n - 1;
+        last->feat = 255;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        last->feat = 1;
+        last->op = CLM_N_IN;
+        last->arg = 2;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        *last = dict[CLM_DENSE_COUNT - 1];
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
         uint8_t *packed = TB_TAB(b, CLM_T_NODE, uint8_t);
         const uint8_t bad[][2] = {
             { 0, 1 }, { 4, 1 }, { 8, 1 },   /* stream lengths */
