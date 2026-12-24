@@ -69,6 +69,11 @@ enum { HOT_MASKS = 127 };
 _Static_assert(OP_STATES <= OUTER_STATES && OUTER_STATES <= 256, "guard states must fit in one byte");
 _Static_assert(128 + 2 * (2 * PERIOD - 1) <= UINT8_MAX, "guard masses must fit in one byte");
 
+typedef struct guard_state {
+    int16_t local;
+    uint8_t next[2];
+} guard_state;
+
 typedef struct guard_history {
     /* Push an opcode only when its available mass becomes zero. Even
        overlapping limits at full depth can hide each opcode only once. */
@@ -83,10 +88,7 @@ typedef struct guard_history {
     uint16_t log2[256], split[2 * BOUND + 1];
     int16_t odds[SCALE];
     int16_t bias[OP_STATES];
-    struct {
-        int16_t local;
-        uint8_t next[2];
-    } state[OUTER_STATES];
+    guard_state state[OUTER_STATES];
     counts raw[OP_STATES];
     uint8_t shared[128], group[DEPTH / 8][128];
 } guard_history;
@@ -573,29 +575,35 @@ static uint8_t outer_bits(coder *c, prediction *p, unsigned parent_id, unsigned 
     uint8_t *grand = p->test.compact.grand[outer >> 1];
     unsigned prefix = 1;
     for (unsigned i = 7; i-- > 0;) {
-        uint8_t a = g->shared[prefix], b = group[prefix], d = side[prefix], e = grand[prefix];
+        uint8_t a = g->shared[prefix];
+        /* Read the odds and both transitions together, before the
+           decoded bit is available. The shared count has its own
+           shorter history and transition table. */
+        guard_state level = g->state[group[prefix]];
+        guard_state parent = g->state[side[prefix]];
+        guard_state ancestor = g->state[grand[prefix]];
         unsigned j = 2 * prefix;
         int all = g->log2[g->mass[j] & 255u] - g->log2[g->mass[j + 1] & 255u];
         int allowed = g->log2[g->mass[j] >> 8] - g->log2[g->mass[j + 1] >> 8];
         const int8_t *w = guard_weights[prefix];
         unsigned offset = g->offset[prefix];
-        int score = w[0] * g->state[a].local + w[1] * g->state[b].local +
-                    w[2] * g->state[d].local + w[3] * g->state[e].local +
+        int score = w[0] * g->state[a].local + w[1] * level.local +
+                    w[2] * parent.local + w[3] * ancestor.local +
                     w[4] * all + w[5] * allowed + w[6] * UNIT + (int)(offset >> 8) - 2 * SCALE;
         unsigned split = from_odds(g->split, score);
         unsigned v = code_bit(c, split, (value >> i) & 1u);
 #ifdef CLARUS_OBSERVE_GUARD
-        CLARUS_OBSERVE_GUARD(prefix, g->clock, g->state[a].local, g->state[b].local,
-                             g->state[d].local, g->state[e].local, all, allowed, v);
+        CLARUS_OBSERVE_GUARD(prefix, g->clock, g->state[a].local, level.local,
+                             parent.local, ancestor.local, all, allowed, v);
 #endif
         /* Retain 511/512 of the correction and add the split error.
            Bias by 512 * SCALE to keep the arithmetic unsigned.
            The recurrence is bounded by 1024 * SCALE. */
-        g->offset[prefix] = offset - (offset >> 9) + (2u - v) * SCALE - split;
+        g->offset[prefix] = offset + 2u * SCALE - ((offset >> 9) + v * SCALE + split);
         g->shared[prefix] = g->quick[a][v];
-        group[prefix] = g->state[b].next[v];
-        side[prefix] = g->state[d].next[v];
-        grand[prefix] = g->state[e].next[v];
+        group[prefix] = level.next[v];
+        side[prefix] = parent.next[v];
+        grand[prefix] = ancestor.next[v];
         prefix = 2 * prefix + v;
     }
     return (uint8_t)prefix;
