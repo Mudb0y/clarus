@@ -785,7 +785,7 @@ The compiler walks nodes in pre-order, predicting shape from the last eight shap
 opcodes from the parent test and arguments from the feature. A move-to-front list holds the
 last 16 leaf records. On a miss the stream includes the literal record. The compiler encodes
 these binary decisions in reverse with rANS (12-bit frequencies, four-byte big-endian initial
-state, byte renormalisation). The decoder reads them forward, updating the same integer
+state, byte or word renormalisation). The decoder reads them forward, updating the same integer
 counts after each bit. Each model starts with fresh counts. Both paths use the same traversal
 in `src/pack/tree.c`. No external model or training corpus is needed.
 
@@ -977,9 +977,10 @@ is invalid elsewhere. With bit 6 set, bit 5 enables feature-specific
 argument continuations on formats 4–15. With bit 6 clear, bit 5
 selects open-guard discounts on dense guard-indexed sections. In
 that case bit 4 selects feature-specific continuations. All other
-uses of bit 5 are invalid. An ordinary rANS state has bit 7 of its first byte clear. In discount mode
-that bit marks masks introduced with their guards. Clear it before
-checking the initial state. The compiler compares all applicable encodings including the
+uses of bit 5 are invalid. Byte streams reserve bit 7 of the first state byte.
+In discount mode that bit marks masks introduced with their guards.
+Clear it before checking the initial state. Word streams carry the same
+information in the extension marker below. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
 
@@ -1130,7 +1131,8 @@ compression only.
 
 **Column extensions.** In compact depth groups with at least one
 step, an optional little-endian word appears just before the step
-list. Its high byte is `0x50`, beyond the largest valid step. The low
+list. Its high byte selects the stream format. All three values are
+beyond the largest valid step. The low
 byte combines 1 for ending counts, 2 for relative arguments,
 4 for guard calibration, 8 for implied comparisons, 16 for
 short set contexts, 32 for recent answer counts, 64 for counting
@@ -1138,6 +1140,22 @@ answer ranks by enclosing guard and 128 for the outer guard.
 The low byte must be nonzero.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
+
+| High byte | Refill | Initial and final state rules | Masks introduced with guards |
+|---|---|---|---|
+| `0x50` | One byte at a time | Start in `[2^23, 2^31)`, finish at `2^23` | High state bit in discount mode |
+| `0x51` | Big-endian 16-bit word | Start in `[2^16, 2^32)`, finish at `2^16` | No |
+| `0x52` | Big-endian 16-bit word | Start in `[2^16, 2^32)`, finish at `2^16` | Yes, requires discounts |
+
+Without an extension, use the byte stream rules. In either format,
+after decoding a bit, append input to the low end of the state until
+it reaches the lower bound. Word streams need at most one refill.
+The state before each bit is at least `2^16`, and even a frequency
+of one leaves a positive quotient after division by 4096.
+The writer shifts out a word before encoding a bit of frequency
+`f` if the state is at least `f × 2^20`. Both ends use all 32 bits of
+the state. The initial state still uses big-endian byte order.
+The decoder requires exact consumption of the input.
 
 **Endings in context.** Bit 0 changes only the shape bits.
 Both sides track seven counts

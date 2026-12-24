@@ -1196,6 +1196,46 @@ static void test_shape_context(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_word_streams(void)
+{
+    /* A high initial bit is part of the state even without discounts.
+       Two big-endian refills follow the big-endian state. */
+    uint8_t encoded[] = {
+        0xC1, 0x01, 0x51, 0x01, 0x00, 0x82, 0xD0, 0x1B, 0x62, 0x58, 0xDF, 0xB0, 0x4A,
+        0, 0
+    };
+    size_t size = sizeof encoded - 2;
+    uint8_t shape[4], leaf[27];
+    clarus_tree_streams streams = {
+        .nodes = 27, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, NULL, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], i == 3 ? 0xE0 : 0xFF);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i % 7 + 1);
+    for (size_t cut = 0; cut < size; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size + 1), CLARUS_E_DATA);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size + 2), CLARUS_E_DATA);
+    encoded[2] = 0x52;  /* scoped masks require discounts */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+    encoded[2] = 0x53;  /* unknown extension */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+
+    /* With no decisions the initial and final states must both be 2^16. */
+    streams.nodes = streams.size[TREE_SHAPE] = streams.size[TREE_LEAF] = 0;
+    uint8_t empty[] = { 0xC1, 1, 0x51, 1, 0, 0, 1, 0, 0 };
+    CHECK_EQ(clarus_tree_decode(streams, empty, sizeof empty), CLARUS_E_OK);
+    empty[8] = 1;
+    CHECK_EQ(clarus_tree_decode(streams, empty, sizeof empty), CLARUS_E_DATA);
+    empty[6] = 0;
+    empty[7] = empty[8] = 255;
+    CHECK_EQ(clarus_tree_decode(streams, empty, sizeof empty), CLARUS_E_DATA);
+}
+
 static void test_relative_thresholds(void)
 {
     /* Nested thresholds 100, 90, 95 (a reversed bound) and another
@@ -1306,19 +1346,31 @@ static void test_masks_in_scope(void)
         0x01, 0x4B, 0x58, 0x3F, 0xFD, 0xBB, 0xB0, 0xE2, 0x16, 0x07, 0x72, 0x4B,
         0x46, 0x53
     };
+    /* The scoped word marker carries the flag even with a clear high bit. */
+    uint8_t words[] = {
+        0xB1, 0x1D, 0x52, 0x01, 0x00, 0x02, 0x88, 0x19, 0xE4, 0x05, 0xC6, 0x70,
+        0x0C, 0x44, 0x9D, 0x4F, 0xFF, 0x04, 0x3F, 0x84, 0x95, 0x71, 0x98, 0x03,
+        0xDC
+    };
     streams.mask_dst = masks;
     streams.guards = guards;
     streams.size[TREE_IN]--;
-    memset(masks, 0xFF, sizeof masks);
-    CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_OK);
-    CHECK(memcmp(masks, expected, sizeof expected) == 0);
-    CHECK_EQ(masks[147], 255);
-    CHECK(memcmp(in, args + 1, sizeof args - 1) == 0);
-    CHECK_EQ(op[0], 152);
-    for (unsigned i = 1; i < sizeof op; i++)
-        CHECK_EQ(op[i], 128);
-    for (size_t cut = 0; cut < sizeof narrowed; cut++)
-        CHECK_EQ(clarus_tree_decode(streams, narrowed, cut), CLARUS_E_DATA);
+    for (unsigned mode = 0; mode < 2; mode++) {
+        const uint8_t *src = mode ? words : narrowed;
+        size_t size = mode ? sizeof words : sizeof narrowed;
+        memset(masks, 0xFF, sizeof masks);
+        CHECK_EQ(clarus_tree_decode(streams, src, size), CLARUS_E_OK);
+        CHECK(memcmp(masks, expected, sizeof expected) == 0);
+        CHECK_EQ(masks[147], 255);
+        CHECK(memcmp(in, args + 1, sizeof args - 1) == 0);
+        CHECK_EQ(op[0], 152);
+        for (unsigned i = 1; i < sizeof op; i++)
+            CHECK_EQ(op[i], 128);
+        for (size_t cut = 0; cut < size; cut++)
+            CHECK_EQ(clarus_tree_decode(streams, src, cut), CLARUS_E_DATA);
+    }
+    words[2] = 0x51;  /* set contexts require masks in scope */
+    CHECK_EQ(clarus_tree_decode(streams, words, sizeof words), CLARUS_E_DATA);
     narrowed[1] &= 0xf7;  /* needs the dense guard context */
     CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_DATA);
     narrowed[1] |= 8;
@@ -3241,6 +3293,7 @@ int main(void)
     test_short_guards();
     test_guard_discount();
     test_shape_context();
+    test_word_streams();
     test_guard_limits();
     test_outer_guards();
     test_discount_overlap();

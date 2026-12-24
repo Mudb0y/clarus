@@ -25,7 +25,8 @@ enum {
        a continuation count. Only the remaining tags need tail rows. */
     SHORT_LEAVES = 48, FIRST = MORE + 3, TAIL = FIRST + 1,
     CONTEXTS = TAIL + 128 - SHORT_LEAVES,
-    EXTENSION = 0x5000,  /* extended header in place of an invalid step */
+    /* High bytes of the extended header, all beyond the valid steps. */
+    EXTENSION = 0x50, WORD_EXTENSION = 0x51, SCOPED_EXTENSION = 0x52,
     SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16, POPULAR = 32,
     PARENT_RANK = 64, OUTER_GUARD = 128,
     SMALL_LIMIT = SHORT_LEAVES + (125 - SHORT_LEAVES) * 256
@@ -36,7 +37,7 @@ _Static_assert(CLARUS_COUNT(rank_group) == RECENT, "one group per rank boundary"
 /* Binary rANS with 12-bit frequencies. Keep the zero count and the
    total in six bits each. These are the two inputs to the per-bit
    blend. Precompute every split and transition once per section. */
-enum { SCALE = 4096, BASE = 1u << 23, COMPACT_LIMIT = 30, ODDS_BASE = 32 * 64 };
+enum { SCALE = 4096, BASE = 1u << 23, WORD_BASE = 1u << 16, COMPACT_LIMIT = 30, ODDS_BASE = 32 * 64 };
 /* Compact streams rescale at 30 observations. Their largest state
    (total << 6) | zeros fits in the lower half of split. Use the other
    half for log odds so each context needs only one table lookup. */
@@ -177,7 +178,7 @@ _Static_assert(sizeof(answer_history) <= sizeof(((prediction *)0)->answers.reuse
                "both answer lists must fit in the existing decoder workspace");
 
 typedef struct coder {
-    uint32_t state;
+    uint32_t state, min_state;
     const uint8_t *src;
     size_t pos, size;
     const prediction *model;
@@ -412,12 +413,20 @@ static unsigned code_bit(coder *c, uint32_t split, unsigned value)
         uint32_t base = split * (x / SCALE);
         value = slot >= split;
         x = value ? x - base - split : base + slot;
-        while (x < BASE) {
-            if (c->pos == c->size) {
+        if (x < c->min_state) {
+            /* The split removes at most 12 bits. One word always
+               suffices. A byte stream needs a second byte exactly
+               when the first shift cannot reach BASE. */
+            unsigned n = c->min_state == WORD_BASE || x < BASE / 256u ? 2u : 1u;
+            if (n > c->size - c->pos) {
                 c->failed = true;
                 return 0;
             }
-            x = (x << 8) | c->src[c->pos++];
+            if (n == 1)
+                x = (x << 8) | c->src[c->pos];
+            else
+                x = (x << 16) | ((c->src[c->pos] << 8) | c->src[c->pos + 1]);
+            c->pos += n;
         }
         c->state = x;
     }
@@ -1455,21 +1464,24 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 #ifdef CLARUS_HOST_TOOL
 /* The forward pass learns the distributions. rANS encodes those decisions
    in reverse so a forward decoder can learn exactly the same distributions. */
-static size_t flush_bits(coder *c, uint8_t *dst, size_t capacity)
+static size_t flush_bits(coder *c, uint8_t *dst, size_t capacity, bool words)
 {
     size_t pos = capacity;
-    uint32_t x = BASE;
+    uint32_t x = words ? WORD_BASE : BASE;
+    uint32_t limit = (x / SCALE) << (words ? 16 : 8);
 
     while (c->pos) {
         unsigned step = c->steps[--c->pos];
         uint32_t split = step % SCALE;
         uint32_t freq = step >= SCALE ? SCALE - split : split;
 
-        while (x >= ((BASE / SCALE) << 8) * freq) {
-            if (pos == 4)
+        while (x >= limit * freq) {
+            if (pos < (words ? 6u : 5u))
                 return 0;
             dst[--pos] = (uint8_t)x;
-            x >>= 8;
+            if (words)
+                dst[--pos] = (uint8_t)(x >> 8);
+            x >>= words ? 16 : 8;
         }
         x = (x / freq) * SCALE + x % freq + (step >= SCALE ? split : 0);
     }
@@ -1527,17 +1539,15 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     bool ok = c.steps && walk(&c, p, &streams);
 
     free(p);
-    size_t bytes = ok ? flush_bits(&c, dst, capacity) : 0;
-    free(c.steps);
-    if (!bytes)
-        return 0;
-    size_t pos = capacity - bytes;
-    /* The leading state is below 2^31. Its unused high bit distinguishes
-       a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
                      (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u) |
                      (c.set_context ? SET_CONTEXT : 0u) | (c.popular ? POPULAR : 0u) |
                      (c.parent_rank ? PARENT_RANK : 0u) | (c.outer_guard ? OUTER_GUARD : 0u);
+    size_t bytes = ok ? flush_bits(&c, dst, capacity, flags != 0) : 0;
+    free(c.steps);
+    if (!bytes)
+        return 0;
+    size_t pos = capacity - bytes;
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1550,12 +1560,13 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         if (c.discount)
             mode = FEATURE_TAIL | (c.feature_tail ? BRANCH : 0u);
         dst[0] = (uint8_t)(128u | mode | c.nstep);
-        if (c.scoped)
-            dst[header] |= 128u;
+        /* Word streams use the whole 32-bit state. Their extension
+           marker carries the flag for masks introduced in scope. */
         if (flags) {
             dst[1] = (uint8_t)flags;
-            dst[2] = EXTENSION >> 8;
-        }
+            dst[2] = c.scoped ? SCOPED_EXTENSION : WORD_EXTENSION;
+        } else if (c.scoped)
+            dst[header] |= 128u;
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[first + i * 2] = (uint8_t)c.step[i];
             dst[first + 1 + i * 2] = (uint8_t)(c.step[i] >> 8);
@@ -1711,7 +1722,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
 
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length)
 {
-    coder c = { .src = src, .size = length, .compact = streams.compact };
+    coder c = { .src = src, .size = length, .compact = streams.compact, .min_state = BASE };
 
     if (!src || length < 4)
         return CLARUS_E_DATA;
@@ -1740,10 +1751,18 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.pos = 1;
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
-        if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
+        if (c.nstep && c.by_depth && streams.compact &&
+            src[2] >= EXTENSION && src[2] <= SCOPED_EXTENSION) {
+            c.scoped = src[2] == SCOPED_EXTENSION;
             if (!src[1] || length < 7u + c.nstep * 2u ||
-                ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount))
+                (((src[1] & (CALIBRATED | CONSTRAINED)) || c.scoped) && !c.discount))
                 return CLARUS_E_DATA;
+            if (src[2] != EXTENSION) {
+                /* One mode byte followed by whole words. */
+                if (!(length & 1u))
+                    return CLARUS_E_DATA;
+                c.min_state = WORD_BASE;
+            }
             c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
             c.relative = (src[1] & RELATIVE) != 0;
             c.calibrated = (src[1] & CALIBRATED) != 0;
@@ -1775,9 +1794,11 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
     }
     for (unsigned i = 0; i < 4; i++)
         c.state = (c.state << 8) | src[c.pos++];
-    /* In discount mode the spare state bit marks masks introduced
-       with the guards that use them. The steps header is unchanged. */
-    if (c.discount && (c.state & 0x80000000u)) {
+    /* Byte streams reserve the high state bit for masks introduced
+       with their guards. This requires the guard discounts. */
+    if (c.min_state == BASE && (c.state & 0x80000000u)) {
+        if (!c.discount)
+            return CLARUS_E_DATA;
         c.scoped = true;
         c.state &= 0x7fffffffu;
     }
@@ -1785,7 +1806,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         return CLARUS_E_DATA;
     if (c.set_context && (!c.constrained || !c.scoped))
         return CLARUS_E_DATA;
-    if (c.state < BASE || c.state >= (BASE * 256u))
+    if (c.state < c.min_state)
         return CLARUS_E_DATA;
     prediction *p = new_model(&c);
 
@@ -1794,7 +1815,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
     bool ok = walk(&c, p, &streams);
 
     free(p);
-    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+    return ok && c.pos == length && c.state == c.min_state ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 /* Dictionary columns share the quarter-observation prior. The old
@@ -1872,6 +1893,7 @@ static bool open_column(coder *c)
         return false;
     for (unsigned i = 0; i < 4; i++)
         c->state = (c->state << 8) | c->src[c->pos++];
+    c->min_state = BASE;
     c->extended_column = (c->state & 0x80000000u) != 0;
     c->state &= 0x7fffffffu;
     return c->state >= BASE;
@@ -1880,7 +1902,7 @@ static bool open_column(coder *c)
 #ifdef CLARUS_HOST_TOOL
 static size_t flush_column(coder *c, uint8_t *dst, size_t capacity)
 {
-    size_t size = flush_bits(c, dst, capacity);
+    size_t size = flush_bits(c, dst, capacity, false);
     memmove(dst, dst + capacity - size, size);
     if (size && c->extended_column)
         dst[0] |= 128u;
