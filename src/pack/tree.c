@@ -353,7 +353,7 @@ static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
 {
     const prediction *m = c->model;
     counts context = *p, shared = prior ? *prior : 0, side = local ? *local : 0;
-    uint32_t split = prior ? mix(m, m->split[shared], context, weight) : m->split[context];
+    uint32_t split = prior ? mix(m, m->split[shared], context, weight) : (uint32_t)m->split[context];
 
     if (local) {
         if (c->compact) {
@@ -706,6 +706,10 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
             int score = w[0] * odds[shared] + w[1] * odds[side] + w[2] * odds[context] +
                         w[3] * balance + w[4] * UNIT;
             v = code_bit(c, from_odds(g->split, score), rank >= mid);
+#ifdef CLARUS_OBSERVE_RANK
+            CLARUS_OBSERVE_RANK(history & 7u, rank_group[k], odds[shared], odds[side],
+                                odds[context], balance, v);
+#endif
         } else {
             /* The original popularity stream adapts its blend at
                each split and uses span for the local counts. */

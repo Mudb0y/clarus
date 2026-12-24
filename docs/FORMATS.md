@@ -1180,6 +1180,8 @@ on the zero side and L of one plus the summed counts on the one
 side. The last is 128. Use the same scaling, rounding and updates
 as for guard calibration.
 
+<a id="counting-by-enclosing-guard"></a>
+
 **Counting by enclosing guard.** Bit 6 requires bit 5. Keep the
 same position code and count updates, with a fixed miss count of
 one. Replace the span estimate by compact counts for the low seven
