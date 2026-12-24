@@ -79,7 +79,7 @@ typedef struct guard_history {
     uint32_t offset[128];
     uint8_t quick[SHARED_STATES][2];
     unsigned clock;
-    uint16_t log2[256], split[BOUND + 1];
+    uint16_t log2[256], split[2 * BOUND + 1];
     int16_t odds[SCALE];
     int16_t bias[OP_STATES];
     struct {
@@ -221,7 +221,8 @@ static void start_odds(uint16_t *logs, uint16_t *split, int16_t *inverse)
     for (unsigned j = 0; j <= BOUND; j++) {
         uint32_t den = 65536 + ratio;
         unsigned tail = ((SCALE << 16) + den / 2) / den;
-        split[j] = (uint16_t)tail;
+        split[BOUND - j] = (uint16_t)tail;
+        split[BOUND + j] = (uint16_t)(SCALE - tail);
         while (inverse && k >= tail) {
             inverse[k] = (int16_t)-(int)j;
             inverse[SCALE - k] = (int16_t)j;
@@ -495,11 +496,13 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
 
 static unsigned from_odds(const uint16_t *split, int score)
 {
-    unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
-    if (CLARUS_UNLIKELY(magnitude > BOUND))
-        magnitude = BOUND;
-    unsigned tail = split[magnitude];
-    return score < 0 ? tail : SCALE - tail;
+    /* Centre zero at BOUND and round ties away from zero. A negative
+       score needs a bias of seven instead of eight. Unsigned wrap
+       sends scores below the table through the same bounds check. */
+    unsigned k = ((unsigned)score + 16 * BOUND + 8 - (score < 0)) >> 4;
+    if (CLARUS_UNLIKELY(k > 2 * BOUND))
+        k = score < 0 ? 0 : 2 * BOUND;
+    return split[k];
 }
 
 /* Combine the usual depth and side estimate with the recent opcode
@@ -1795,7 +1798,7 @@ enum { TAG_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_B
 _Static_assert((DICT_LIMIT + 1) * (DICT_LIMIT + 2) / 2 <= 256, "dictionary states need one byte");
 
 typedef struct small_counts {
-    uint16_t split[BOUND + 1];
+    uint16_t split[2 * BOUND + 1];
     int16_t term[256];
     union {
         uint16_t logs[256];
