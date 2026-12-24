@@ -2453,11 +2453,11 @@ static void test_bit_columns(bool packed)
         .next_set = CLM_HOT_SETS
     };
     uint8_t shape[(N + 7) / 8] = { 0 }, literals[N];
-    uint8_t expected[N], code[N], pool[N], reference[N];
+    static uint8_t expected[N], code[N], pool[N], reference[N];
     clm_bit_header h = { .count = N };
     clm_bit_writer w;
-    clm_values v;
-    clm_answers a;
+    static clm_values v;
+    static clm_answers a;
     uint32_t len = 0, words = 0, n = 0;
     for (unsigned pass = 0; pass < 2; pass++) {
         CHECK(clarus_clm_bit_begin(&w, pass ? expected : NULL, len, h, NULL));
