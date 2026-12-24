@@ -2342,6 +2342,29 @@ static void test_shared_words(void)
     CHECK_EQ(clarus_words_decode(out, sizeof out, coded, sizeof coded, NULL, 0), CLARUS_E_OK);
     CHECK(memcmp(out, words, sizeof out) == 0);
 
+    static const uint8_t ranked[] = { 132, 213, 41, 153, 216, 139, 154, 231, 246, 14, 2 };
+    for (size_t i = 0; i < sizeof ranked; i++)
+        CHECK_EQ(clarus_words_decode(out, sizeof out, ranked, i, NULL, 0), CLARUS_E_DATA);
+    CHECK_EQ(clarus_words_decode(out, sizeof out, ranked, sizeof ranked, NULL, 0), CLARUS_E_OK);
+    CHECK(memcmp(out, words, sizeof out) == 0);
+    CHECK_EQ(clarus_words_decode(out, sizeof out - 1, ranked, sizeof ranked, NULL, 0), CLARUS_E_DATA);
+    CHECK_EQ(clarus_words_decode(out, sizeof out, (const uint8_t[]){ 128, 0, 0, 0 }, 4, NULL, 0),
+             CLARUS_E_DATA);
+
+    /* A 31-letter suffix containing every rank, a full drop, all
+       four variant codes and a final change to the letter z. */
+    static const uint8_t longest[] = {
+        128, '\'', 'a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p',
+        'q','r','s','t','u','v','w','x','y','z','\'','y','z','a', 255,'a', 192,'b', 161,'z'
+    };
+    static const uint8_t full[] = {
+        136, 83, 72, 164, 71, 210, 154, 144, 117, 9, 249, 140, 86, 53, 194,
+        78, 54, 198, 173, 10, 212, 245, 148, 45, 40, 240, 83, 201, 183, 178
+    };
+    uint8_t restored[sizeof longest];
+    CHECK_EQ(clarus_words_decode(restored, sizeof restored, full, sizeof full, NULL, 0), CLARUS_E_OK);
+    CHECK(memcmp(restored, longest, sizeof longest) == 0);
+
     /* Insert one more word at the end of the second list. */
     enum { A = 12, B = A + sizeof words, END = B + sizeof other + 2 };
     uint8_t cf[END + 9 + WORD_TRAILER] = { 0 }, tmp[sizeof cf];

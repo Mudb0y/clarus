@@ -18,10 +18,13 @@ static void observe_guard(unsigned prefix, unsigned tick, int shared, int depth,
 static void observe_letter(unsigned group, unsigned level, int shared, int a,
                            int b, int c, int d, unsigned value);
 
+static void observe_word(unsigned part, int a, int b, int c, int d, unsigned value);
+
 /* Observe exactly the counts used to decode this build's packs. */
 #define CLARUS_OBSERVE_RANK observe_rank
 #define CLARUS_OBSERVE_GUARD observe_guard
 #define CLARUS_OBSERVE_LETTER observe_letter
+#define CLARUS_OBSERVE_WORD observe_word
 #include "pack/tree.c"
 
 typedef struct sample {
@@ -34,7 +37,7 @@ typedef struct bucket {
     sample *data;
 } bucket;
 
-static bucket ranks[8][8], guards[128], letters[5][LETTER_LEVELS];
+static bucket ranks[8][8], guards[128], letters[5][LETTER_LEVELS], words[WORD_PARTS];
 static guard_history tables;
 static uint32_t cost[SCALE];
 
@@ -69,6 +72,14 @@ static void observe_letter(unsigned group, unsigned level, int shared, int a,
 {
     append(&letters[group][level], (sample) {
         { (int16_t)shared, (int16_t)a, (int16_t)b, (int16_t)c, (int16_t)d },
+        (uint8_t)value, 0
+    });
+}
+
+static void observe_word(unsigned part, int a, int b, int c, int d, unsigned value)
+{
+    append(&words[part], (sample) {
+        { (int16_t)a, (int16_t)b, (int16_t)c, (int16_t)d },
         (uint8_t)value, 0
     });
 }
@@ -194,7 +205,15 @@ int main(void)
             mismatches += !fit(b, letter_weights[group][level], w, 5);
         }
     }
-    printf("%zu rank bits, %zu guard bits, %zu letter bits, %u of %u rows differ\n",
-           rank_bits, guard_bits_seen, letter_bits, mismatches, 191u + 5 * LETTER_LEVELS);
+    size_t word_bits_seen = 0;
+    for (unsigned part = 0; part < WORD_PARTS; part++) {
+        int w[5] = { 4, 4, 4, 4, 0 };
+        printf("word %u", part);
+        word_bits_seen += words[part].size;
+        mismatches += !fit(&words[part], word_weights[part], w, 4);
+    }
+    printf("%zu rank bits, %zu guard bits, %zu letter bits, %zu word bits, %u of %u rows differ\n",
+           rank_bits, guard_bits_seen, letter_bits, word_bits_seen, mismatches,
+           191u + 5 * LETTER_LEVELS + WORD_PARTS);
     return mismatches ? EXIT_FAILURE : EXIT_SUCCESS;
 }

@@ -276,13 +276,37 @@ length, second column offset and length, and rANS byte count. Both
 offsets are from byte zero. The columns must be disjoint and in order.
 
 The [word decoder](../src/pack/tree.c) reads a five-bit drop count
-bounded by the previous word length, one or more suffix letters and a
-two-bit variant count. An apostrophe sorts before a through z. A
+bounded by the previous word length, one or more suffix letters and
+the number of extra readings (zero to three). An apostrophe sorts before a through z. A
 changed letter sorts strictly above the first discarded one. There is
 one continuation bit after each letter. The maximum length is 31.
-The decoder restores the compact headers and ASCII suffixes in the
-first slot. It uses field frequencies and three local counts per bit.
-Only the stored symbols determine the spellings.
+The decoder restores the compact headers and ASCII suffixes in the first
+slot. Only the stored symbols determine the spellings.
+
+Bit 31 of the initial big-endian rANS state selects the spelling
+encoding. Clear it before checking the state. With the bit clear,
+suffix letters use increasing alphabetic order and the variant count
+uses two bits. The four counts per split cover the field and three
+local contexts, with a limit of 14 observations.
+
+With the bit set, the first letter counts back from z to the smallest
+legal letter. Further letters use the zero-based ranks in
+`qj'xvzwpfbmukhycdgtolirsane`. Both versions omit a bit if just one
+half of the five-bit range contains legal letters. Variant counts use
+`0`, `10`, `110`, `111` in order. The four counts now use a limit of
+21 observations. The [spelling coefficients](../src/pack/column_weights.h)
+combine them in the following order, then add a constant.
+
+| Field | First context | Second | Third | Fourth |
+|---|---|---|---|---|
+| Drop | Last letter and preceding suffix length | Word length | Hash of last three letters in reverse | Penultimate letter and word length group |
+| First letter | Length group and discarded letter | Length group and last letter | Last pair | Last and discarded letters |
+| Further letter | Last letter and suffix position | Length group and last letter | Last pair | Hash of last three letters |
+| Continuation | Hash of last four letters | Length group and last letter | Last pair | Last three letters |
+| Extra readings | Whole field | Word length | Shared length | Last pair |
+
+Length groups and the preceding suffix length saturate at seven,
+and the suffix position at three. Missing letters contribute zero.
 
 Each edit gives three ULEB128 lengths for common bytes to copy, bytes
 to skip in the first column and literal bytes to append from the

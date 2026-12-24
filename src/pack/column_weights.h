@@ -231,4 +231,13 @@ static const int8_t letter_weights[5][LETTER_LEVELS][6] = {
     },
 };
 
+/* Four spelling contexts and a constant for each field. */
+static const int8_t word_weights[5][5] = {
+    { 7, 8, 5, 3, -7 },  /* drop */
+    { 7, 3, 6, 5,  3 },  /* first suffix letter */
+    { 3, 3, 6, 7,  1 },  /* further letters */
+    { 5, 4, 4, 9,  2 },  /* continuation */
+    { 5, 3, 4, 4,  1 }   /* variant count */
+};
+
 #endif

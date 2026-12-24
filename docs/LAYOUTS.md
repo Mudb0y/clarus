@@ -83,10 +83,12 @@ starts with `rank`, the three preceding shape bits as a number and
 the boundary group. Each [outer guard](FORMATS.md#outer-guard) row
 starts with `guard` and the opcode prefix, including the leading one.
 Each English `letter` row starts with the position group and the
-unary bit position capped at five. The number of bits observed and
-the signed coefficients follow in format order.
+unary bit position capped at five. The five `word` rows cover the
+drop count, first letter, further letters, continuation and extra
+readings in the [shared spelling column](#shared-english-spellings).
+The number of bits observed and the signed coefficients follow in format order.
 
-Starting at `(4, 4, 4, 4, 0)` for ranks, `(4, 4, 4, 4, −4, 12, 0)`
+Starting at `(4, 4, 4, 4, 0)` for ranks and words, `(4, 4, 4, 4, −4, 12, 0)`
 for guards and `(4, 4, 4, 4, 4, 0)` for letters, the probe tries changes of
 four, two and one. It minimizes the sum of code lengths using the
 decoder's integer frequencies and replays the guard offsets in
@@ -94,7 +96,7 @@ stream order. A star and a nonzero exit status flag differences
 or a row with no observations.
 
 The 15-language build uses 4,224,598 rank bits, 9,129,904 guard
-bits and 1,308,550 letter bits in this search.
+bits, 1,308,550 letter bits and 2,127,900 word bits in this search.
 A subset or a change to the language data can give a different fit.
 The coefficients belong to the compressed format. Keep those for
 existing streams and compare the size and speed of any new encoding
@@ -2410,14 +2412,23 @@ pronunciation lookup.
 | US column with whole-letter frequencies | 169,291 |
 | US column with bit counts shared across fields by hashing | 162,260 |
 | US column with separate counts for each field | 160,681 |
+| US column with length groups and ranked suffixes | 153,249 |
 | British edits alone under LZMA1 | 4,714 |
 
 The whole-letter decoder took 125 ms and the shared bit counts 116 ms
 in isolated trials on one core. Keeping rows of counts together and
-using fixed coefficients took 59 ms. The coefficients in `word_bits`
-approximate the observed odds of a zero bit for each field in
-quarter-unit steps. They only affect coding cost. Restoring a spelling
-column uses 433,728 bytes of temporary space.
+using fixed coefficients took 59 ms. The coefficients only affect
+coding cost.
+
+Of the 125,651 spellings, 117,341 have just one reading. A unary
+variant count gives those rows a one-bit code. After the first new
+letter, sort the alphabet by increasing frequency at these positions.
+This assigns the three shortest ranks to a, n and e. The resulting
+letter codes use 762,837 binary choices in place of 840,406.
+Indexing counts by the midpoint of each split leaves just 26 slots
+per letter context. That makes room to precompute the four weighted
+contributions for each field and count state. The scratch area for
+either version fell from 433,216 to 418,566 bytes.
 
 Against `056b531`, the complete English family saved 34,218 bytes.
 The native library fell from 8,092,952 to 8,061,752 bytes. In 15 paired
@@ -2439,6 +2450,13 @@ either English locale, to 3,160 and 3,072 KiB. First use went from
 300.3 to 313.6 ms and 309.7 to 309.9 ms. Warm medians changed by
 at most 0.07 ms. The library grew by 288 bytes in the native build
 and 272 in the pinned size check. The stored data are identical.
+
+With ranked suffixes, the pinned library shrank by 6,368 bytes and
+the English family by 7,694 against `6173d5a`. In 29 paired rounds
+on one core, the median paired change through the first utterance
+was −7.58 ms for US English and −6.77 ms for British English. After
+opening, anonymous memory was unchanged for US English and rose by
+4 KiB for British English. Both orders reproduced all 268,588 readings.
 
 ### British dictionary defaults
 

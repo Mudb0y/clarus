@@ -181,7 +181,7 @@ typedef struct coder {
     const uint8_t *src;
     size_t pos, size;
     const prediction *model;
-    bool failed;
+    bool failed, extended_column;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
     bool discount, scoped, longer, shape_context, relative, calibrated, constrained;
     bool set_context, popular, parent_rank, outer_guard;
@@ -1791,7 +1791,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
 /* Dictionary columns share the quarter-observation prior. The old
    streams halve their counts after 14 observations. With consecutive
    state numbers we can fit 21 observations in the same byte. */
-enum { TAG_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
+enum { OLD_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
 _Static_assert((DICT_LIMIT + 1) * (DICT_LIMIT + 2) / 2 <= 256, "dictionary states need one byte");
 
 typedef struct small_counts {
@@ -1813,10 +1813,8 @@ typedef struct tag_history {
     int16_t weights[LENGTH_GROUPS][16][3];
 } tag_history;
 
-static void start_counts(small_counts *p, bool fixed)
+static void start_counts(small_counts *p, unsigned limit, int scale)
 {
-    unsigned limit = fixed ? DICT_LIMIT : TAG_LIMIT;
-    int scale = fixed ? 1 : 4;
     start_odds(p->logs, p->split, NULL);
     unsigned i = 0;
     for (unsigned n = 0; n <= limit; n++) {
@@ -1857,7 +1855,7 @@ static bool tag_rows(coder *c, tag_history *tags, const clarus_tag_keys *keys,
     if (keys->shift > 6)
         return false;
     unsigned mask = (1u << keys->shift) - 1;
-    start_counts(&p->table, false);
+    start_counts(&p->table, OLD_LIMIT, 4);
     for (uint32_t row = 0; row < keys->rows; row++) {
         unsigned keep, n;
         if (!clarus_front_span(&cursor, end, !(row & mask), last, &keep, &n))
@@ -1952,6 +1950,30 @@ int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint
     return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
+/* A normalized rANS state occupies only the low 31 bits. The high
+   bit selects the newer encoding of this particular column. */
+static bool open_column(coder *c)
+{
+    if (c->size < 4)
+        return false;
+    for (unsigned i = 0; i < 4; i++)
+        c->state = (c->state << 8) | c->src[c->pos++];
+    c->extended_column = (c->state & 0x80000000u) != 0;
+    c->state &= 0x7fffffffu;
+    return c->state >= BASE;
+}
+
+#ifdef CLARUS_HOST_TOOL
+static size_t flush_column(coder *c, uint8_t *dst, size_t capacity)
+{
+    size_t size = flush_bits(c, dst, capacity);
+    memmove(dst, dst + capacity - size, size);
+    if (size && c->extended_column)
+        dst[0] |= 128u;
+    return size;
+}
+#endif
+
 /* An aligned dictionary has two streams of small integers. For each
    reading, how much of the shared spelling needs a new pronunciation?
    For each letter there, which of its recorded sounds do we use?
@@ -1962,7 +1984,7 @@ struct clarus_letter_stream {
     int16_t weights[5][LX_ESCAPE][5];
     uint8_t prior[LX_GRAPHEMES], spelling[LX_GRAPHEMES + 1];
     unsigned shared;
-    bool first, fixed, reset;
+    bool first, reset;
 };
 
 int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t len)
@@ -1976,26 +1998,20 @@ int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t le
     s->c.size = len;
 #ifdef CLARUS_HOST_TOOL
     if (!src) {
-        s->fixed = true;
+        s->c.extended_column = true;
         if (len > SIZE_MAX / sizeof *s->c.steps || !(s->c.steps = malloc(len * sizeof *s->c.steps))) {
             free(s);
             return CLARUS_E_NOMEM;
         }
     } else
 #endif
-    {
-        for (unsigned i = 0; i < 4; i++)
-            s->c.state = (s->c.state << 8) | src[s->c.pos++];
-        /* A normalized rANS state occupies only the low 31 bits. */
-        s->fixed = (s->c.state & 0x80000000u) != 0;
-        s->c.state &= 0x7fffffffu;
-        if (s->c.state < BASE) {
-            free(s);
-            return CLARUS_E_DATA;
-        }
+    if (!open_column(&s->c)) {
+        free(s);
+        return CLARUS_E_DATA;
     }
     s->reset = true;
-    start_counts(&s->counts.table, s->fixed);
+    bool fixed = s->c.extended_column;
+    start_counts(&s->counts.table, fixed ? DICT_LIMIT : OLD_LIMIT, fixed ? 1 : 4);
     *out = s;
     return CLARUS_E_OK;
 }
@@ -2019,11 +2035,7 @@ size_t clarus_letter_flush(clarus_letter_stream *s, uint8_t *dst, size_t capacit
 {
     if (s->c.failed || capacity < 4)
         return 0;
-    size_t size = flush_bits(&s->c, dst, capacity);
-    memmove(dst, dst + capacity - size, size);
-    if (size && s->fixed)
-        dst[0] |= 128u;
-    return size;
+    return flush_column(&s->c, dst, capacity);
 }
 #endif
 
@@ -2068,10 +2080,10 @@ static unsigned letter_index(clarus_letter_stream *s, unsigned group, unsigned k
     unsigned base = group == 4 ? 4 : 0;
     /* Separate the four rank keys from the four drop keys. */
     for (unsigned j = 0; j < 4; j++)
-        keys[j] = tag_hash((keys[j] * 8 + base + j) * (s->fixed ? 107 : 17));
+        keys[j] = tag_hash((keys[j] * 8 + base + j) * (s->c.extended_column ? 107 : 17));
     if (limit > LX_ESCAPE)
         limit = LX_ESCAPE;
-    if (!s->fixed)
+    if (!s->c.extended_column)
         return adaptive_index(s, group, keys, limit, value);
     if (limit == skip)
         limit--;
@@ -2118,7 +2130,7 @@ unsigned clarus_letter_drop(clarus_letter_stream *s, const uint8_t *word, unsign
     unsigned prev = shared > 1 ? word[shared - 2] : 0;
     /* Look at the letters on either side of the spelling change. */
     unsigned keys[4] = { next * 32 + shared, prev * 256 + last, shared, last * 256 + next };
-    if (s->fixed) {
+    if (s->c.extended_column) {
         unsigned rest = len - shared < 7 ? len - shared : 7;
         keys[0] = (s->spelling[shared] * 8 + rest) * 256 + next;
         memcpy(s->spelling, word, len);
@@ -2163,7 +2175,7 @@ unsigned clarus_letter_rank(clarus_letter_stream *s, const uint8_t *word, unsign
     unsigned stressed = j != n;
     unsigned last = n ? phone[n - 1] : 0;
     unsigned keys[4], skip = LX_LITERAL;
-    if (s->fixed) {
+    if (s->c.extended_column) {
         /* The compiler retains the longest unchanged pronunciation
            prefix. At its first change in the same list, the old rank
            cannot recur. An escape can represent several ranks. */
@@ -2199,69 +2211,111 @@ enum {
 };
 enum word_part { WORD_DROP, WORD_FIRST, WORD_NEXT, WORD_MORE, WORD_VARIANTS, WORD_PARTS };
 
-/* Each row is indexed by the bits already coded for this character,
-   starting with a leading 1. Keep the 5-bit, 2-bit and 1-bit rows
-   separate. Hash only the two largest sets of 5-bit rows. */
+/* Each possible split between adjacent values has its own count.
+   A five-bit letter with values 0..26 needs only 26 slots because
+   the remaining splits are always implied. Both formats use these
+   same rows. The original uses index zero for each added context. */
 typedef struct word_history {
     small_counts table;
+    int16_t score[WORD_PARTS][4][256];
     struct {
-        uint8_t all[32], length[32][32], ending[2048][32], last[WORD_LETTERS][32];
+        uint8_t suffix[WORD_LETTERS][8][31], length[32][31], ending[2048][31], last[WORD_LETTERS][8][31];
     } drop;
     struct {
-        uint8_t all[32], last[WORD_LETTERS][32], pair[WORD_PAIRS][32], above[WORD_LETTERS][32];
+        uint8_t start[8][WORD_LETTERS][26], last[8][WORD_LETTERS][26];
+        uint8_t pair[WORD_PAIRS][26], above[WORD_LETTERS][WORD_LETTERS][26];
     } first;
     struct {
-        uint8_t all[32], last[WORD_LETTERS][32], pair[WORD_PAIRS][32], triple[8192][32];
+        uint8_t position[WORD_LETTERS][4][26], last[8][WORD_LETTERS][26];
+        uint8_t pair[WORD_PAIRS][26], triple[8192][26];
     } next;
     struct {
-        uint8_t all[2], last[WORD_LETTERS][2], pair[WORD_PAIRS][2], triple[WORD_TRIPLES][2];
+        uint8_t quad[8192], last[8][WORD_LETTERS], pair[WORD_PAIRS], triple[WORD_TRIPLES];
     } more;
     struct {
-        uint8_t all[4], length[32][4], start[32][4], pair[WORD_PAIRS][4];
+        uint8_t all[3], length[32][3], start[32][3], pair[WORD_PAIRS][3];
     } variants;
 } word_history;
 
-/* Skip a bit when only one half of its range intersects [lo, hi].
-   The four counts describe the whole field and the three contexts
-   selected by the caller. Fixed quarter-unit log odds weights let
-   us update just the counts. Negative weights subtract duplicated
-   evidence from the overall frequency. */
-static unsigned word_bits(coder *c, small_counts *p, enum word_part part, unsigned width,
-                          unsigned lo, unsigned hi, unsigned wanted,
-                          uint8_t *a, uint8_t *b, uint8_t *d, uint8_t *e)
+_Static_assert(CLARUS_COUNT(word_weights) == WORD_PARTS, "one row per spelling field");
+
+static void start_words(word_history *p, bool extended)
 {
-    static const int8_t weight[WORD_PARTS][4] = {
-        { -5, 11, 7, 3 }, { -4, 3, 8, 9 }, { 1, 4, 7, 7 }, { 0, 3, 4, 10 }, { 10, 2, 2, 4 }
+    static const int8_t original[WORD_PARTS][5] = {
+        { -5, 11, 7, 3, 0 }, { -4, 3, 8, 9, 0 }, { 1, 4, 7, 7, 0 },
+        { 0, 3, 4, 10, 0 }, { 10, 2, 2, 4, 0 }
     };
-    const int8_t *w = weight[part];
+    start_counts(&p->table, extended ? DICT_LIMIT : OLD_LIMIT, 1);
+    /* Include the constant in the first contribution. Even with
+       21 observations the largest term is under 256. */
+    for (unsigned part = 0; part < WORD_PARTS; part++) {
+        const int8_t *w = extended ? word_weights[part] : original[part];
+        for (unsigned j = 0; j < 4; j++) {
+            int bias = j ? 0 : w[4] * UNIT;
+            for (unsigned i = 0; i < 256; i++)
+                p->score[part][j][i] = (int16_t)(w[j] * p->table.term[i] + bias);
+        }
+    }
+}
+
+/* Specialize the bounds and the count rows for each field. Skip a
+   bit when only one half intersects [lo, hi]. The new variant count
+   uses a run of up to three ones, with a zero for shorter runs. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((__always_inline__))
+#endif
+static inline unsigned word_bits(coder *c, word_history *p, enum word_part part, unsigned width,
+                                 unsigned lo, unsigned hi, unsigned wanted,
+                                 uint8_t *a, uint8_t *b, uint8_t *d, uint8_t *e)
+{
+    bool unary = part == WORD_VARIANTS && c->extended_column;
+    int16_t (*score)[256] = p->score[part];
     unsigned prefix = 1;
-    for (unsigned i = width; i-- > 0;) {
+    for (unsigned i = unary ? 3 : width; i-- > 0;) {
         unsigned mid = ((2u * prefix + 1u) << i) - (1u << width);
-        if (mid <= lo || mid > hi) {
+        if (!unary && (mid <= lo || mid > hi)) {
             prefix = 2u * prefix + (mid <= lo);
             continue;
         }
-        unsigned j = prefix;
-        int score = w[0] * p->term[a[j]] + w[1] * p->term[b[j]] +
-                    w[2] * p->term[d[j]] + w[3] * p->term[e[j]];
-        unsigned split = from_odds(p->split, score / 4);
-        unsigned v = code_bit(c, split, (wanted >> i) & 1u);
-        const uint8_t *next = p->next[v];
+        unsigned j = unary ? 2 - i : mid - 1;
+        int sum = score[0][a[j]] + score[1][b[j]] + score[2][d[j]] + score[3][e[j]];
+        unsigned split = from_odds(p->table.split, sum);
+        unsigned v = code_bit(c, split, unary ? j < wanted : (wanted >> i) & 1u);
+#ifdef CLARUS_OBSERVE_WORD
+        if (c->extended_column)
+            CLARUS_OBSERVE_WORD(part, p->table.term[a[j]], p->table.term[b[j]],
+                                p->table.term[d[j]], p->table.term[e[j]], v);
+#endif
+        const uint8_t *next = p->table.next[v];
         a[j] = next[a[j]];
         b[j] = next[b[j]];
         d[j] = next[d[j]];
         e[j] = next[e[j]];
+        if (unary && !v)
+            return j;
         prefix = 2u * prefix + v;
     }
-    return prefix - (1u << width);
+    return unary ? 3 : prefix - (1u << width);
+}
+
+static unsigned word_length_group(unsigned n)
+{
+    return n < 7 ? n : 7;
 }
 
 static bool spelling_rows(coder *c, word_history *p, const uint8_t *input, uint8_t *out, size_t size)
 {
+    /* The largest three ranks take fewer bits. Only letters after
+       the first change can use frequency order without losing the
+       bound from the preceding spelling. */
+    static const uint8_t order[] = "qj'xvzwpfbmukhycdgtolirsane";
+    _Static_assert(sizeof order == WORD_LETTERS, "one rank per letter and apostrophe");
+
     uint8_t word[3 + WORD_LENGTH] = { 0 };
-    unsigned n = 0;
+    unsigned n = 0, previous = 0;
     size_t i = 0;
-    start_counts(&p->table, false);
+    bool extended = c->extended_column;
+    start_words(p, extended);
     while (i < size && !c->failed) {
         unsigned last = word[n + 2];
         unsigned ending = (last * WORD_LETTERS + word[n + 1]) * WORD_LETTERS + word[n];
@@ -2269,21 +2323,28 @@ static bool spelling_rows(coder *c, word_history *p, const uint8_t *input, uint8
         size_t at = i++;
         if (input && (h < 128 || (h & 31u) > n))
             return false;
-        unsigned drop = word_bits(c, &p->table, WORD_DROP, 5, 0, n, h, p->drop.all,
+        unsigned length = extended ? word_length_group(n) : 0;
+        unsigned drop = word_bits(c, p, WORD_DROP, 5, 0, n, h, p->drop.suffix[extended ? last : 0][previous],
                                   p->drop.length[n], p->drop.ending[tag_hash(ending) >> 21],
-                                  p->drop.last[last]);
+                                  p->drop.last[extended ? word[n + 1] : last][length]);
         if (drop > n || i == size)
             return false;
         unsigned start = n - drop;
         unsigned above = drop ? word[start + 3] : 0;
+        if (above > 26)
+            return false;
         n = start;
         for (;;) {
             unsigned x = word[n + 2], y = word[n + 1] * WORD_LETTERS + x;
             unsigned z = word[n] * WORD_PAIRS + y;
-            bool more = input && i < size && input[i] < 128;
-            if (n != start && !word_bits(c, &p->table, WORD_MORE, 1, 0, 1, more, p->more.all,
-                                         p->more.last[x], p->more.pair[y], p->more.triple[z]))
-                break;
+            length = extended ? word_length_group(n) : 0;
+            if (n != start) {
+                bool more = input && i < size && input[i] < 128;
+                unsigned k = extended ? tag_hash(word[n - 1] * WORD_TRIPLES + z) >> 19 : 0;
+                if (!word_bits(c, p, WORD_MORE, 1, 0, 1, more, &p->more.quad[k],
+                               &p->more.last[length][x], &p->more.pair[y], &p->more.triple[z]))
+                    break;
+            }
             if (n == WORD_LENGTH || i >= size || c->failed)
                 return false;
             unsigned wanted = 0;
@@ -2291,19 +2352,30 @@ static bool spelling_rows(coder *c, word_history *p, const uint8_t *input, uint8
                 unsigned ch = input[i];
                 if (ch != '\'' && (ch < 'a' || ch > 'z'))
                     return false;
-                wanted = ch == '\'' ? 0u : ch - 'a' + 1u;
-                if (wanted < above)
-                    return false;
+                if (extended && n != start) {
+                    while (wanted < 27 && order[wanted] != ch)
+                        wanted++;
+                    if (wanted == 27)
+                        return false;
+                } else {
+                    wanted = ch == '\'' ? 0u : ch - 'a' + 1u;
+                    if (wanted < above)
+                        return false;
+                }
             }
             unsigned letter;
-            if (n == start)
-                letter = 1u + word_bits(c, &p->table, WORD_FIRST, 5, above, 26, wanted,
-                                        p->first.all, p->first.last[x], p->first.pair[y],
-                                        p->first.above[above]);
-            else
-                letter = 1u + word_bits(c, &p->table, WORD_NEXT, 5, 0, 26, wanted,
-                                        p->next.all, p->next.last[x], p->next.pair[y],
-                                        p->next.triple[tag_hash(z) >> 19]);
+            if (n == start) {
+                /* Count back from z so that just the upper bound varies. */
+                unsigned v = word_bits(c, p, WORD_FIRST, 5, extended ? 0 : above, extended ? 26 - above : 26,
+                                       extended ? 26 - wanted : wanted, p->first.start[length][extended ? above : 0],
+                                       p->first.last[length][x], p->first.pair[y], p->first.above[extended ? x : 0][above]);
+                letter = extended ? 27 - v : v + 1;
+            } else {
+                unsigned pos = extended ? (n - start < 3 ? n - start : 3) : 0;
+                unsigned v = word_bits(c, p, WORD_NEXT, 5, 0, 26, wanted, p->next.position[extended ? x : 0][pos],
+                                       p->next.last[length][x], p->next.pair[y], p->next.triple[tag_hash(z) >> 19]);
+                letter = extended ? (order[v] == '\'' ? 1u : order[v] - 'a' + 2u) : v + 1;
+            }
             if (letter > 27 || letter <= above)
                 return false;
             if (out)
@@ -2314,9 +2386,9 @@ static bool spelling_rows(coder *c, word_history *p, const uint8_t *input, uint8
             above = 0;
         }
         unsigned pair = word[n + 1] * WORD_LETTERS + word[n + 2];
-        unsigned variants = word_bits(c, &p->table, WORD_VARIANTS, 2, 0, 3, h >> 5, p->variants.all,
-                                      p->variants.length[n], p->variants.start[start],
-                                      p->variants.pair[pair]);
+        previous = extended ? word_length_group(n - start) : 0;
+        unsigned variants = word_bits(c, p, WORD_VARIANTS, 2, 0, 3, (h >> 5) & 3u, p->variants.all,
+                                      p->variants.length[n], p->variants.start[start], p->variants.pair[pair]);
         if (out)
             out[at] = (uint8_t)(128 + variants * 32 + drop);
     }
@@ -2328,14 +2400,13 @@ size_t clarus_words_encode(const uint8_t *words, size_t bytes, uint8_t *dst, siz
 {
     if (capacity < 4 || bytes > SIZE_MAX / 8 / sizeof(uint16_t))
         return 0;
-    coder c = { .size = bytes * 8 };
+    /* At most five drop bits and three variant bits per header. */
+    coder c = { .size = bytes * 8, .extended_column = true };
     c.steps = malloc(c.size * sizeof *c.steps);
     word_history *p = calloc(1, sizeof *p);
     size_t size = 0;
-    if (p && c.steps && spelling_rows(&c, p, words, NULL, bytes)) {
-        size = flush_bits(&c, dst, capacity);
-        memmove(dst, dst + capacity - size, size);
-    }
+    if (p && c.steps && spelling_rows(&c, p, words, NULL, bytes))
+        size = flush_column(&c, dst, capacity);
     free(p);
     free(c.steps);
     return size;
@@ -2345,12 +2416,8 @@ size_t clarus_words_encode(const uint8_t *words, size_t bytes, uint8_t *dst, siz
 int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length,
                         void *work, size_t capacity)
 {
-    if (length < 4)
-        return CLARUS_E_DATA;
     coder c = { .size = length, .src = src };
-    for (unsigned i = 0; i < 4; i++)
-        c.state = (c.state << 8) | src[c.pos++];
-    if (c.state < BASE || c.state >= BASE * 256u)
+    if (!open_column(&c))
         return CLARUS_E_DATA;
     _Static_assert(_Alignof(word_history) <= 8, "word history must fit the pool alignment");
     word_history *p = work && capacity >= sizeof *p ? memset(work, 0, sizeof *p) : calloc(1, sizeof *p);
