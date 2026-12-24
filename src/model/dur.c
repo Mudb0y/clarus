@@ -304,6 +304,9 @@ CLARUS_NOINLINE static int32_t speed_of(const clarus_stretch *s, const clarus_se
     return s->nvoice > 0 ? s->voice[0].work[CLARUS_VW_SPEED] : 100;
 }
 
+/* The shortest silence, in ms, after the release that ends a text with no closing punctuation. */
+enum { END_RING_MS = 40 };
+
 static int32_t no_less_than(int32_t v, int32_t f)
 {
     return v < f ? f : v;
@@ -875,6 +878,14 @@ int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, 
             /* the nominal length is whole milliseconds: in the timing unit first */
             sil = no_less_than(scale(&c, b != NULL ? b->ms * c.unit : 0, speed_of(s, g)), c.fl.piece);
         }
+        /* The pause that pause mode puts at the end of a text with no closing punctuation (a
+           single word, a menu item) is the smallest one, 3 ms after the release. The sound stopped
+           there, before the breath of the release had ended and the resonators had rung down, with
+           a click. That pause lasts long enough for both, whatever the speed. The same pause
+           where a setting splits a text, which the next stretch goes on from, is unchanged. */
+        if (b != NULL && b->kind == CLARUS_BK_MODE && seg + 1 == s->nseg &&
+            s->close == CLARUS_CLOSE_COMMIT)
+            sil = no_less_than(sil, END_RING_MS);
         g->tail = 0;
         g->dur = g->lead + sil;
     }
