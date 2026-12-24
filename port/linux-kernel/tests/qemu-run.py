@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WANT = ["snd_hda_codec_generic", "snd_hda_intel", "speakup", "speakup_soft"]
 TROUBLE = re.compile(r"(BUG:|WARNING:|Oops|KASAN|UBSAN|KFENCE|kernel BUG|general protection|unreferenced object|"
                      r"possible circular locking|suspicious RCU|sleeping function called from invalid|"
-                     r"scheduling while atomic|Call Trace|INFO: task .* blocked)")
+                     r"scheduling while atomic|Call Trace|INFO: task .* blocked|init: sleep failed:)")
 
 def cpio(entries):
     out = b""

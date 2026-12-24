@@ -15,6 +15,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,7 +80,23 @@ static void one(int i, int *next)
         return;
     }
     if (!strcmp(cmd, "end")) return;
-    if (!strcmp(cmd, "sleep")) { usleep(atoi(rest) * 1000); return; }
+    if (!strcmp(cmd, "sleep")) {
+        /* On i386 musl's usleep can get ENOSYS without COMPAT_32BIT_TIME.
+           poll takes milliseconds directly and needs no time32 syscall. */
+        char *end;
+        errno = 0;
+        long ms = strtol(rest, &end, 10);
+        if (errno || end == rest || *end || ms < 0 || ms > INT_MAX) {
+            dprintf(1, "init: sleep failed: invalid delay %s\n", rest);
+            return;
+        }
+        int rc;
+        do {
+            rc = poll(NULL, 0, (int)ms);
+        } while (rc < 0 && errno == EINTR);
+        if (rc < 0) dprintf(1, "init: sleep failed: %s\n", strerror(errno));
+        return;
+    }
     if (!strcmp(cmd, "mark")) { dprintf(1, "init: mark %s at %.3f\n", rest, now()); return; }
     arg = strtok_r(NULL, " ", &rest);
     if (!arg) return;
