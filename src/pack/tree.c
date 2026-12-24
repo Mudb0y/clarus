@@ -103,7 +103,7 @@ typedef struct answer_history {
     unsigned prior, last;
     counts reuse[40][16], miss, extra[16], position[OLDER], bin[16][OLDER];
     uint8_t old[OLDER][5];
-    uint8_t hits[RECENT + 1], clock;
+    uint8_t hits[RECENT], clock;
     int16_t correction[4][RECENT][5];
 } answer_history;
 
@@ -764,7 +764,20 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
     const guard_history *g = &p->extra.short_op.history;
     const int16_t *odds = p->split + ODDS_BASE;
     unsigned lo = 0, hi = RECENT + 1;
-    a->hits[RECENT] = c->parent_rank ? 1 : 4;
+    /* Each hit count is at most 15. Multiplying eight little-endian
+       bytes by the repeated 1 sums every prefix in parallel. Carry the
+       last sum into the next eight. All prefixes, the miss weight and
+       one prior observation fit in a byte, so adjacent sums never mix. */
+    _Static_assert(RECENT % 8 == 0 && RECENT * 15 + 4 + 1 <= UINT8_MAX, "rank prefix sums");
+    uint8_t sum[RECENT + 2];
+    sum[0] = 0;
+    for (unsigned j = 0; j < RECENT; j += 8) {
+        uint64_t part;
+        memcpy(&part, a->hits + j, sizeof part);
+        part = (part + sum[j]) * UINT64_C(0x0101010101010101);
+        memcpy(sum + j + 1, &part, sizeof part);
+    }
+    sum[RECENT + 1] = (uint8_t)(sum[RECENT] + (c->parent_rank ? 1 : 4));
     while (hi > lo + 1) {
         unsigned mid = hi == RECENT + 1 ? (lo ? RECENT : 2) :
                        lo && lo * 2 < hi ? lo * 2 : (lo + hi) / 2;
@@ -773,11 +786,7 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
 
         /* Weigh the same recent positions by usage as well as by
            distance. Counts travel with their answers to the front. */
-        unsigned left = 1 + a->hits[lo], right = 1 + a->hits[mid];
-        for (unsigned j = lo + 1; j < mid; j++)
-            left += a->hits[j];
-        for (unsigned j = mid + 1; j < hi; j++)
-            right += a->hits[j];
+        unsigned left = 1u + sum[mid] - sum[lo], right = 1u + sum[hi] - sum[mid];
         int balance = g->log2[left] - g->log2[right];
         unsigned v;
         if (c->parent_rank) {
@@ -812,10 +821,11 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
             hi = mid;
     }
 
-    /* Even the sum of all 16 positions, plus a miss and the prior,
-       fits the 256-entry logarithm table. */
     unsigned hits = lo < RECENT ? a->hits[lo] : 0;
-    memmove(a->hits + 1, a->hits, lo < RECENT ? lo : RECENT - 1);
+    if (lo == 1)
+        a->hits[1] = a->hits[0];
+    else if (lo > 1)
+        memmove(a->hits + 1, a->hits, lo < RECENT ? lo : RECENT - 1);
     a->hits[0] = (uint8_t)(hits < 15 ? hits + 1 : 15);
     if ((a->clock++ & 15u) == 0)
         for (unsigned i = 0; i < RECENT; i++)
@@ -947,8 +957,10 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
         s->data[TREE_LEAF] += n;
         s->size[TREE_LEAF] -= n;
     }
-    memmove(p->recent + 1, p->recent, rank * sizeof p->recent[0]);
-    memcpy(p->recent[0], v, leaf_size(*v));
+    if (rank) {
+        memmove(p->recent + 1, p->recent, rank * sizeof p->recent[0]);
+        memcpy(p->recent[0], v, leaf_size(*v));
+    }
     return true;
 }
 

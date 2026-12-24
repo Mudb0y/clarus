@@ -1451,6 +1451,36 @@ static void test_parent_rank(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+/* Encoded with the original per-interval sums. Each run of 32 drives
+   a hit count to its limit. Cycle through twice the recent capacity to
+   move entries across the middle of the list and into the older one. */
+static void test_rank_sums(void)
+{
+    static const uint8_t encoded[] = {
+        0xA1, 0x61, 0x51, 0x01, 0x80, 0x00, 0x2D, 0xFB, 0x4B, 0x4D, 0x3B, 0x49,
+        0xE7, 0xFB, 0xBF, 0x04, 0xF8, 0xB4, 0x69, 0xE0, 0x60, 0x9B, 0xB8, 0x44,
+        0x3D, 0x48, 0x0C, 0xB5, 0xDC, 0xEA, 0x70, 0x3D, 0xA9, 0x64, 0xAA, 0xA5,
+        0x01, 0x72, 0x86, 0xD5, 0xC6, 0x4A, 0x10, 0x6E, 0xF9, 0x5A, 0xFC, 0x26,
+        0x2D, 0x63, 0x71, 0xE6, 0x3E, 0x72, 0x53, 0x7B, 0x4A, 0x74, 0xDC, 0x21,
+        0xE0, 0xF3, 0x7F, 0x29, 0x35, 0x14, 0xEE, 0xCC, 0x7B, 0xCC, 0xAD, 0xBC,
+        0x87
+    };
+    uint8_t shape[64], leaf[512];
+    clarus_tree_streams streams = {
+        .nodes = 512, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, NULL, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 255);
+    for (unsigned i = 0; i < sizeof leaf; i++) {
+        unsigned k = i % 64;
+        unsigned expected = k < 32 ? 1 + i / 64 : k < 48 ? 1 + (k - 32) : 32 - (k - 48);
+        CHECK_EQ(leaf[i], expected);
+    }
+}
+
 static void test_older_answers(void)
 {
     /* Four passes over 24 distinct answers, eight with two bytes.
@@ -3302,6 +3332,7 @@ int main(void)
     test_older_answers();
     test_popular_answers();
     test_parent_rank();
+    test_rank_sums();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();
