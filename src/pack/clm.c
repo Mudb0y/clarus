@@ -2037,6 +2037,24 @@ static inline unsigned mapped_guard(const bit_program *v, uint32_t ordinal, uint
     return 1u + (tag - 128u) / CLM_FEATURE_TAGS;
 }
 
+/* check_value_group has checked the widths, exception ranks and
+   stream lengths. When every possible code has a slot and even
+   the largest delta fits this output, no ID can be out of range.
+   Repeat the test at output boundaries within a group. */
+static bool all_answers_fit(value_header field, const clm_bit_group *group, bool record, uint32_t records)
+{
+    int32_t high = field.base + (int32_t)((1u << field.bits) - 1u);
+    if (high > INT16_MAX || (record && (field.base < 0 || (uint32_t)high >= records)))
+        return false;
+
+    /* With no table the IDs are deltas. A full table of common
+       values also uses literal deltas for exceptions. Otherwise
+       every extended ID must have a slot after the common ones. */
+    uint32_t common = 1u << group->width;
+    return !field.count || field.count == common ||
+           (group->extra && field.count == common + (common << group->extra));
+}
+
 /* Scan in group order. An output may end in the middle of a group
    or continue through the next one. Keep the answer rank and open
    guard count across those boundaries. */
@@ -2065,6 +2083,7 @@ static bool check_bit_rows(const checker *k, const clm_out *o, uint32_t *pos, ui
             table += sizeof field;
             size = off[g + 1u] - off[g] - sizeof field;
         }
+        bool range_checked = values && all_answers_fit(field, group, o->type == CLM_O_ROWS_REC, records);
         uint32_t n = CLM_ANSWER_GROUP - i % CLM_ANSWER_GROUP;
         uint32_t end = p->count - i < n ? p->count : i + n;
         for (; i < end; i++) {
@@ -2080,19 +2099,21 @@ static bool check_bit_rows(const checker *k, const clm_out *o, uint32_t *pos, ui
                 uint32_t ap = group->bias + rank * group->width;
                 if (ap > p->answer_bits || group->width > p->answer_bits - ap)
                     return false;
-                uint32_t id = bit_field(answers, ap) & ((1u << group->width) - 1u);
-                int32_t arg;
-                if (values) {
-                    arg = read_value(table, size, field, rank, id, group->width, group->extra);
-                    if (arg > INT16_MAX)
+                if (!range_checked) {
+                    uint32_t id = bit_field(answers, ap) & ((1u << group->width) - 1u);
+                    int32_t arg;
+                    if (values) {
+                        arg = read_value(table, size, field, rank, id, group->width, group->extra);
+                        if (arg > INT16_MAX)
+                            return false;
+                    } else {
+                        if (id >= off[g + 1u] - off[g])
+                            return false;
+                        arg = TAB(h, CLM_T_BITS, int16_t)[off[g] + id];
+                    }
+                    if (o->type == CLM_O_ROWS_REC && (uint32_t)arg >= records)
                         return false;
-                } else {
-                    if (id >= off[g + 1u] - off[g])
-                        return false;
-                    arg = TAB(h, CLM_T_BITS, int16_t)[off[g] + id];
                 }
-                if (o->type == CLM_O_ROWS_REC && (uint32_t)arg >= records)
-                    return false;
                 if (++rows == o->c) {
                     *pos = cursor;
                     *ordinal = i + 1u;

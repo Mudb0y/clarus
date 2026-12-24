@@ -2500,6 +2500,11 @@ static void test_sparse_answers(bool literal, bool prefix)
         cells[2 * 255] ^= 128;
     }
     uint8_t *values = TB_TAB(b, CLM_T_BITS, uint8_t);
+    /* The largest delta is 65535. Raising the base from -32768
+       by one makes that result exceed the signed answer range. */
+    values[8] = 1;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    values[8] = 0;
     const unsigned bad[] = { 0, 4, 10, 12, 14, 15, masks, masks + 10, masks + 20, masks + 23, length - 1 };
     for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         values[bad[i]] ^= 128;
