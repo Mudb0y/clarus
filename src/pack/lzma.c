@@ -1,10 +1,10 @@
 /*
- * pack/lzma.c -- pure-C11 raw LZMA1 decompressor (lc=3, lp=0, pb=2).
+ * pack/lzma.c -- raw LZMA1 and embedded family decompression.
  *
- * Implements the standard LZMA1 range decoder and probability model (BIT_MODEL_BITS=11,
- * MOVE_BITS=5, lc=3, lp=0, pb=2) for decompressing embedded language pack chunks. All reads
- * from src and writes/back-references in dst are bounds-checked; probability tables (~14.5 KiB)
- * live on the heap during decoding so stack frames stay tiny (-Wframe-larger-than=8192).
+ * Both encodings share the same literal, length and distance grammar.
+ * The standard range decoder uses 11-bit frequencies. Embedded chunks
+ * can use binary rANS with 13-bit frequencies and 16-bit refills.
+ * The probability tables live on the heap in both cases.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +69,7 @@ static inline void rc_norm(lz_rc *rc)
     }
 }
 
-static inline uint32_t rc_bit(lz_rc *rc, uint16_t *prob)
+static inline uint32_t range_bit(lz_rc *rc, uint16_t *prob)
 {
     uint32_t p = *prob;
     uint32_t bound = (rc->range >> LZ_BIT_BITS) * p;
@@ -85,6 +85,37 @@ static inline uint32_t rc_bit(lz_rc *rc, uint16_t *prob)
     *prob = (uint16_t)(p - (p >> LZ_MOVE_BITS));
     rc_norm(rc);
     return 1;
+}
+
+/* A bit consumes at most 13 bits of state. One little-endian word
+   always suffices and the input length was checked for evenness. */
+static inline void refill_word(lz_rc *rc)
+{
+    if (rc->code < CLARUS_LZ_BASE) {
+        if (rc->next == rc->end) {
+            rc->overrun = true;
+            return;
+        }
+        uint16_t word;
+        memcpy(&word, rc->next, sizeof word);
+        rc->code = (rc->code << 16) | word;
+        rc->next += sizeof word;
+    }
+}
+
+static inline uint32_t rc_bit(lz_rc *rc, uint16_t *prob)
+{
+    if (rc->range)
+        return range_bit(rc, prob);
+    uint32_t p = *prob, x = rc->code;
+    uint32_t slot = x % CLARUS_LZ_TOTAL, zeros = p * (x >> CLARUS_LZ_BITS);
+    unsigned bit = slot >= p;
+    /* Each complete block contributes p zeros. Count preceding
+       zeros or subtract them from x to get the corresponding rank. */
+    rc->code = bit ? x - zeros - p : zeros + slot;
+    *prob = clarus_lz_update(p, bit);
+    refill_word(rc);
+    return bit;
 }
 
 static uint32_t rc_bittree(lz_rc *rc, uint16_t *probs, unsigned nbits)
@@ -113,6 +144,14 @@ static uint32_t rc_direct(lz_rc *rc, unsigned nbits)
 {
     uint32_t v = 0;
 
+    if (!rc->range) {
+        for (unsigned i = 0; i < nbits; i++) {
+            v = (v << 1) | (rc->code & 1u);
+            rc->code >>= 1;
+            refill_word(rc);
+        }
+        return v;
+    }
     for (unsigned i = 0; i < nbits; i++) {
         uint32_t t;
 
@@ -134,8 +173,8 @@ static uint32_t decode_len(lz_rc *rc, lz_len_dec *ld, uint32_t pos_state)
     return 16u + rc_bittree(rc, ld->high, 8);
 }
 
-int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
-                          unsigned lc, unsigned pb)
+static int decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                  unsigned lc, unsigned pb, bool words)
 {
     lz_model *m;
     lz_rc rc;
@@ -148,9 +187,26 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         lc > LZ_LC || pb > LZ_PB)
         return CLARUS_E_ARG;
     if (dst_len == 0)
-        return CLARUS_E_OK;
-    if (src_len < 5 || src[0] != 0)
+        return words && src_len ? CLARUS_E_DATA : CLARUS_E_OK;
+    if (words) {
+        if (src_len < 4 || (src_len & 1u))
+            return CLARUS_E_DATA;
+        memcpy(&rc.code, src, 4);
+        if (rc.code < CLARUS_LZ_BASE)
+            return CLARUS_E_DATA;
+        rc.next = src + 4;
+        /* A normalized LZMA1 range is always positive. */
+        rc.range = 0;
+    } else if (src_len < 5 || src[0] != 0) {
         return CLARUS_E_DATA;
+    } else {
+        rc.next = src + 5;
+        rc.range = UINT32_MAX;
+        rc.code = ((uint32_t)src[1] << 24) | ((uint32_t)src[2] << 16) |
+                  ((uint32_t)src[3] << 8) | (uint32_t)src[4];
+    }
+    rc.end = src + src_len;
+    rc.overrun = false;
 
     pos_mask = (1u << pb) - 1u;
     /* With no context bits, shifting the promoted byte by eight selects table zero. */
@@ -164,15 +220,8 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         size_t n = sizeof(*m) / sizeof(*p);
 
         for (size_t i = 0; i < n; i++)
-            p[i] = LZ_PROB_INIT;
+            p[i] = words ? CLARUS_LZ_TOTAL / 2 : LZ_PROB_INIT;
     }
-
-    rc.next = src + 5;
-    rc.end = src + src_len;
-    rc.range = 0xFFFFFFFFu;
-    rc.code = ((uint32_t)src[1] << 24) | ((uint32_t)src[2] << 16) |
-              ((uint32_t)src[3] << 8) | (uint32_t)src[4];
-    rc.overrun = false;
 
     while (out < dst_len) {
         uint32_t pos_state = (uint32_t)(out & pos_mask);
@@ -296,7 +345,15 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         }
     }
     free(m);
+    if (words && (rc.next != rc.end || rc.code != CLARUS_LZ_BASE))
+        return CLARUS_E_DATA;
     return CLARUS_E_OK;
+}
+
+int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                          unsigned lc, unsigned pb)
+{
+    return decode(src, src_len, dst, dst_len, lc, pb, false);
 }
 
 int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
@@ -314,9 +371,10 @@ static uint32_t read_size(const uint8_t *p)
 int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
                      uint8_t properties)
 {
-    unsigned lc = properties & 15u, pb = (properties & ~CLARUS_LZ_LITERALS) >> 4;
+    unsigned lc = properties & 15u, pb = (properties >> 4) & 3u;
+    bool words = (properties & CLARUS_LZ_WORDS) != 0;
     if (!(properties & CLARUS_LZ_LITERALS))
-        return clarus_lzma_decode_ex(src, src_len, dst, dst_len, lc, pb);
+        return decode(src, src_len, dst, dst_len, lc, pb, words);
     if (!src || !dst || src_len < 8)
         return CLARUS_E_DATA;
     size_t gap = read_size(src), start = read_size(src + 4);
@@ -325,7 +383,7 @@ int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t ds
 
     /* Expand at the end of the destination. Each insertion closes
        the gap by its own length. The last tail is already in place. */
-    int rc = clarus_lzma_decode_ex(src + start, src_len - start, dst + gap, dst_len - gap, lc, pb);
+    int rc = decode(src + start, src_len - start, dst + gap, dst_len - gap, lc, pb, words);
     if (rc != CLARUS_E_OK)
         return rc;
     size_t out = 0, pos = 8;

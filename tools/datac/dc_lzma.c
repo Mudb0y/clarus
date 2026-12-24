@@ -1,8 +1,9 @@
 /*
  * tools/datac/dc_lzma.c -- pure-C11 raw LZMA1 compressor (lp=0).
  *
- * Host build-tool compressor for clarus-datac --bundle. Produces standard raw LZMA1 streams
- * decoded by src/pack/lzma.c (clarus_lzma_decode) with zero external dependencies.
+ * Host compressor for clarus-datac --bundle. Prices and emits standard
+ * raw LZMA1. For embedded data it can also emit the identical match
+ * sequence as a word stream and keep the smaller representation.
  * Uses a bounded suffix tree per four-byte hash and a price-guided dynamic-programming parser.
  */
 #include <math.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "pack/lzma.h"
 
 enum {
     ENC_NUM_STATES     = 12,
@@ -68,6 +70,8 @@ typedef struct rc_enc {
     uint32_t range;
     uint32_t cache_size;
     uint8_t  cache;
+    uint16_t *steps;
+    uint64_t count;
 } rc_enc;
 
 typedef struct opt_node {
@@ -90,6 +94,8 @@ typedef struct lz_enc {
     uint32_t  pos_mask;
     enc_model m;
     rc_enc    rc;
+    uint8_t  *path;
+    size_t    used, space;
     uint32_t  prob_price[ENC_BIT_TOTAL >> 2];
     uint32_t *h2;
     uint32_t *h3;
@@ -131,6 +137,14 @@ static void rc_shift_low(rc_enc *rc)
 static inline void rc_bit(rc_enc *rc, uint16_t *prob, uint32_t bit)
 {
     uint32_t p = *prob;
+    if (rc->steps) {
+        /* Twice the zero frequency plus the bit. Frequency zero is
+           reserved for direct distance bits. */
+        rc->steps[rc->count++] = (uint16_t)(2u * p + bit);
+        *prob = clarus_lz_update(p, bit);
+        return;
+    }
+    rc->count++;
     uint32_t bound = (rc->range >> ENC_BIT_BITS) * p;
 
     if (bit == 0) {
@@ -174,6 +188,12 @@ static void rc_rev_bittree(rc_enc *rc, uint16_t *probs, unsigned nbits, uint32_t
 
 static void rc_direct(rc_enc *rc, uint32_t val, unsigned nbits)
 {
+    if (rc->steps) {
+        for (unsigned i = nbits; i-- > 0;)
+            rc->steps[rc->count++] = (uint16_t)((val >> i) & 1u);
+        return;
+    }
+    rc->count += nbits;
     for (unsigned i = nbits; i-- > 0;) {
         rc->range >>= 1;
         if (((val >> i) & 1u) != 0)
@@ -511,11 +531,55 @@ static uint32_t mf_find(lz_enc *e, const uint8_t *src, size_t src_len, size_t po
 
 /* ---- emit one decided symbol ----------------------------------------------------------------- */
 
+/* Save the decisions until we can release the match finder. The
+   parser only writes bounded lengths and distances here. Zero length
+   stands for a literal, whose byte is already in the source. */
+static void save_choice(lz_enc *e, uint32_t v)
+{
+    while (v >= 128) {
+        e->path[e->used++] = (uint8_t)(v | 128u);
+        v >>= 7;
+    }
+    e->path[e->used++] = (uint8_t)v;
+}
+
+static void save_symbol(lz_enc *e, uint32_t dist, uint32_t len)
+{
+    /* Up to two bytes of length and four of distance. An allocation
+       failure only drops the word trial. */
+    if (e->space - e->used < 6) {
+        uint8_t *more = e->space <= SIZE_MAX / 2 ? realloc(e->path, e->space * 2) : NULL;
+        if (!more) {
+            free(e->path);
+            e->path = NULL;
+            return;
+        }
+        e->path = more;
+        e->space *= 2;
+    }
+    save_choice(e, dist == UINT32_MAX ? 0 : len);
+    if (dist != UINT32_MAX)
+        save_choice(e, dist);
+}
+
+static uint32_t next_choice(const uint8_t **at)
+{
+    uint32_t v = 0;
+    for (unsigned shift = 0;; shift += 7) {
+        uint8_t b = *(*at)++;
+        v |= (uint32_t)(b & 127u) << shift;
+        if (b < 128)
+            return v;
+    }
+}
+
 static void emit_symbol(lz_enc *e, const uint8_t *src, size_t pos, uint32_t dist_enc, uint32_t len,
                         uint8_t *state, uint32_t rep[4])
 {
     uint32_t pos_state = (uint32_t)(pos & e->pos_mask);
 
+    if (e->path)
+        save_symbol(e, dist_enc, len);
     if (dist_enc == UINT32_MAX) {
         uint8_t prev_b = pos > 0 ? src[pos - 1] : 0;
         uint8_t match_b = (*state >= 7u && rep[0] < pos) ? src[pos - 1u - rep[0]] : 0;
@@ -677,8 +741,72 @@ static void resume_matches(lz_enc *e, const uint8_t *raw, size_t size, size_t po
             resume_match(e, raw, size, pos, cur, rep_len[i], i, end);
 }
 
-int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
-                      uint8_t **out, size_t *out_len)
+static void init_model(enc_model *m, uint16_t initial)
+{
+    uint16_t *p = (uint16_t *)(void *)m;
+    for (size_t i = 0; i < sizeof *m / sizeof *p; i++)
+        p[i] = initial;
+}
+
+/* Replay the same parse with word frequencies. The step count is exact
+   because updating the probability never changes which bits we emit. */
+static void try_words(lz_enc *e, const uint8_t *raw, size_t raw_len, uint8_t *properties)
+{
+    rc_enc *rc = &e->rc;
+    uint8_t *path = e->path;
+    const uint8_t *at = path;
+    uint8_t state = 0;
+    uint32_t rep[4] = { 0 };
+    e->path = NULL;
+    if (rc->count <= SIZE_MAX / sizeof *rc->steps - 2)
+        rc->steps = malloc(((size_t)rc->count + 2) * sizeof *rc->steps);
+    if (!rc->steps) {
+        free(path);
+        return;
+    }
+    rc->count = 2;
+    init_model(&e->m, CLARUS_LZ_TOTAL / 2);
+    for (size_t pos = 0; pos < raw_len;) {
+        uint32_t len = next_choice(&at);
+        uint32_t dist = len ? next_choice(&at) : UINT32_MAX;
+        if (!len)
+            len = 1;
+        emit_symbol(e, raw, pos, dist, len, &state, rep);
+        pos += len;
+    }
+    free(path);
+
+    /* Encode in reverse, overwriting only steps already consumed. A
+       step can emit at most one word. Two extra words at the beginning
+       hold the initial state for the forward decoder. */
+    uint16_t *end = rc->steps + (size_t)rc->count, *dst = end;
+    uint32_t x = CLARUS_LZ_BASE;
+    for (size_t i = (size_t)rc->count; i-- > 2;) {
+        unsigned step = rc->steps[i], p = step >> 1, bit = step & 1u;
+        uint32_t freq = bit ? CLARUS_LZ_TOTAL - p : p;
+        uint32_t limit = p ? freq << (32 - CLARUS_LZ_BITS) : 1u << 31;
+        if (x >= limit) {
+            *--dst = (uint16_t)x;
+            x >>= 16;
+        }
+        if (p)
+            x = ((x / freq) << CLARUS_LZ_BITS) + x % freq + (bit ? p : 0);
+        else
+            x = x * 2u + bit;
+    }
+    dst -= 2;
+    size_t bytes = (size_t)(end - dst) * sizeof *dst;
+    if (bytes < rc->len) {
+        memcpy(dst, &x, sizeof x);
+        memcpy(rc->buf, dst, bytes);
+        rc->len = bytes;
+        *properties |= CLARUS_LZ_WORDS;
+    }
+    free(rc->steps);
+}
+
+int dc_lz_pack(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
+               uint8_t **out, size_t *out_len, uint8_t *properties)
 {
     lz_enc *e;
     uint8_t state = 0;
@@ -690,6 +818,8 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
         return -1;
     *out = NULL;
     *out_len = 0;
+    if (properties)
+        *properties = (uint8_t)((pos_bits << 4) | lit_ctx);
     if (raw_len == 0)
         return 0;
 
@@ -698,12 +828,10 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     e->lc = lit_ctx;
     e->lc_shift = 8u - lit_ctx;
     e->pos_mask = (1u << pos_bits) - 1u;
-    {
-        uint16_t *p = (uint16_t *)(void *)&e->m;
-        size_t n = sizeof(e->m) / sizeof(*p);
-
-        for (size_t i = 0; i < n; i++)
-            p[i] = ENC_PROB_INIT;
+    init_model(&e->m, ENC_PROB_INIT);
+    if (properties) {
+        e->space = 4096;
+        e->path = malloc(e->space);
     }
     for (uint32_t i = 0; i < (ENC_BIT_TOTAL >> 2); i++) {
         double prob = (double)(i * 4u + 2u) / (double)ENC_BIT_TOTAL;
@@ -1003,14 +1131,22 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
 
     for (int i = 0; i < 5; i++)
         rc_shift_low(&e->rc);
-    *out = e->rc.buf;
-    *out_len = e->rc.len;
     free(e->h2);
     free(e->h3);
     free(e->h4);
     free(e->children);
+    if (e->path)
+        try_words(e, raw, raw_len, properties);
+    *out = e->rc.buf;
+    *out_len = e->rc.len;
     free(e);
     return 0;
+}
+
+int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
+                      uint8_t **out, size_t *out_len)
+{
+    return dc_lz_pack(raw, raw_len, lit_ctx, pos_bits, out, out_len, NULL);
 }
 
 int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len)

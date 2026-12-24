@@ -4487,8 +4487,9 @@ emit:
 
 /* The verified CF01 directory locates the two compact word columns.
    Their slots stay in place, so the decoder needs no extra word pool.
-   Measure both complete LZMA streams and check the winning bytes. */
-size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len)
+   Measure both compressed streams and check the winning bytes. */
+size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len,
+                        uint8_t *properties)
 {
     if (len < 8 || len > UINT32_MAX || memcmp(data, CLARUS_PK_FILT_MAGIC, 4))
         return len;
@@ -4534,12 +4535,14 @@ size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t 
     fb_put32(&trial, (uint32_t)coded);
     uint8_t *packed = NULL;
     size_t size, restored = trial.len;
-    if (trial.len <= UINT32_MAX && !dc_lzma_encode_ex(trial.data, trial.len, 2, 0, &packed, &size) &&
+    uint8_t mode;
+    if (trial.len <= UINT32_MAX && !dc_lz_pack(trial.data, trial.len, 2, 0, &packed, &size, &mode) &&
         size < *comp_len && clarus_pk_restore_words(trial.data, &restored) == CLARUS_E_OK &&
         restored == len && !memcmp(trial.data, data, len)) {
         free(*comp);
         *comp = packed;
         *comp_len = size;
+        *properties = mode;
         len = trial.len;
     } else {
         free(packed);

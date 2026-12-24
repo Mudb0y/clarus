@@ -256,6 +256,10 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
 int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len);
 int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned pb,
                       uint8_t **out, size_t *out_len);
+/* With properties, try the word encoding of the same LZ parse and
+   return the selected format for clarus_lz_unpack. */
+int dc_lz_pack(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned pb,
+               uint8_t **out, size_t *out_len, uint8_t *properties);
 
 /* ---- dc_filter.c ----------------------------------------------------------------------------- */
 
@@ -285,7 +289,8 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
                     size_t *weight_len, FILE *report, bool procedural);
-size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len);
+size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len,
+                        uint8_t *properties);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 

@@ -202,7 +202,7 @@ An embedded `CLPK` header names its family in the first reserved
 word. Format `0x504C4332` places the directory after that header.
 Format `0x504C4333` stores only the 32-byte header. The two remaining
 words identify the last chunk of the bundle and the byte offset of
-this directory within it. That chunk is a separate LZMA1 stream of
+this directory within it. That chunk is a separate compressed stream of
 unaltered 40-byte directory entries. The reader checks the entry
 boundary, remaining length and directory hash before requesting the
 family. It releases the shared directory with the cached families.
@@ -238,8 +238,31 @@ The compiler tries this layout on long stretches of nearly uniform
 bytes such as entropy-coded dictionary columns. It keeps the result
 only when the complete prefix shrinks and the decoded bytes match.
 
+Bit 7 selects binary rANS with 16-bit refills for the compressed
+stream. The compiler prices a single sequence of LZMA1 literals,
+matches and repeats, then tries both entropy coders on that sequence.
+It sets bit 7 only if the word stream is smaller. This choice is
+independent of bit 6 and also applies to the shared directory.
+
+The word stream starts with a u32le state `x >= 65536` followed by
+zero or more u16le words. Each LZMA1 context starts with a zero
+frequency `p = 4096` out of 8192. For each bit, let `q = x >> 13`
+and `s = x & 8191`.
+
+* If `s < p`, read a zero, set `x = q*p + s` and add
+  `(8192 - p) >> 5` to `p`.
+* Otherwise read a one, set `x = x - q*p - p` and subtract
+  `p >> 5` from `p`.
+* A direct distance bit skips the frequency calculation. Read
+  `x & 1` and shift `x` right by one.
+
+After any of these steps, if `x < 65536`, read one word and set
+`x = (x << 16) | word`. At the exact output length the state must
+be 65536 and all words must have been consumed. The empty stream
+has no bytes.
+
 On first use the runtime reserves the whole eight-byte-aligned pool
-and expands the shared LZMA1 stream. A locale such as `en-US` needs
+and expands the shared LZ stream. A locale such as `en-US` needs
 only the sections referenced by its own directory. For an
 independent section used solely by another locale, the loader can
 keep a copy of the small filtered prefix and a pointer into the
@@ -248,7 +271,7 @@ filtered form. When the primary version 3 dictionary is open, a
 deferred rewrite script reads its pronunciations directly from the
 immutable pool. The reader skips spelling records and resets the
 phone prefix at each block head. Otherwise the script keeps a private
-copy of the base pronunciation stream from the temporary LZMA1 buffer.
+copy of the base pronunciation stream from the temporary LZ buffer.
 For a base encoded by spelling, that copy includes the spelling column.
 If the saved data and bookkeeping would take as much space as the
 section or allocation fails, the loader expands the section at once.
@@ -279,10 +302,10 @@ The parser keeps one path at each byte position. Introducing a new
 distance pushes out the oldest of four saved distances. The parser
 charges half a bit for that possible future loss. This estimate was
 chosen on the 11 local Clarus language families. It only influences
-path selection. The range coder still uses the actual probabilities.
+path selection. Both coders still use the actual probabilities.
 
 **CF02.** Two adjacent compact dictionaries can share their spelling
-columns. The compiler compares complete LZMA1 streams with and without
+columns. The compiler compares complete LZ streams with and without
 sharing. It requires exact recovery of the original CF01 bytes and
 checks the decoded family against the full pool.
 
@@ -691,7 +714,7 @@ character occurs at the same position in the previous aligned entry.
 Absent and literal readings leave those selections intact.
 
 The compiler compares the original, ending and fragment encodings
-with the family LZMA settings and checks the chosen result against
+with the family LZ settings and checks the chosen result against
 the complete compact table.
 
 With either kana encoding, a compact analysis column can also use
@@ -707,7 +730,7 @@ numbers with the exact IDs in group order. No counts are stored.
 **Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
 sections when the first ten matrices all use weights in −32…31. The
 transition matrix, scales, biases, vocabulary and section header remain
-literal in the LZMA1 input. A section outside the supported range can
+literal in the LZ input. A section outside the supported range can
 always use the raw codec.
 
 The encoded prefix begins with the separate stream length and the

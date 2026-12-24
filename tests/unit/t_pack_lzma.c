@@ -1,5 +1,5 @@
 /*
- * tests/unit/t_pack_lzma.c -- unit tests for the pure-C11 raw LZMA1 decoder (pack/lzma.h).
+ * tests/unit/t_pack_lzma.c -- tests for the raw and embedded LZ decoders (pack/lzma.h).
  *
  * Verifies exact decoding against independent liblzma-produced raw LZMA1 streams (lc=3, lp=0, pb=2),
  * empty and argument-error handling, truncation at every byte offset, and random bit-flip damage.
@@ -87,6 +87,45 @@ static void test_literal_runs(void)
     }
 }
 
+static void test_word_stream(void)
+{
+    /* Independently encoded at lc=2, pb=1. The seven literals "Clarus!"
+       precede two matches (distance 7, length 238 and distance 210,
+       length 14), '?', rep1 length 6, short rep0 and rep0 length 13.
+       The longer distance uses both direct bits and alignment bits. */
+    static const uint8_t encoded[] = {
+        0x66, 0xc3, 0x02, 0x00, 0xb4, 0x19, 0x94, 0x28, 0xb1, 0x50,
+        0xbb, 0xfb, 0x78, 0xbf, 0xfe, 0x6b, 0x6c, 0x0a, 0x80, 0xca
+    };
+    const uint8_t mode = CLARUS_LZ_WORDS | 0x12;
+    uint8_t plain[280], got[281], bad[sizeof encoded + 2] = { 0 };
+    for (size_t i = 0; i < 40; i++)
+        memcpy(plain + 7 * i, i < 37 ? "Clarus!" : "?larus!", 7);
+    CHECK_EQ(clarus_lz_unpack(encoded, sizeof encoded, got, sizeof plain, mode), CLARUS_E_OK);
+    CHECK(memcmp(got, plain, sizeof plain) == 0);
+    CHECK_EQ(clarus_lz_unpack(NULL, 0, NULL, 0, mode), CLARUS_E_OK);
+    CHECK_EQ(clarus_lz_unpack(encoded, sizeof encoded, NULL, 0, mode), CLARUS_E_DATA);
+    CHECK_EQ(clarus_lz_unpack(encoded, sizeof encoded, got, sizeof plain - 1, mode), CLARUS_E_DATA);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_lz_unpack(encoded, cut, got, sizeof plain, mode), CLARUS_E_DATA);
+    memcpy(bad, encoded, sizeof encoded);
+    CHECK_EQ(clarus_lz_unpack(bad, sizeof bad - 1, got, sizeof plain, mode), CLARUS_E_DATA);
+    CHECK_EQ(clarus_lz_unpack(bad, sizeof bad, got, sizeof plain, mode), CLARUS_E_DATA);
+    bad[sizeof encoded - 1] ^= 0x80;
+    CHECK_EQ(clarus_lz_unpack(bad, sizeof encoded, got, sizeof plain, mode), CLARUS_E_DATA);
+    memset(bad, 0, 4);
+    CHECK_EQ(clarus_lz_unpack(bad, sizeof encoded, got, sizeof plain, mode), CLARUS_E_DATA);
+
+    /* Insert a literal into the middle. Both the state and the
+       following words now start at odd offsets. */
+    uint8_t split[17 + sizeof encoded] = { 1, 0, 0, 0, 17, 0, 0, 0, 64, 0, 0, 0, 1, 0, 0, 0, '#' };
+    memcpy(split + 17, encoded, sizeof encoded);
+    CHECK_EQ(clarus_lz_unpack(split, sizeof split, got, sizeof got, mode | CLARUS_LZ_LITERALS),
+             CLARUS_E_OK);
+    CHECK(memcmp(got, plain, 64) == 0 && got[64] == '#');
+    CHECK(memcmp(got + 65, plain + 64, sizeof plain - 64) == 0);
+}
+
 int main(void)
 {
     uint8_t want_hello[268], got_hello[268];
@@ -143,6 +182,7 @@ int main(void)
     }
 
     test_literal_runs();
+    test_word_stream();
     memset(got_rle, 0, sizeof got_rle);
     CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_E_OK);
     CHECK(memcmp(got_rle, want_rle, sizeof want_rle) == 0);

@@ -2,7 +2,7 @@
  * pack/filter.h -- invertible section codecs for bundled embedded language packs.
  *
  * The build tool (tools/datac/dc_filter.c) transforms structured pack sections into more
- * compressible streams for LZMA1 and a separate tree coder. The runtime (src/pack/filter.c) reverses
+ * compressible streams for the LZ and instruction coders. The runtime (src/pack/filter.c) reverses
  * the transform once per section. Sibling locales can share a compressed chunk
  * while expanding their own instruction streams independently.
  *
@@ -18,7 +18,7 @@
 #define CLARUS_PK_WORD_MAGIC "CF02"
 enum { WORD_TRAILER = 24 };
 
-/* Restore shared spelling columns in the temporary LZMA output.
+/* Restore shared spelling columns in the temporary LZ output.
    The remaining CF01 pool is then safe to read or defer as usual. */
 int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size_t bytes,
                               const clarus_pack *wanted);
@@ -547,7 +547,7 @@ static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
     return true;
 }
 
-/* A family shares the LZMA prefix. Defer streams and compact dictionaries
+/* A family shares the LZ prefix. Defer streams and compact dictionaries
    outside the requested directory. Only the embedded suffix and dst need
    to live until the list is consumed. The caller holds the cache lock.
    Start with a null list and discard it on errors and at shutdown. */

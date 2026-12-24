@@ -1,5 +1,5 @@
 /*
- * pack/lzma.h -- pure-C11 raw LZMA1 decompressor (lc=3, lp=0, pb=2).
+ * pack/lzma.h -- raw LZMA1 and embedded family decompression.
  *
  * Decodes standard raw LZMA1 bitstreams (no container header, exact uncompressed size known
  * from the pack bundle directory) with zero external dependencies and small stack usage.
@@ -23,8 +23,22 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
                           unsigned lc, unsigned pb);
 
 /* Embedded chunks store lc in the low nibble, pb in bits 4 and 5.
-   A chunk can set aside runs of already coded data. */
-enum { CLARUS_LZ_LITERALS = 0x40 };
+   The flags are independent of each other and of the LZ parse. */
+enum {
+    CLARUS_LZ_LITERALS = 0x40,
+    CLARUS_LZ_WORDS = 0x80,
+    CLARUS_LZ_BITS = 13,
+    CLARUS_LZ_TOTAL = 1u << CLARUS_LZ_BITS,
+    CLARUS_LZ_BASE = 1u << 16
+};
+
+/* Move a thirty-second of the way toward the observed bit, rounding
+   toward the previous frequency. Both counts stay at least 31. */
+static inline uint16_t clarus_lz_update(unsigned p, unsigned bit)
+{
+    return (uint16_t)((31u * p + (bit ? 31u : CLARUS_LZ_TOTAL)) >> 5);
+}
+
 int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
                      uint8_t properties);
 

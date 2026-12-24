@@ -57,9 +57,9 @@ typedef struct clarus_pk_chunk {
     const uint8_t *data;            /* uncompressed pool (comp_size == 0) or compressed stream */
     uint32_t       comp_size;       /* compressed byte length; 0 means stored uncompressed     */
     uint32_t       raw_size;        /* uncompressed pool byte length (multiple of 8)           */
-    uint32_t       filt_size;       /* CF01 or CF02 length; 0 means direct raw LZMA1           */
+    uint32_t       filt_size;       /* CF01 or CF02 length; 0 if no filtering                  */
     uint8_t        lzma_prop;       /* flags | (pb << 4) | lc for clarus_lz_unpack             */
-    uint32_t       tree_size;       /* last tree_size of comp_size bytes bypass LZMA1         */
+    uint32_t       tree_size;       /* last tree_size of comp_size bytes bypass the LZ coder   */
 } clarus_pk_chunk;
 
 typedef struct clarus_pk_bundle {

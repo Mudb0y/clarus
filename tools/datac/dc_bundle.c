@@ -3,7 +3,7 @@
  * per-family deduplicated, compressed section chunks (pack/pack.h, CLARUS_PACK_FORMAT_POOL).
  *
  * Languages are grouped by their 2-letter family prefix (en, zh, fr, es, ja, ...) so sibling
- * dialects share both exact-duplicate sections and a single solid LZMA1 dictionary window, while
+ * dialects share both exact-duplicate sections and the LZ dictionary window of the family, while
  * opening one language at runtime only decompresses its own family once. Every compressed chunk
  * is roundtrip-verified with the runtime decoders before emission.
  */
@@ -40,7 +40,7 @@ typedef struct fam_chunk {
     size_t   filt_size; /* 0 if unfiltered */
     uint8_t *comp;
     size_t   comp_size; /* 0 if stored uncompressed */
-    size_t   tree_size; /* rANS suffix, outside LZMA1 */
+    size_t   tree_size; /* rANS suffix, outside the LZ prefix */
     size_t   weight_size; /* part of tree_size used by spelling weights */
     uint8_t  lzma_prop; /* flags | (pb << 4) | lc */
 } fam_chunk;
@@ -96,7 +96,7 @@ static int write_u64_array(FILE *fp, const char *name, const uint8_t *data, size
     return ferror(fp) ? -1 : 0;
 }
 
-/* Sort sections within a family by section name first so sibling dialects sit adjacent in LZMA1. */
+/* Sort sections within a family by section name first so sibling dialects share the same LZ history. */
 static int cmp_sec_ref(const void *pa, const void *pb)
 {
     const sec_ref *a = pa, *b = pb;
@@ -133,15 +133,14 @@ static bool literal_block(const uint8_t *data)
     return pairs <= 608;
 }
 
-static bool try_literals(const uint8_t *data, size_t size, uint8_t properties,
-                         uint8_t **comp, size_t *comp_len)
+static void try_literals(const uint8_t *data, size_t size, uint8_t **comp, size_t *comp_len,
+                          uint8_t *properties)
 {
     if (size < LITERAL_RUN || size > UINT32_MAX || *comp_len <= LITERAL_RUN || *comp_len > UINT32_MAX)
-        return false;
+        return;
 
     uint8_t *trial = NULL, *plain = NULL, *packed = NULL;
     size_t start = 8, gap = 0, tail = 0;
-    bool ok = false;
     for (size_t pos = 0; size - pos >= LITERAL_BLOCK;) {
         size_t off = pos;
         while (size - pos >= LITERAL_BLOCK && literal_block(data + pos))
@@ -170,25 +169,27 @@ static bool try_literals(const uint8_t *data, size_t size, uint8_t properties,
         goto done;
     memcpy(plain + tail - gap, data + tail, size - tail);
     size_t bytes;
-    if (dc_lzma_encode_ex(plain, size - gap, properties & 15u, properties >> 4, &packed, &bytes) ||
+    uint8_t mode;
+    unsigned lc = *properties & 15u, pb = (*properties >> 4) & 3u;
+    if (dc_lz_pack(plain, size - gap, lc, pb, &packed, &bytes, &mode) ||
         bytes >= *comp_len - start)
         goto done;
     uint32_t header[2] = { (uint32_t)gap, (uint32_t)start };
     memcpy(trial, header, sizeof header);
     memcpy(trial + start, packed, bytes);
-    if (clarus_lz_unpack(trial, start + bytes, plain, size, properties | CLARUS_LZ_LITERALS) ||
+    mode |= CLARUS_LZ_LITERALS;
+    if (clarus_lz_unpack(trial, start + bytes, plain, size, mode) ||
         memcmp(plain, data, size))
         goto done;
     free(*comp);
     *comp = trial;
     *comp_len = start + bytes;
+    *properties = mode;
     trial = NULL;
-    ok = true;
 done:
     free(plain);
     free(packed);
     free(trial);
-    return ok;
 }
 
 static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks,
@@ -364,28 +365,28 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
         unsigned lc = filt != NULL ? 2u : 3u;
         unsigned pb = filt != NULL ? 0u : 2u;
-        uint8_t properties = (uint8_t)((pb << 4) | lc);
+        uint8_t properties;
 
-        if (dc_lzma_encode_ex(in_buf, in_len, lc, pb, &comp, &comp_len) != 0) {
-            fprintf(stderr, "clarus-datac: LZMA1 compression failed for family '%s'\n", fc->fam);
+        if (dc_lz_pack(in_buf, in_len, lc, pb, &comp, &comp_len, &properties) != 0) {
+            fprintf(stderr, "clarus-datac: compression failed for family '%s'\n", fc->fam);
             free(filt);
             rc = -1;
             goto done;
         }
         if (filt != NULL) {
-            filt_len = dc_try_spellings(filt, filt_len, &comp, &comp_len);
+            filt_len = dc_try_spellings(filt, filt_len, &comp, &comp_len, &properties);
             uint8_t *dtmp = dc_grow(NULL, filt_len);
             size_t restored = filt_len;
 
             check = dc_grow(NULL, fc->raw_size);
             int drc = clarus_lz_unpack(comp, comp_len, dtmp, filt_len, properties);
-            if (drc == CLARUS_E_OK && try_literals(dtmp, filt_len, properties, &comp, &comp_len))
-                properties |= CLARUS_LZ_LITERALS;
+            if (drc == CLARUS_E_OK)
+                try_literals(dtmp, filt_len, &comp, &comp_len, &properties);
             if (drc != CLARUS_E_OK ||
                 clarus_pk_restore_words(dtmp, &restored) != CLARUS_E_OK ||
                 clarus_pk_unfilter_split(dtmp, restored, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
-                fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                fprintf(stderr, "clarus-datac: internal error: filtered roundtrip mismatch for family '%s'\n", fc->fam);
                 free(dtmp);
                 free(check);
                 free(comp);
@@ -398,9 +399,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             free(filt);
         } else {
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode_ex(comp, comp_len, check, fc->raw_size, lc, pb) != CLARUS_E_OK ||
+            if (clarus_lz_unpack(comp, comp_len, check, fc->raw_size, properties) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
-                fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                fprintf(stderr, "clarus-datac: internal error: roundtrip mismatch for family '%s'\n", fc->fam);
                 free(comp);
                 free(check);
                 rc = -1;
@@ -410,7 +411,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         }
         if (comp_len > 0 && comp_len < fc->raw_size && tree_len < fc->raw_size - comp_len) {
             /* The suffix streams already have their own entropy coding. Passing
-               them through LZMA again costs bytes and two extra memory passes. */
+               them through the LZ coder again costs bytes and two extra memory passes. */
             if (tree_len) {
                 comp = dc_grow(comp, comp_len + tree_len);
                 memcpy(comp + comp_len, trees, tree_len);
@@ -466,14 +467,15 @@ static bool share_directories(fam_chunk *index, loaded_pack *packs, int count,
     for (unsigned lc = 0; lc <= 2; lc++) {
         uint8_t *data = NULL;
         size_t bytes = 0;
-        if (dc_lzma_encode_ex(raw, size, lc, 0, &data, &bytes) == 0 &&
+        uint8_t properties;
+        if (dc_lz_pack(raw, size, lc, 0, &data, &bytes, &properties) == 0 &&
             align8(bytes) < best &&
-            clarus_lzma_decode_ex(data, bytes, check, size, lc, 0) == CLARUS_E_OK &&
+            clarus_lz_unpack(data, bytes, check, size, properties) == CLARUS_E_OK &&
             !memcmp(check, raw, size)) {
             free(index->comp);
             index->comp = data;
             index->comp_size = bytes;
-            index->lzma_prop = (uint8_t)lc;
+            index->lzma_prop = properties;
             best = align8(bytes);
         } else {
             free(data);
