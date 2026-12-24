@@ -25,13 +25,14 @@
 
 #include "base/base.h"
 #include "engine/engine.h"
+#include "lang/catalog.h"
 #include "lang/lang.h"
 #include "lang/langdata.h"
 #include "text/annot.h"
 #include "text/dict.h"
 #include "utt/ctl.h"
 
-enum { API_VOICES = 8 };
+enum { API_VOICES = CLARUS_CATALOG_VOICES };
 
 /* ---- languages (library.c) --------------------------------------------------------------------- */
 
@@ -47,16 +48,12 @@ typedef struct api_lang {
     clarus_voice       voice[API_VOICES];
 } api_lang;
 
-/* The languages an engine can be made for, in the build's order, thread-safely. A language's pack
-   is opened the first time it is wanted; what these return is always opened and speakable.
-   api_lang_count and api_lang_at open every language. */
-size_t          api_lang_count(void);
-const api_lang *api_lang_at(size_t i);
+/* Internal users receive an opened language. The public listing and
+   tag lookup use only the immutable catalog in library.c. */
 const api_lang *api_lang_of(const clarus_language *pub);  /* NULL if pub is not one of ours        */
 const api_lang *api_lang_by_id(uint32_t id);              /* code-set byte ignored; NULL if none   */
 const api_lang *api_lang_find(const char *tag);           /* clarus_language_find's rule          */
-/* The ids of the languages that may be speakable (all but those opened and found not to be),
-   without opening any; at most cap. */
+/* Catalog IDs excluding any failed opens, up to cap. */
 size_t          api_lang_ids(uint32_t *ids, size_t cap);
 
 /* ---- conversions (text.c) ---------------------------------------------------------------------- */

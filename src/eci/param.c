@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "eci/eci_int.h"
+#include "lang/catalog.h"
 
 #include "units/units.h"
 
@@ -67,12 +68,10 @@ int eci_usable_languages(uint32_t *out, int cap)
     int n = 0;
 
     for (int i = 0; i < clarus_lang_count(); i++) {
-        uint32_t id = clarus_lang_at(i)->id;
-
-        if (!eci_lang_usable(id, false))
+        if (!clarus_catalog[i][0])
             continue;
         if (out != NULL && n < cap)
-            out[n] = id;
+            out[n] = clarus_lang_at(i)->id;
         n++;
     }
     return n;

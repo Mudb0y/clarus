@@ -2,13 +2,14 @@
  * t_engine_dialect.c -- the dialect byte of a language word identifies the dialect:
  * British English is 0x00010001 and US English 0x00010000, and an instance asked for one is
  * never made from the other's data. Unregistered language IDs are refused regardless of dialect,
- * and the code-set byte (0x0000FF00) is not part of the identity. Needs no model or language data.
+ * and the code-set byte (0x0000FF00) is not part of the identity.
  */
 #include <string.h>
 
 #include "test.h"
 
 #include "engine/engine.h"
+#include "lang/catalog.h"
 #include "lang/lang.h"
 #include "lang/langdata.h"
 
@@ -37,6 +38,17 @@ int main(void)
         clarus_langdata data;
         int rc = clarus_core_probe_data(id | 0x0100u, &data);
         CHECK_EQ(rc, clarus_core_probe(id));
+        /* The host catalog and this target must agree on every dialect,
+           including the published settings of all eight voices. */
+        bool listed = rc == 0 && data.inv.facts && data.presets;
+        CHECK_EQ(clarus_catalog[i][0] != 0, listed);
+        for (unsigned j = 0; j < CLARUS_CATALOG_VOICES; j++) {
+            unsigned key = clarus_catalog[i][j];
+            CHECK_EQ(key != 0, listed);
+            if (listed && key)
+                CHECK(!memcmp(clarus_catalog_voices[key - 1].v, data.presets->reported[j].v,
+                              sizeof data.presets->reported[j].v));
+        }
         if (rc == 0 && lang->pack != NULL) {
             clarus_pack pack = {0};
             CHECK_EQ(opened, 0);

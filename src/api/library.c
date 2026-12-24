@@ -2,15 +2,11 @@
  * api/library.c -- what the library says about itself: its version, its status codes, and the
  * languages and built-in voices of the build (include/clarus.h).
  *
- * The table of languages holds every language of the registry (lang/lang.h) that has a pack, with
- * its tags and names, from the first time it is asked for. A language's pack is opened the first
- * time the language itself is wanted (found by tag, spoken, its voices read): opening one costs
- * from a few milliseconds to over half a second (the pack is decompressed and its models checked),
- * so a program that speaks one language pays for that one only. Whether a language can be spoken
- * at all (clarus_core_probe: a skeleton language registered before its models exist cannot) is
- * known only once it is opened, so the list of clarus_language_count / clarus_language_get opens
- * every language. Once opened a language stays open for the life of the process; the records are
- * static, so the pointers handed out stay valid.
+ * The build probes its actual registry and embedded packs for the list of
+ * speakable languages. Names, voice parameters and tag matching need only
+ * that catalog. An engine or dictionary opens the chosen pack on first use
+ * and checks it on this target. Published records are immutable and stay
+ * valid for the life of the process.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -79,7 +75,8 @@ clarus_status api_status(int rc)
 /* What a compact tag of the registry is called. A language missing here (one added to the build
    later) gets a tag made from its compact one ("xxyy" -> "xx-YY") and that tag for its names. */
 static const struct meta {
-    char compact[5], tag[6], name[32], native[32];
+    /* The longest English and native names each occupy 24 UTF-8 bytes. */
+    char compact[5], tag[6], name[26], native[26];
 } META[] = {
     { "enus", "en-US", "English (United States)",  "English (United States)" },
     { "engb", "en-GB", "English (United Kingdom)", "English (United Kingdom)" },
@@ -112,17 +109,14 @@ static const struct { char id[18], name[18]; } VOICES[API_VOICES] = {
 
 enum { MAX_LANGS = 64 };
 
-static api_lang     g_lang[MAX_LANGS];      /* the registry's languages with a pack, in its order   */
+static api_lang     g_lang[MAX_LANGS];      /* the speakable languages in registry order */
 static size_t       g_nlang;
 static atomic_int   g_state[MAX_LANGS];     /* 0 not opened yet, 1 speakable, -1 not                */
 static atomic_int   g_built;                /* g_lang is filled                                     */
-static const api_lang *g_list[MAX_LANGS];   /* the speakable ones, once every one has been opened   */
-static size_t       g_nlist;
-static atomic_int   g_listed;
 static clarus_mutex g_lock = CLARUS_MUTEX_INIT(g_lock);
 
-/* What is known of a language without opening its pack: its tags and names. */
-static void name(api_lang *l, const clarus_lang *lang)
+/* Fill every public field before publishing the table. */
+static void describe(api_lang *l, const clarus_lang *lang, const uint16_t *voices)
 {
     const struct meta *m = NULL;
 
@@ -150,15 +144,9 @@ static void name(api_lang *l, const clarus_lang *lang)
         l->pub.tag = l->pub.name = l->pub.native_name = l->tag;
     }
     l->pub.voice_count = API_VOICES;
-}
-
-/* What the opened pack says: the lineage and the eight voices' values. */
-static void fill(api_lang *l)
-{
-    l->later = (l->data.inv.facts->flags & CLARUS_LF_LATER_LINEAGE) != 0;
     for (int k = 0; k < API_VOICES; k++) {
         clarus_voice *v = &l->voice[k];
-        const int16_t *p = l->data.presets->reported[k].v;
+        const int16_t *p = clarus_catalog_voices[voices[k] - 1u].v;
 
         v->language = &l->pub;
         v->index = (size_t)k;
@@ -184,11 +172,8 @@ static void build(void)
         size_t n = 0;
 
         for (int i = 0; i < clarus_lang_count() && n < MAX_LANGS; i++) {
-            const clarus_lang *lang = clarus_lang_at(i);
-
-            if (lang == NULL || lang->pack == NULL || lang->pack_size == NULL)
-                continue;
-            name(&g_lang[n++], lang);
+            if (clarus_catalog[i][0])
+                describe(&g_lang[n++], clarus_lang_at(i), clarus_catalog[i]);
         }
         g_nlang = n;
         atomic_store_explicit(&g_built, 1, memory_order_release);
@@ -196,59 +181,28 @@ static void build(void)
     clarus_mutex_unlock(&g_lock);
 }
 
-/* Opens the language the first time it is wanted; true if it can be spoken. */
-static bool ready(const api_lang *cl)
+/* The rest of the API needs the checked pack and its lineage. */
+static const api_lang *open_language(const api_lang *cl)
 {
+    if (!cl)
+        return NULL;
     size_t i = (size_t)(cl - g_lang);
     api_lang *l = &g_lang[i];
     int s = atomic_load_explicit(&g_state[i], memory_order_acquire);
 
     if (s != 0)
-        return s > 0;
+        return s > 0 ? l : NULL;
     clarus_mutex_lock(&g_lock);
     s = atomic_load_explicit(&g_state[i], memory_order_relaxed);
     if (s == 0) {
         s = clarus_core_probe_data(l->id, &l->data) == 0 &&
             l->data.inv.facts != NULL && l->data.presets != NULL ? 1 : -1;
         if (s > 0)
-            fill(l);
+            l->later = (l->data.inv.facts->flags & CLARUS_LF_LATER_LINEAGE) != 0;
         atomic_store_explicit(&g_state[i], s, memory_order_release);
     }
     clarus_mutex_unlock(&g_lock);
-    return s > 0;
-}
-
-/* Every language opened, and the list of the speakable ones made. */
-static void list_all(void)
-{
-    if (atomic_load_explicit(&g_listed, memory_order_acquire))
-        return;
-    build();
-    for (size_t i = 0; i < g_nlang; i++)
-        (void)ready(&g_lang[i]);
-    clarus_mutex_lock(&g_lock);
-    if (!atomic_load_explicit(&g_listed, memory_order_relaxed)) {
-        size_t n = 0;
-
-        for (size_t i = 0; i < g_nlang; i++)
-            if (atomic_load_explicit(&g_state[i], memory_order_relaxed) > 0)
-                g_list[n++] = &g_lang[i];
-        g_nlist = n;
-        atomic_store_explicit(&g_listed, 1, memory_order_release);
-    }
-    clarus_mutex_unlock(&g_lock);
-}
-
-size_t api_lang_count(void)
-{
-    list_all();
-    return g_nlist;
-}
-
-const api_lang *api_lang_at(size_t i)
-{
-    list_all();
-    return i < g_nlist ? g_list[i] : NULL;
+    return s > 0 ? l : NULL;
 }
 
 size_t api_lang_ids(uint32_t *ids, size_t cap)
@@ -262,13 +216,18 @@ size_t api_lang_ids(uint32_t *ids, size_t cap)
     return n;
 }
 
-const api_lang *api_lang_of(const clarus_language *pub)
+static const api_lang *listed(const clarus_language *pub)
 {
     build();
     for (size_t i = 0; i < g_nlang; i++)
         if (&g_lang[i].pub == pub)
-            return ready(&g_lang[i]) ? &g_lang[i] : NULL;
+            return &g_lang[i];
     return NULL;
+}
+
+const api_lang *api_lang_of(const clarus_language *pub)
+{
+    return open_language(listed(pub));
 }
 
 const api_lang *api_lang_by_id(uint32_t id)
@@ -277,7 +236,7 @@ const api_lang *api_lang_by_id(uint32_t id)
     id &= 0xFFFF00FFu;
     for (size_t i = 0; i < g_nlang; i++)
         if (g_lang[i].id == id)
-            return ready(&g_lang[i]) ? &g_lang[i] : NULL;
+            return open_language(&g_lang[i]);
     return NULL;
 }
 
@@ -301,16 +260,7 @@ static bool ieq(const char *a, const char *b)
 static const api_lang *by_tag(const char *tag)
 {
     for (size_t i = 0; i < g_nlang; i++)
-        if ((ieq(g_lang[i].pub.tag, tag) || ieq(g_lang[i].lang->tag, tag)) && ready(&g_lang[i]))
-            return &g_lang[i];
-    return NULL;
-}
-
-/* The default language: the first of the build that can be spoken. */
-static const api_lang *first(void)
-{
-    for (size_t i = 0; i < g_nlang; i++)
-        if (ready(&g_lang[i]))
+        if (ieq(g_lang[i].pub.tag, tag) || ieq(g_lang[i].lang->tag, tag))
             return &g_lang[i];
     return NULL;
 }
@@ -332,7 +282,7 @@ static const struct { char from[8], to[6]; } RELATIVES[] = {
     { "zh-SG", "zh-CN" }, { "cmn", "zh-CN" }, { "yue", "zh-TW" },
 };
 
-const api_lang *api_lang_find(const char *tag)
+static const api_lang *lookup(const char *tag)
 {
     char norm[32], primary[16];
     size_t n = 0, p = 0;
@@ -340,7 +290,7 @@ const api_lang *api_lang_find(const char *tag)
 
     build();
     if (tag == NULL || *tag == 0)
-        return first();
+        return g_nlang ? g_lang : NULL;
     /* "de_DE.UTF-8@euro" -> "de-DE" */
     for (const char *c = tag; *c != 0 && *c != '.' && *c != '@'; c++) {
         if (n + 1 >= sizeof norm)
@@ -349,7 +299,7 @@ const api_lang *api_lang_find(const char *tag)
     }
     norm[n] = 0;
     if (n == 0)
-        return first();
+        return g_nlang ? g_lang : NULL;
     if ((l = by_tag(norm)) != NULL)
         return l;
     for (size_t i = 0; i < CLARUS_COUNT(RELATIVES); i++) {
@@ -382,43 +332,48 @@ const api_lang *api_lang_find(const char *tag)
             k++;
         }
         head[k] = 0;
-        if (ieq(head, primary) && ready(&g_lang[i]))
+        if (ieq(head, primary))
             return &g_lang[i];
     }
     return NULL;
+}
+
+const api_lang *api_lang_find(const char *tag)
+{
+    return open_language(lookup(tag));
 }
 
 /* ---- the published functions ------------------------------------------------------------------ */
 
 size_t clarus_language_count(void)
 {
-    return api_lang_count();
+    build();
+    return g_nlang;
 }
 
 const clarus_language *clarus_language_get(size_t index)
 {
-    const api_lang *l = api_lang_at(index);
-
-    return l != NULL ? &l->pub : NULL;
+    build();
+    return index < g_nlang ? &g_lang[index].pub : NULL;
 }
 
 const clarus_language *clarus_language_find(const char *tag)
 {
-    const api_lang *l = api_lang_find(tag);
+    const api_lang *l = lookup(tag);
 
     return l != NULL ? &l->pub : NULL;
 }
 
 const clarus_voice *clarus_language_voice(const clarus_language *language, size_t index)
 {
-    const api_lang *l = api_lang_of(language);
+    const api_lang *l = listed(language);
 
     return l != NULL && index < API_VOICES ? &l->voice[index] : NULL;
 }
 
 const clarus_voice *clarus_language_find_voice(const clarus_language *language, const char *id_or_name)
 {
-    const api_lang *l = api_lang_of(language);
+    const api_lang *l = listed(language);
 
     if (l == NULL || id_or_name == NULL)
         return NULL;

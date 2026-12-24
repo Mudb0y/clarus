@@ -91,7 +91,7 @@ add_custom_command(OUTPUT "${gen}/packs_bundle.c"
     COMMAND clarus-datac --bundle -o "${gen}/packs_bundle.c" ${bundle_args}
     DEPENDS clarus-datac ${packs} VERBATIM)
 
-foreach(dir IN ITEMS base seam synth resample pack units utt lang text model ssml engine eci)
+foreach(dir IN ITEMS base seam synth resample pack units utt lang text model ssml engine)
     list(APPEND source_dirs "${root}/src/${dir}")
 endforeach()
 list(APPEND source_dirs "${root}/lang/plpl/model")
@@ -100,16 +100,28 @@ foreach(dir IN LISTS source_dirs)
     file(GLOB sources CONFIGURE_DEPENDS "${dir}/*.c")
     list(APPEND library_sources ${sources})
 endforeach()
-add_library(eci SHARED ${library_sources} ${generated}
+# The host tool probes the same engine and embedded data that go into eci.dll.
+add_library(clarus-core OBJECT ${library_sources} ${generated}
     "${gen}/lang_registry.c" "${gen}/packs_bundle.c"
-    "${root}/port/win32/thread_win32.c" "${root}/port/win32/low32_win32.c"
-    "${root}/port/win32/eci.rc")
-target_compile_definitions(eci PRIVATE ECI_BUILDING_LIBRARY CLARUS_RULE_VM CLARUS_POLISH)
+    "${root}/port/win32/thread_win32.c" "${root}/port/win32/low32_win32.c")
+target_compile_definitions(clarus-core PUBLIC CLARUS_RULE_VM CLARUS_POLISH)
 foreach(dir IN LISTS source_dirs)
     if(dir MATCHES "/lang/.*/src$")
-        target_include_directories(eci PRIVATE "${dir}")
+        target_include_directories(clarus-core PRIVATE "${dir}")
     endif()
 endforeach()
+
+add_executable(clarus-catalog "${root}/tools/catalog.c")
+target_link_libraries(clarus-catalog PRIVATE clarus-core)
+add_custom_command(OUTPUT "${gen}/lang_catalog.c"
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/package.py"
+        capture "${gen}/lang_catalog.c" "$<TARGET_FILE:clarus-catalog>"
+    DEPENDS clarus-catalog package.py VERBATIM)
+
+file(GLOB eci_sources CONFIGURE_DEPENDS "${root}/src/eci/*.c")
+add_library(eci SHARED ${eci_sources} "${gen}/lang_catalog.c" "${root}/port/win32/eci.rc")
+target_compile_definitions(eci PRIVATE ECI_BUILDING_LIBRARY)
+target_link_libraries(eci PRIVATE clarus-core)
 
 file(STRINGS "${root}/build.zig.zon" version_line REGEX "^[ 	]*[.]version[ 	]*=")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${root}/build.zig.zon")

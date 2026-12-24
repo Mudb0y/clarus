@@ -108,6 +108,7 @@ const gen_probe =
 const stand_in_language =
     \\#include <stddef.h>
     \\
+    \\#include "engine/engine.h"
     \\#include "lang/lang.h"
     \\
     \\extern const unsigned char clarus_pack_zz[];
@@ -118,12 +119,24 @@ const stand_in_language =
     \\    CLARUS_LANG_ABI, 0x00990000u, "zz", clarus_pack_zz, &clarus_pack_zz_size, NULL, NULL
     \\};
     \\
+    \\/* This copy has no engine or reader. The catalog must omit this language. */
+    \\int clarus_core_probe_data(uint32_t id, struct clarus_langdata *data)
+    \\{
+    \\    (void)id;
+    \\    (void)data;
+    \\    return CLARUS_E_NOSYS;
+    \\}
+    \\void clarus_core_release(void) {}
+    \\
 ;
 
 /// The sources of the copy of part 1: what the host tools are made of, the interface (whose static
 /// library is built once the core is), and every header of src/.
 /// The rest of the core is left out, as nothing of it is held here.
-const real_sources: []const []const u8 = &.{ "src/base", "src/pack", "src/model/feat_schema.c", "src/seam/frame.c", "src/api" };
+const real_sources: []const []const u8 = &.{
+    "src/base", "src/pack",            "src/model/feat_schema.c", "src/seam/frame.c",
+    "src/api",  "src/lang/registry.c", "tools/catalog.c",
+};
 
 fn realTools(t: *harness.Test, zig: []const u8) !void {
     const real = t.tmpPath("real");
@@ -181,7 +194,7 @@ fn realTools(t: *harness.Test, zig: []const u8) !void {
     if (std.mem.find(u8, table.stdout, "{ -2147479015, 22136, -10 }") == null)
         bad(t, "the generator's table is not what base/base.h computes: {s}", .{harness.lastLine(table.stdout)});
     const core = command(log, "clarus-core") orelse "";
-    if (!hasFile(core, "gen_probe.c") or !coreBuilt(t, real))
+    if (!hasFile(core, "gen_probe.c") or !hasFile(core, "lang_catalog.c") or !coreBuilt(t, real))
         bad(t, "what the generator printed was not compiled into an object of the core", .{});
     if (std.mem.find(u8, datac_command, " -Werror ") == null)
         bad(t, "the host tools were not compiled with the warnings of -Dwerror", .{});
@@ -310,6 +323,7 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     try t.write(t.fmt("{s}/lang/enus/module.zon", .{dry}), ".{}\n");
     try t.write(t.fmt("{s}/src/lang/lang.h", .{dry}), "typedef struct clarus_lang { int abi; } clarus_lang;\n");
     try t.write(t.fmt("{s}/tools/datac/datac.c", .{dry}), stand_in_datac);
+    try t.write(t.fmt("{s}/tools/catalog.c", .{dry}), "#include <stdio.h>\nint main(void) { puts(\"typedef int catalog_stub;\"); return 0; }\n");
     try t.write(
         t.fmt("{s}/tools/gen/gen_tab.c", .{dry}),
         "#include <stdio.h>\nint main(void) { puts(\"typedef int clarus_stub;\"); return 0; }\n",
@@ -338,7 +352,8 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     });
     d.mustNot("the plain build", &.{ "lang/dede/", "-Werror", "-fsanitize", "--name eci ", "src/eci/", "clarus-events" });
     var got = d.cmd("clarus-core");
-    inLine(t, "the core", got, &.{ "gen_tab.c", "lang_registry.c", "pack_enus.c" });
+    inLine(t, "the core", got, &.{ "gen_tab.c", "lang_registry.c", "pack_enus.c", "lang_catalog.c" });
+    inLine(t, "the voice catalog", d.cmd("clarus-catalog"), &.{ "tools/catalog.c", "lang_registry.c", "pack_enus.c" });
     if (!ran(d.out, "gen_tab")) bad(t, "the plain build: the generator gen_tab was not run", .{});
     got = d.cmd("clarus-static");
     inLine(t, "the standalone archive", got, &.{ "./src/api/engine.c", "./src/base/base.c", "-DCLARUS_STATIC" });

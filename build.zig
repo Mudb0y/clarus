@@ -1079,6 +1079,24 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config, si
         files.append(arena, bundle_c) catch @panic("OOM");
         names.append(arena, "packs_bundle.c") catch @panic("OOM");
     }
+    // Ask the engine on the build host which of these exact packs and
+    // readers work together. The catalog depends on the core, which never
+    // reads it. Only the public and ECI interfaces need the result.
+    const host_config: Config = .{
+        .target = b.graph.host,
+        .optimize = .small,
+        .sanitize = .none,
+        .werror = config.werror,
+        .style = config.style,
+        .procedural = config.procedural,
+        .flags = coreFlags(b, b.graph.host.result, .small, .none, config.werror),
+    };
+    const catalog = coreModule(b, host_config, langs, files.items, false, .engine);
+    catalog.addCSourceFile(.{ .file = b.path("tools/catalog.c"), .flags = host_config.flags });
+    const make_catalog = b.addRunArtifact(b.addExecutable(.{ .name = "clarus-catalog", .root_module = catalog }));
+    const catalog_name = "lang_catalog.c";
+    files.append(arena, make_catalog.captureStdOut(.{ .basename = catalog_name })) catch @panic("OOM");
+    names.append(arena, catalog_name) catch @panic("OOM");
     return .{ .sources = files.items, .names = names.items, .packs = packs.items, .procedural = procedural, .style = config.style };
 }
 

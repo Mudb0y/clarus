@@ -428,17 +428,10 @@ static void t_handshake_and_named_voice(void)
     const char *args[] = { "-A", "-v", "7", "Good morning to you." };
     char line[512];
     int voices = 0, ok = 0;
-    int wait_ms = 3000;
-#if defined(CLARUS_SANITIZE_THREAD)
-    /* LIST VOICES opens and checks every remaining language pack before the first
-       reply. Under TSan give that initial load the same budget as INIT. */
-    wait_ms = MODULE_LOAD_MS;
-#endif
     g_name = "handshake";
     if (!open_session(&m, "/nonexistent/clarus.conf")) { mod_end(&m); return; }   /* the file is optional */
     mod_send(&m, "LIST VOICES\n");
-    while (mod_line(&m, line, sizeof line, wait_ms)) {
-        wait_ms = 3000;
+    while (mod_line(&m, line, sizeof line, 3000)) {
         if (strncmp(line, "200-", 4) == 0) {
             int tabs = 0;
             for (char *c = line; *c; c++) tabs += *c == '\t';
@@ -449,8 +442,7 @@ static void t_handshake_and_named_voice(void)
     }
     if (!ok || voices < 8) FAIL("the voice list holds %d voices (ok %d)", voices, ok);
 
-    /* Select a voice from the list in the same session. Listing opened the packs
-       but left the first utterance for the sample comparison with clarus. */
+    /* Select a listed voice and compare the first utterance with clarus. */
     g_name = "named voice";
     mod_send(&m, "SET\nsynthesis_voice=en-us-elderly-female-1\n.\n");
     if (!expect_prefix(&m, "203 ", 2000) || !expect_prefix(&m, "203 ", 2000)) { mod_end(&m); return; }
