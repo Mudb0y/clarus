@@ -238,10 +238,12 @@ static size_t parse_raw_digits(const uint32_t *cps, size_t n, uint64_t *val, boo
 }
 
 /* Parses digits with optional strict thousands grouping commas (e.g. 1,234,567). */
-static size_t parse_grouped_int(const uint32_t *cps, size_t n, uint64_t *val, bool *overflow)
+static size_t parse_grouped_int(const uint32_t *cps, size_t n, uint64_t *val,
+                                bool *overflow, size_t *digits)
 {
     uint64_t v;
     size_t i = parse_raw_digits(cps, n, &v, overflow);
+    *digits = i;
     if (!i)
         return 0;
     while (i + 3 < n && cps[i] == ',' &&
@@ -250,6 +252,7 @@ static size_t parse_grouped_int(const uint32_t *cps, size_t n, uint64_t *val, bo
            (i + 4 >= n || !ko_is_ascii_digit(cps[i + 4]))) {
         for (size_t j = 1; j <= 3; j++)
             v = append_digit(v, cps[i + j], overflow);
+        *digits += 3;
         i += 4;
     }
     *val = v;
@@ -259,8 +262,11 @@ static size_t parse_grouped_int(const uint32_t *cps, size_t n, uint64_t *val, bo
 static int emit_digits_individually(const uint32_t *cps, size_t n, ko_syl_vec *out, bool split_each)
 {
     for (size_t i = 0; i < n; i++) {
+        uint32_t d = cps[i] - '0';
+        if (d >= CLARUS_COUNT(SINO_DIG))
+            continue;  /* Thousands separators in a grouped integer. */
         uint8_t fl = (split_each && i > 0) ? KO_SYL_WORD_SPLIT : 0;
-        int rc = ko_syl_push_cp(out, SINO_DIG[cps[i] - '0'], fl);
+        int rc = ko_syl_push_cp(out, SINO_DIG[d], fl);
         if (rc != 0)
             return rc;
     }
@@ -472,7 +478,9 @@ size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
         return idx + used;
     }
 
-    used = parse_grouped_int(cps + idx, n - idx, &int_val, &ov);
+    const uint32_t *integer = cps + idx;
+    size_t digits;
+    used = parse_grouped_int(integer, n - idx, &int_val, &ov, &digits);
     if (used == 0)
         return 0;
     idx += used;
@@ -491,14 +499,15 @@ size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
         *need_split_word = true;
     }
 
-    if (ov || (used > 16 && frac_len == 0)) {
-        if (emit_digits_individually(cps + (idx - used), used, out, true) != 0)
+    if (ov || (digits > 16 && frac_len == 0)) {
+        /* idx has advanced past any fraction. Spell just the integer
+           here and let the usual decimal reader handle the rest. */
+        if (emit_digits_individually(integer, used, out, true) != 0)
             return 0;
-        return idx;
-    }
-
-    /* Prefix currency formatting ($12.34 -> 십이 달러 삼십사 센트) */
-    if (cur_sym != 0) {
+        if (!frac_len)
+            return idx;
+    } else if (cur_sym != 0) {
+        /* Prefix currency formatting ($12.34 -> 십이 달러 삼십사 센트) */
         size_t before = out->n;
         if (ko_num_sino_word(int_val, out) != 0)
             return 0;
@@ -537,10 +546,8 @@ size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
         if (app(out, cname, KO_SYL_WORD_SPLIT) != 0)
             return 0;
         return idx;
-    }
-
-    /* Decimal without currency: 0.5 -> 영점 오, 3.14 -> 삼점 일사 */
-    if (frac_len > 0) {
+    } else if (frac_len > 0) {
+        /* Decimal without currency: 0.5 -> 영점 오, 3.14 -> 삼점 일사 */
         if (int_val == 0) {
             if (app(out, "영", *need_split_word ? KO_SYL_WORD_SPLIT : 0) != 0)
                 return 0;
@@ -551,6 +558,9 @@ size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
             if (*need_split_word && out->n > before)
                 out->v[before].flags |= KO_SYL_WORD_SPLIT;
         }
+    }
+
+    if (frac_len > 0) {
         if (app(out, "점", 0) != 0)
             return 0;
         if (emit_digits_individually(cps + frac_start, frac_len, out, false) != 0)

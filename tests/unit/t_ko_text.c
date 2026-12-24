@@ -478,7 +478,7 @@ static void check_phrase_cues(void)
 
 static void check_counting(void)
 {
-    ko_syl buf[12];
+    ko_syl buf[24];
     ko_syl_vec v = { .v = buf, .cap = CLARUS_COUNT(buf) };
     CHECK_EQ(ko_num_sino_word(10000, &v), 0);
     CHECK(v.n == 1 && buf[0].raw_cp == u'만');
@@ -492,6 +492,33 @@ static void check_counting(void)
     v.n = 0;
     CHECK_EQ(ko_num_sino_word(16, &v), 0);
     CHECK(v.n == 2 && buf[0].raw_cp == u'십' && buf[1].raw_cp == u'뉵');
+
+    /* A grouped trillion is still thirteen digits. Leave 원 for the counter. */
+    const uint32_t won[] = U"1,000,000,000,000원";
+    bool split;
+    v.n = 0;
+    CHECK_EQ(ko_try_number_span(NULL, won, CLARUS_COUNT(won) - 1, &v, &split),
+             CLARUS_COUNT(won) - 2);
+    CHECK(split && v.n == 2 && buf[0].raw_cp == u'일' && buf[1].raw_cp == u'조');
+
+    /* At the upper limit use the scale. One more falls back to individual
+       digits, preserving the decimal point and both fractional digits. */
+    const uint32_t limit[] = U"1,000,000,000,000,000";
+    v.n = 0;
+    CHECK_EQ(ko_try_number_span(NULL, limit, CLARUS_COUNT(limit) - 1, &v, &split),
+             CLARUS_COUNT(limit) - 1);
+    CHECK(v.n == 2 && buf[0].raw_cp == u'천' && buf[1].raw_cp == u'조');
+    const uint32_t large[] = U"1,000,000,000,000,001.23";
+    v.n = 0;
+    CHECK_EQ(ko_try_number_span(NULL, large, CLARUS_COUNT(large) - 1, &v, &split),
+             CLARUS_COUNT(large) - 1);
+    CHECK_EQ(v.n, 19);
+    for (size_t i = 0; i < 16 && i < v.n; i++) {
+        CHECK_EQ(buf[i].raw_cp, i == 0 || i == 15 ? u'일' : u'공');
+        CHECK_EQ(!!(buf[i].flags & KO_SYL_WORD_SPLIT), i != 0);
+    }
+    CHECK(v.n == 19 && buf[16].raw_cp == u'점' && buf[17].raw_cp == u'이' &&
+          buf[18].raw_cp == u'삼' && (buf[17].flags & KO_SYL_WORD_SPLIT));
 
     v.n = 0;
     CHECK_EQ(ko_num_native_attr(20, &v), 0);
