@@ -3520,6 +3520,23 @@ done:
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
+struct word_slots {
+    uint32_t size, first, first_len, second, second_len, coded;
+};
+
+static bool word_layout(const uint8_t *src, size_t length, struct word_slots *s)
+{
+    if (length < 8u + WORD_TRAILER)
+        return false;
+    const uint8_t *t = src + length - WORD_TRAILER;
+    *s = (struct word_slots){ fl_rd32(t), fl_rd32(t + 4), fl_rd32(t + 8),
+                              fl_rd32(t + 12), fl_rd32(t + 16), fl_rd32(t + 20) };
+    return s->size <= length - WORD_TRAILER && s->first >= 8 &&
+           fl_rd32(src + 4) <= (s->first - 8) / 9 && s->first <= s->second &&
+           s->first_len <= s->second - s->first && s->second <= s->size &&
+           s->second_len <= s->size - s->second && s->coded <= s->second_len;
+}
+
 /* Restore shared spellings when the first dictionary is requested.
    Decode the first column into its reserved space. The compressed
    bytes in the second slot are then free for the edited spelling. */
@@ -3528,14 +3545,11 @@ static int restore_words(uint8_t *src, size_t *length, uint8_t *pool, size_t fir
 {
     if (*length < 4 || memcmp(src, CLARUS_PK_WORD_MAGIC, 4))
         return CLARUS_E_OK;
-    if (*length < 8u + WORD_TRAILER)
+    struct word_slots s;
+    if (!word_layout(src, *length, &s))
         return CLARUS_E_DATA;
     size_t end = *length - WORD_TRAILER;
-    const uint8_t *t = src + end;
-    size_t size = fl_rd32(t), a = fl_rd32(t + 4), n = fl_rd32(t + 8);
-    size_t b = fl_rd32(t + 12), m = fl_rd32(t + 16), coded = fl_rd32(t + 20);
-    if (size > end || a < 8 || a > b || n > b - a || b > size || m > size - b || coded > m)
-        return CLARUS_E_DATA;
+    size_t a = s.first, n = s.first_len, b = s.second, m = s.second_len;
     /* Only the current range is private. Borrow the largest requested
        section within it, keeping a deferred sibling's pages untouched. */
     void *work = NULL;
@@ -3550,10 +3564,10 @@ static int restore_words(uint8_t *src, size_t *length, uint8_t *pool, size_t fir
             }
         }
     }
-    int rc = clarus_words_decode(src + a, n, src + b, coded, work, capacity);
+    int rc = clarus_words_decode(src + a, n, src + b, s.coded, work, capacity);
     if (rc != CLARUS_E_OK)
         return rc;
-    for (size_t pos = size; pos < end;) {
+    for (size_t pos = s.size; pos < end;) {
         uint32_t keep, drop, add;
         if (!fl_rd_uleb(src, end, &pos, &keep) || keep > n || keep > m ||
             !fl_rd_uleb(src, end, &pos, &drop) || drop > n - keep ||
@@ -3571,7 +3585,7 @@ static int restore_words(uint8_t *src, size_t *length, uint8_t *pool, size_t fir
         return CLARUS_E_DATA;
     memcpy(src + b, src + a, n);
     memcpy(src, CLARUS_PK_FILT_MAGIC, 4);
-    *length = size;
+    *length = s.size;
     return CLARUS_E_OK;
 }
 
@@ -3689,7 +3703,22 @@ static bool defer_stream(clarus_pk_pending **pending, const clarus_pack *wanted,
         clarus_pk_pending *p = malloc((size_t)bytes);
         if (p) {
             *p = (clarus_pk_pending){ *pending, stream, dst, off, size, len, raw, codec, source };
-            memcpy(p->prefix, prefix, len);
+            if (codec == CLARUS_PK_CODEC_LEX_PAIR) {
+                /* Leave both output slots untouched except for the
+                   compressed spellings. restore_words fills them
+                   completely before parsing the inner directory. */
+                struct word_slots s;
+                if (!word_layout(prefix, len, &s)) {
+                    free(p);
+                    return false;
+                }
+                size_t mid = s.first + s.first_len, tail = s.second + s.second_len;
+                memcpy(p->prefix, prefix, s.first);
+                memcpy(p->prefix + mid, prefix + mid, s.second + s.coded - mid);
+                memcpy(p->prefix + tail, prefix + tail, len - tail);
+            } else {
+                memcpy(p->prefix, prefix, len);
+            }
             if (extra) {
                 memcpy(p->prefix + len, stream, extra);
                 p->stream = p->prefix + len;

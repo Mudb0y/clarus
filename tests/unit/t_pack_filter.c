@@ -3172,7 +3172,17 @@ static void test_resident_lex(void)
     CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_DATA);
     CHECK(pending == NULL);
     record[8] = CLARUS_PK_CODEC_LEX_SHORT;
+    /* A reserved slot cannot cover the inner directory. */
+    put32(t + 4, WORD_PAIR_HEADER - 1);
+    CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_DATA);
+    CHECK(pending == NULL);
+    put32(t + 4, A);
     put32(t + 20, 2 * WORDS + 1);
+    CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_DATA);
+    CHECK(pending == NULL);
+    /* A valid layout can still contain a truncated spelling stream.
+       The deferred reader must reject it when the dictionary opens. */
+    put32(t + 20, sizeof coded - 1);
     CHECK_EQ(clarus_pk_expand(family, sizeof family, NULL, 0, pool, sizeof pool, &wanted, &pending), CLARUS_E_OK);
     entry = (clarus_pk_dirent){ .offset = 8, .size = RAW };
     CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_DATA);
