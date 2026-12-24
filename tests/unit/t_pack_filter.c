@@ -1003,7 +1003,7 @@ static void test_guard_discount(void)
 {
     /* 256 simultaneously open copies of the final short opcode. A
        repeat stays possible, including over eight count periods.
-       The final close restores the whole mass exactly once. */
+       The run of answers closes all 256 guards in turn. */
     uint8_t encoded[] = {
         0xA0, 0x00, 0x9A, 0x13, 0xFE, 0x92, 0x81, 0x3B, 0x31, 0xD6, 0x36, 0xD1,
         0x2D, 0x45, 0xF5, 0x6F, 0x85, 0xA4, 0xCB, 0xA9, 0xAE, 0x22, 0x28, 0x5D,
@@ -1137,6 +1137,38 @@ static void test_discount_overlap(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
     for (unsigned i = 0; i < streams.nodes; i++)
         CHECK_EQ((shape[i / 8] >> (7 - i % 8)) & 1u, i % 257 >= 128);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], 152);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], 0);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+}
+
+static void test_guard_resume(void)
+{
+    /* Descend through the first side of the root and the second side
+       of each intervening guard. After the two answers at depth 256
+       the next test belongs to the root's second side. One further
+       pair starts a new root, with all discounts cleared. */
+    static const uint8_t encoded[] = {
+        0xA1, 0x01, 0x51, 0x01, 0x00, 0x13, 0xC0, 0xC3, 0xB3, 0xC1, 0x34, 0x0F,
+        0xA8, 0xDA, 0xDE, 0xBA, 0xCA, 0xF6, 0x80, 0xE9, 0x4D, 0xC9, 0x53, 0x1C,
+        0xF1, 0xF2, 0xAF, 0xF1, 0x9A, 0x74, 0xC9, 0x60, 0xFF, 0x38, 0x35, 0xC6,
+        0x5D, 0x0F, 0x7C
+    };
+    uint8_t shape[65], op[258], leaf[260];
+    clarus_tree_streams streams = {
+        .nodes = 518, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK_EQ(shape[0], 0x2A);
+    for (unsigned i = 1; i < 63; i++)
+        CHECK_EQ(shape[i], 0xAA);
+    CHECK_EQ(shape[63], 0xAB);
+    CHECK_EQ(shape[64], 0x6C);
     for (unsigned i = 0; i < sizeof op; i++)
         CHECK_EQ(op[i], 152);
     for (unsigned i = 0; i < sizeof leaf; i++)
@@ -3459,6 +3491,7 @@ int main(void)
     test_guard_limits();
     test_outer_guards();
     test_discount_overlap();
+    test_guard_resume();
     test_relative_thresholds();
     test_masks_in_scope();
     test_wide_mask();

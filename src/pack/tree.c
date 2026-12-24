@@ -120,6 +120,15 @@ typedef struct shape_history {
     counts group[8][256];
 } shape_history;
 
+/* Resume at the nearest enclosing guard whose second side is pending.
+   The deepest guard can refer back at most to depth 255. */
+typedef struct guard_frame {
+    uint8_t op, resume;
+} guard_frame;
+_Static_assert(DEPTH - 1 <= UINT8_MAX, "saved guard depth must fit in a byte");
+
+enum { ANCESTORS = 3 };
+
 typedef struct prediction {
     int16_t split[64 * 64];
     counts next[2][64 * 64];
@@ -169,9 +178,16 @@ typedef struct prediction {
     } answers;
     counts delta[256][32];
     counts change[32];              /* literal or signed step number */
-    uint8_t parent[DEPTH];
+    /* A missing ancestor contributes opcode zero. Leave three empty
+       frames before the first guard for the shape contexts. */
+    guard_frame path[ANCESTORS + DEPTH];
     uint8_t recent[RECENT][5];      /* longest CLM leaf is five bytes */
 } prediction;
+
+static inline unsigned ancestor_op(const prediction *p, unsigned depth, unsigned distance)
+{
+    return p->path[ANCESTORS + depth - distance].op;
+}
 
 _Static_assert(sizeof(((prediction *)0)->test.compact) <= sizeof(((prediction *)0)->test.wide),
                "parent ranks must fit in the opcode workspace");
@@ -589,7 +605,7 @@ static inline void update_weights(int16_t *w, int a, int b, int c, int balance, 
 static uint8_t outer_bits(coder *c, prediction *p, unsigned parent_id, unsigned depth, unsigned value)
 {
     guard_history *g = &p->extra.short_op.history;
-    unsigned outer = depth > 1 ? p->parent[depth - 2] : 0;
+    unsigned outer = ancestor_op(p, depth, 2);
     uint8_t *group = g->group[depth >> 3], *side = p->test.compact.side[parent_id];
     uint8_t *grand = p->test.compact.grand[outer >> 1];
     unsigned prefix = 1;
@@ -1221,7 +1237,7 @@ static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
             return false;
         uint64_t allowed = UINT64_MAX;
         for (unsigned i = 0; i < pos; i++) {
-            unsigned parent = p->parent[i];
+            unsigned parent = p->path[ANCESTORS + i].op;
             unsigned tag = parent & 127u;
             uint64_t mask;
             if (tag < 8 && m->feature[i] == feature) {
@@ -1263,7 +1279,7 @@ static bool threshold(coder *c, prediction *p, clarus_tree_streams *s,
     bool upper = false;
 
     for (unsigned i = pos; i-- > 0;) {
-        unsigned op = p->parent[i];
+        unsigned op = p->path[ANCESTORS + i].op;
         if (((op & 127u) >> (s->dense ? 3 : 5)) == 1 && m->feature[i] == feature) {
             group += 64;
             bound = (uint32_t)m->bits[i];
@@ -1341,8 +1357,8 @@ static unsigned shape_bit(coder *c, prediction *p, unsigned depth, unsigned hist
     const int16_t *odds = p->split + ODDS_BASE;
     counts *recent = &p->shape[history], *level = &h->levels[depth];
     counts *first = &h->nearest[0][parent];
-    counts *second = &h->nearest[1][depth > 1 ? p->parent[depth - 2] : 0];
-    counts *third = &h->nearest[2][depth > 2 ? p->parent[depth - 3] : 0];
+    counts *second = &h->nearest[1][ancestor_op(p, depth, 2)];
+    counts *third = &h->nearest[2][ancestor_op(p, depth, 3)];
     counts *group = &h->group[depth < 28 ? depth >> 2 : 7][parent];
     int score = 7 * odds[*recent] + 6 * (odds[*first] + odds[*second]) +
                 4 * (odds[*third] + odds[*level] + odds[*group] - 3 * odds[h->overall]);
@@ -1359,11 +1375,13 @@ static unsigned shape_bit(coder *c, prediction *p, unsigned depth, unsigned hist
     return end;
 }
 
-/* Bit 7 of a saved opcode marks a pending second child. After a leaf,
-   pop finished tests and move to the next pending child (or next root). */
+/* Bit 7 distinguishes the first side of a guard from the second. Link
+   the pending sides by depth so one answer can close any number of
+   guards. Frame zero also resumes at zero for successive roots. */
 static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 {
-    unsigned depth = 0, last = 0, run = 0;
+    guard_frame *stack = p->path + ANCESTORS - 1;
+    unsigned depth = 0, pending = 0, last = 0, run = 0;
     uint8_t history = 0;
 
     if (s->size[TREE_SHAPE] != s->nodes / 8u + (s->nodes % 8u != 0))
@@ -1391,7 +1409,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
     for (uint32_t i = 0; i < s->nodes; i++) {
         uint8_t *byte = s->data[TREE_SHAPE] + i / 8u;
         unsigned shift = 7u - i % 8u;
-        unsigned parent = depth ? p->parent[depth - 1] : 0;
+        unsigned parent = stack[depth].op;
         unsigned value = (*byte >> shift) & 1u, end;
 
         if (c->shape_context) {
@@ -1402,7 +1420,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             /* Combine the nearest guard with the surrounding condition.
                The saved high bit distinguishes the two sides of each. */
             if (c->by_depth)
-                prior = &p->ending[depth > 1 ? p->parent[depth - 2] : 0];
+                prior = &p->ending[ancestor_op(p, depth, 2)];
             unsigned weight = c->by_depth ? 24u : c->compact ? 8u : 4u;
             end = bit(c, &p->shape[history], local, prior, weight, 16u, value);
         }
@@ -1418,15 +1436,16 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             unsigned span = c->longer && depth ? (i - p->answers.longer.start[depth - 1]) / 2u : 0;
             if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++, span))
                 return false;
-            while (depth && !(p->parent[depth - 1] & 128u))
-                depth--;
-            if (depth)
-                p->parent[depth - 1] &= 127u;
-            if (c->discount)
-                restore_guards(&p->extra.short_op.history, depth);
+            depth = pending;
+            stack[depth].op &= 127u;
+            pending = stack[depth].resume;
         } else {
             uint8_t op, feat, arg;
 
+            /* Only opcodes use the discounts. Restore once after the
+               whole run of answers, before applying the next limits. */
+            if (run && c->discount)
+                restore_guards(&p->extra.short_op.history, depth);
             if (depth && c->constrained)
                 apply_limits(p, parent);
             if (depth == DEPTH || !opcode(c, p, s, parent, depth, &op))
@@ -1441,7 +1460,10 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             }
             if (c->longer)
                 p->answers.longer.start[depth] = i;
-            p->parent[depth++] = op;
+            depth++;
+            stack[depth].op = op;
+            stack[depth].resume = (uint8_t)pending;
+            pending = depth;
             unsigned shift_op = s->dense ? 3u : 5u;
             unsigned type = (op - 128u) >> shift_op;
 
