@@ -303,3 +303,44 @@ int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
 {
     return clarus_lzma_decode_ex(src, src_len, dst, dst_len, LZ_LC, LZ_PB);
 }
+
+static uint32_t read_size(const uint8_t *p)
+{
+    uint32_t size;
+    memcpy(&size, p, sizeof size);
+    return size;
+}
+
+int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                     uint8_t properties)
+{
+    unsigned lc = properties & 15u, pb = (properties & ~CLARUS_LZ_LITERALS) >> 4;
+    if (!(properties & CLARUS_LZ_LITERALS))
+        return clarus_lzma_decode_ex(src, src_len, dst, dst_len, lc, pb);
+    if (!src || !dst || src_len < 8)
+        return CLARUS_E_DATA;
+    size_t gap = read_size(src), start = read_size(src + 4);
+    if (!gap || gap >= dst_len || start < 8 || start >= src_len || gap > start - 8)
+        return CLARUS_E_DATA;
+
+    /* Expand at the end of the destination. Each insertion closes
+       the gap by its own length. The last tail is already in place. */
+    int rc = clarus_lzma_decode_ex(src + start, src_len - start, dst + gap, dst_len - gap, lc, pb);
+    if (rc != CLARUS_E_OK)
+        return rc;
+    size_t out = 0, pos = 8;
+    while (pos < start) {
+        if (start - pos < 8)
+            return CLARUS_E_DATA;
+        size_t off = read_size(src + pos), len = read_size(src + pos + 4);
+        pos += 8;
+        if (off < out || off > dst_len - gap || !len || len > gap || len > start - pos)
+            return CLARUS_E_DATA;
+        memmove(dst + out, dst + out + gap, off - out);
+        memcpy(dst + off, src + pos, len);
+        gap -= len;
+        pos += len;
+        out = off + len;
+    }
+    return gap ? CLARUS_E_DATA : CLARUS_E_OK;
+}

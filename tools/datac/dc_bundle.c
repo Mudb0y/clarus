@@ -42,7 +42,7 @@ typedef struct fam_chunk {
     size_t   comp_size; /* 0 if stored uncompressed */
     size_t   tree_size; /* rANS suffix, outside LZMA1 */
     size_t   weight_size; /* part of tree_size used by spelling weights */
-    uint8_t  lzma_prop; /* packed (pb << 4) | lc */
+    uint8_t  lzma_prop; /* flags | (pb << 4) | lc */
 } fam_chunk;
 
 static bool tag_ok(const char *s, size_t n)
@@ -116,6 +116,79 @@ static int cmp_program_ref(const void *pa, const void *pb)
     if (ma != mb)
         return ma ? 1 : -1;
     return cmp_sec_ref(pa, pb);
+}
+
+/* An entropy-coded dictionary column can expand if it is compressed
+   again. Look for long runs of nearly uniform blocks. A block of 512
+   independent uniform bytes has 511 equal pairs on average. This
+   estimate only selects candidates for a full compression trial. */
+enum { LITERAL_BLOCK = 512, LITERAL_RUN = 32 * LITERAL_BLOCK };
+
+static bool literal_block(const uint8_t *data)
+{
+    uint16_t frequency[256] = { 0 };
+    unsigned pairs = 0;
+    for (unsigned i = 0; i < LITERAL_BLOCK; i++)
+        pairs += frequency[data[i]]++;
+    return pairs <= 608;
+}
+
+static bool try_literals(const uint8_t *data, size_t size, uint8_t properties,
+                         uint8_t **comp, size_t *comp_len)
+{
+    if (size < LITERAL_RUN || size > UINT32_MAX || *comp_len <= LITERAL_RUN || *comp_len > UINT32_MAX)
+        return false;
+
+    uint8_t *trial = NULL, *plain = NULL, *packed = NULL;
+    size_t start = 8, gap = 0, tail = 0;
+    bool ok = false;
+    for (size_t pos = 0; size - pos >= LITERAL_BLOCK;) {
+        size_t off = pos;
+        while (size - pos >= LITERAL_BLOCK && literal_block(data + pos))
+            pos += LITERAL_BLOCK;
+        size_t len = pos - off;
+        if (len >= LITERAL_RUN) {
+            if (*comp_len - start < 8 || len >= *comp_len - start - 8)
+                goto done;
+            if (!trial) {
+                trial = dc_grow(NULL, *comp_len);
+                plain = dc_grow(NULL, size);
+            }
+            memcpy(plain + tail - gap, data + tail, off - tail);
+            uint32_t run[2] = { (uint32_t)off, (uint32_t)len };
+            memcpy(trial + start, run, sizeof run);
+            memcpy(trial + start + 8, data + off, len);
+            start += 8 + len;
+            gap += len;
+            tail = pos;
+        }
+        if (size - pos < LITERAL_BLOCK)
+            break;
+        pos += LITERAL_BLOCK;
+    }
+    if (!trial || gap == size)
+        goto done;
+    memcpy(plain + tail - gap, data + tail, size - tail);
+    size_t bytes;
+    if (dc_lzma_encode_ex(plain, size - gap, properties & 15u, properties >> 4, &packed, &bytes) ||
+        bytes >= *comp_len - start)
+        goto done;
+    uint32_t header[2] = { (uint32_t)gap, (uint32_t)start };
+    memcpy(trial, header, sizeof header);
+    memcpy(trial + start, packed, bytes);
+    if (clarus_lz_unpack(trial, start + bytes, plain, size, properties | CLARUS_LZ_LITERALS) ||
+        memcmp(plain, data, size))
+        goto done;
+    free(*comp);
+    *comp = trial;
+    *comp_len = start + bytes;
+    trial = NULL;
+    ok = true;
+done:
+    free(plain);
+    free(packed);
+    free(trial);
+    return ok;
 }
 
 static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks,
@@ -291,6 +364,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
         unsigned lc = filt != NULL ? 2u : 3u;
         unsigned pb = filt != NULL ? 0u : 2u;
+        uint8_t properties = (uint8_t)((pb << 4) | lc);
 
         if (dc_lzma_encode_ex(in_buf, in_len, lc, pb, &comp, &comp_len) != 0) {
             fprintf(stderr, "clarus-datac: LZMA1 compression failed for family '%s'\n", fc->fam);
@@ -304,7 +378,10 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             size_t restored = filt_len;
 
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_E_OK ||
+            int drc = clarus_lz_unpack(comp, comp_len, dtmp, filt_len, properties);
+            if (drc == CLARUS_E_OK && try_literals(dtmp, filt_len, properties, &comp, &comp_len))
+                properties |= CLARUS_LZ_LITERALS;
+            if (drc != CLARUS_E_OK ||
                 clarus_pk_restore_words(dtmp, &restored) != CLARUS_E_OK ||
                 clarus_pk_unfilter_split(dtmp, restored, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
@@ -343,7 +420,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             fc->tree_size = tree_len;
             fc->weight_size = weight_len;
             fc->filt_size = filt_len;
-            fc->lzma_prop = (uint8_t)((pb << 4) | lc);
+            fc->lzma_prop = properties;
         } else {
             free(comp);
         }

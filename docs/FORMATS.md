@@ -213,11 +213,30 @@ Families with a segment VM program place source manifests last in the
 shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.
 
-Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded
+Each compressed family contains a compressed prefix followed by `tree_size` bytes of coded
 instructions, masks and optional spelling weights. Both count towards `comp_size`.
-The LZMA1 stream expands to `filt_size` bytes of `CF01` or `CF02`.
-A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
+The prefix expands to `filt_size` bytes of `CF01` or `CF02`.
+A zero `filt_size` means that the prefix directly yields the original pool. A zero `comp_size`
 means that the pool is stored verbatim.
+
+The low nibble of `lzma_prop` gives the literal context width `lc`.
+Bits 4 and 5 give the position width `pb`. With both high flags
+clear, the prefix is a raw LZMA1 stream.
+
+Bit 6 stores runs of bytes outside the compressed stream. The prefix
+starts with two u32le fields giving the total number of literal bytes
+and the offset of the compressed stream from the start of the prefix.
+Between this header and the stream, each run has a u32le offset in
+the reconstructed output, a positive u32le length and that many
+literal bytes. Runs are ordered and disjoint. They must fit the
+output and sum to the declared total, leaving a nonempty stream.
+The loader expands the stream at the end of the destination buffer.
+It moves each intervening span left and copies in the next run.
+This needs no second buffer.
+
+The compiler tries this layout on long stretches of nearly uniform
+bytes such as entropy-coded dictionary columns. It keeps the result
+only when the complete prefix shrinks and the decoded bytes match.
 
 On first use the runtime reserves the whole eight-byte-aligned pool
 and expands the shared LZMA1 stream. A locale such as `en-US` needs

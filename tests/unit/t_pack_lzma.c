@@ -52,6 +52,41 @@ static uint32_t rnd(void)
     return rng_s >> 8;
 }
 
+static void test_literal_runs(void)
+{
+    /* Insert data before, inside and after the independent lc=0,
+       pb=1 fixture below. The middle copy overlaps its source. */
+    static const uint8_t encoded[] = {
+        5,0,0,0, 37,0,0,0,
+        0,0,0,0, 1,0,0,0, 0xab,
+        7,0,0,0, 3,0,0,0, 0xde,0xf0,0x12,
+        18,0,0,0, 1,0,0,0, 0x56,
+        0x00, 0x7f, 0x9f, 0x3c, 0x0e, 0xf5, 0xdd, 0x51, 0x0e, 0xe5, 0x81, 0x9a,
+        0x47, 0x6e, 0x38, 0x69, 0x09, 0x6c, 0xff, 0xff, 0x6a, 0xe4, 0x00, 0x00,
+    };
+    static const uint8_t expected[] = {
+        0xab, 0xff, 0x81, 0x01, 0x00, 0x8e, 0x70, 0xde, 0xf0, 0x12,
+        0x98, 0xec, 0xff, 0x9a, 0x8e, 0x70, 0x98, 0xed, 0x56
+    };
+    static const uint8_t damage[][2] = {
+        { 0, 0 }, { 0, 4 }, { 0, 6 }, { 0, 19 },    /* total */
+        { 4, 7 }, { 4, 36 }, { 4, 255 },             /* stream offset */
+        { 12, 0 }, { 12, 6 }, { 17, 0 },             /* length and overlap */
+        { 28, 19 }, { 31, 255 }, { 32, 2 }           /* last offset and length */
+    };
+    unsigned mode = CLARUS_LZ_LITERALS | 0x10;
+    uint8_t got[sizeof expected], bad[sizeof encoded];
+    CHECK_EQ(clarus_lz_unpack(encoded, sizeof encoded, got, sizeof got, mode), CLARUS_E_OK);
+    CHECK(memcmp(got, expected, sizeof expected) == 0);
+    for (size_t cut = 0; cut < 42; cut++)
+        CHECK_EQ(clarus_lz_unpack(encoded, cut, got, sizeof got, mode), CLARUS_E_DATA);
+    for (size_t i = 0; i < CLARUS_COUNT(damage); i++) {
+        memcpy(bad, encoded, sizeof bad);
+        bad[damage[i][0]] = damage[i][1];
+        CHECK_EQ(clarus_lz_unpack(bad, sizeof bad, got, sizeof got, mode), CLARUS_E_DATA);
+    }
+}
+
 int main(void)
 {
     uint8_t want_hello[268], got_hello[268];
@@ -107,6 +142,7 @@ int main(void)
         CHECK_EQ(clarus_lzma_decode_ex(encoded, 5, got, sizeof got, 0, 1), CLARUS_E_DATA);
     }
 
+    test_literal_runs();
     memset(got_rle, 0, sizeof got_rle);
     CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_E_OK);
     CHECK(memcmp(got_rle, want_rle, sizeof want_rle) == 0);

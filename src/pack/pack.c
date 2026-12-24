@@ -115,8 +115,7 @@ static int resolve_chunk(uint32_t cid, const clarus_pack *wanted, const uint8_t 
                 return CLARUS_E_NOMEM;
             }
             size_t prefix = ch->comp_size - ch->tree_size;
-            drc = clarus_lzma_decode_ex(ch->data, prefix, tmp, ch->filt_size,
-                                        ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
+            drc = clarus_lz_unpack(ch->data, prefix, tmp, ch->filt_size, ch->lzma_prop);
             size_t length = ch->filt_size;
             if (drc == CLARUS_E_OK)
                 drc = clarus_pk_restore_words_in(tmp, &length, buf, ch->raw_size, wanted);
@@ -130,8 +129,8 @@ static int resolve_chunk(uint32_t cid, const clarus_pack *wanted, const uint8_t 
                 clarus_mutex_unlock(&pk_cache_lock);
                 return drc;
             }
-        } else if (clarus_lzma_decode_ex(ch->data, ch->comp_size, buf, ch->raw_size,
-                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4) != CLARUS_E_OK) {
+        } else if (clarus_lz_unpack(ch->data, ch->comp_size, buf, ch->raw_size,
+                                    ch->lzma_prop) != CLARUS_E_OK) {
             free(buf);
             clarus_mutex_unlock(&pk_cache_lock);
             return CLARUS_E_DATA;

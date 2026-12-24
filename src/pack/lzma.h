@@ -22,4 +22,10 @@ int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
 int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
                           unsigned lc, unsigned pb);
 
+/* Embedded chunks store lc in the low nibble, pb in bits 4 and 5.
+   A chunk can set aside runs of already coded data. */
+enum { CLARUS_LZ_LITERALS = 0x40 };
+int clarus_lz_unpack(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                     uint8_t properties);
+
 #endif /* CLARUS_PACK_LZMA_H */
