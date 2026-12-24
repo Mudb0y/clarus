@@ -99,8 +99,11 @@ int32_t clarus_synth_lin(int32_t d)
     if (d <= 0)
         return 0;
     t = clarus_sdiv64((int64_t)299 * d, 90);
-    if (t > 400)
-        t = 400;
+    /* A frication gain adds two levels, AF and the bypass's or the formant's own: 124 to 132 dB
+       for a male voice's th, f and k bursts. A cap of 400 (120 dB) cut those by up to 12 dB, and
+       the th lost its rise before the next sound. 540 (162 dB) keeps every gain within 16 bits. */
+    if (t > 540)
+        t = 540;
     return (int32_t)(((int64_t)clarus_synth_pow2_20[clarus_smod64(t, 20)] << (clarus_sdiv64(t, 20) + 1)) >> 15);
 }
 

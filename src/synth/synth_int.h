@@ -43,7 +43,7 @@ int32_t clarus_synth_q(int32_t c, int32_t x);
 /* QDIV(n, d): n / d as Q15, rounded half away from zero, saturating at +-32767. */
 int32_t clarus_synth_qdiv(int32_t n, int32_t d);
 
-/* LIN(d): decibels to linear amplitude; 0 for d <= 0, 2^20 for d >= 121. */
+/* LIN(d): decibels to linear amplitude; 0 for d <= 0, 2^27 for d >= 163. */
 int32_t clarus_synth_lin(int32_t d);
 
 /* ---- LCG noise generators -------------------------------------------------------------------- */

@@ -219,8 +219,8 @@ static int32_t lin_db(int32_t d)
     if (d <= 0)
         return 0;
     t = clarus_sdiv64((int64_t)299 * d, 90);
-    if (t > 400)
-        t = 400;
+    if (t > 540)                                    /* synth.c's cap: 162 dB */
+        t = 540;
     return (int32_t)(((int64_t)clarus_wide_pow2_20[clarus_smod64(t, 20)] << (clarus_sdiv64(t, 20) + 1)) >> 15);
 }
 
