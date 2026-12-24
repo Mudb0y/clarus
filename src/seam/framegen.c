@@ -88,7 +88,7 @@ static int emit(clarus_framegen *g, const clarus_setup *su, clarus_fg_what what,
  * which is what the synthesiser is configured for. A frame that would run past h has its period
  * field set to t + q - h. p is unchanged. *last receives the last emitted frame time, or -1.
  */
-static int frames_until(clarus_framegen *g, const clarus_tracks *tr, clarus_ms h, int32_t q,
+static int frames_until(clarus_framegen *g, clarus_tracks *tr, clarus_ms h, int32_t q,
                         const int32_t *konst, clarus_ms *last)
 {
     int32_t frame[CLARUS_FRAME_N];
@@ -97,8 +97,7 @@ static int frames_until(clarus_framegen *g, const clarus_tracks *tr, clarus_ms h
     for (int64_t t = g->p; t < h; t += q) {
         for (int pos = 0; pos < CLARUS_FRAME_N; pos++)
             frame[pos] = konst[pos];
-        for (int k = 0; k < CLARUS_TRACK_N; k++)
-            frame[clarus_track_pos[k]] = clarus_track_value(tr, k, (clarus_ms)t);
+        clarus_tracks_frame(tr, (clarus_ms)t, frame);
 #if CLARUS_SEAM_PLANT == 4
         frame[CLARUS_P_UI] = t + q > h ? (int32_t)(h - t) : q;
 #else

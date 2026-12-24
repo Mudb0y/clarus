@@ -3,8 +3,8 @@
  * (contract in seam/track.h).
  *
  * Instance-lifetime storage: lists double on growth and retain capacity across resets so normal
- * runs incur no per-frame or per-sample allocation. Ordered lists use bisection; lists disordered
- * by hold points fall back to a linear scan from the start.
+ * runs incur no per-frame or per-sample allocation. Frames advance a cursor in each list.
+ * Random access uses bisection unless hold points left the list out of order.
  *
  * CLARUS_SEAM_PLANT: fault-injection switch (-DCLARUS_SEAM_PLANT=N) to verify seam tests catch faults:
  *   1  floor instead of trunc-toward-zero interpolation;
@@ -24,16 +24,18 @@ enum { CLARUS_TRACK_FIRST_CAP = 64 };  /* points a list has room for after its f
 
 typedef struct clarus_tlist {
     clarus_tpoint *p;
-    size_t      n, cap;
-    bool        written;    /* the front half has appended a point                              */
-    clarus_ms      wrote;      /* the time of the last point it appended                           */
-    clarus_ms      reach;      /* the greatest time among the entries                              */
-    bool        unordered;  /* an entry is earlier than the one before it                       */
+    size_t         n, cap;
+    size_t         cursor;  /* first candidate for the next frame, including points yet to be appended */
+    clarus_ms      wrote;   /* last explicit timestamp, or zero before the first append */
+    clarus_ms      reach;   /* greatest timestamp, including hold points */
 } clarus_tlist;
 
 struct clarus_tracks {
     clarus_tlist tr[CLARUS_TRACK_N];
+    clarus_ms sampled;
+    uint32_t unordered;     /* bit k marks an entry earlier than its predecessor on track k */
 };
+_Static_assert(CLARUS_TRACK_N <= 32, "track order mask");
 
 static bool track_ok(int track) { return track >= 0 && track < CLARUS_TRACK_N; }
 
@@ -61,16 +63,18 @@ void clarus_tracks_reset(clarus_tracks *t)
     for (int k = 0; k < CLARUS_TRACK_N; k++) {
         clarus_tlist *l = &t->tr[k];
         l->n = 0;
-        l->written = false;
+        l->cursor = 0;
         l->wrote = 0;
         l->reach = 0;
-        l->unordered = false;
     }
+    t->sampled = 0;
+    t->unordered = 0;
 }
 
 /* Puts (ms, value) at the end of a list, whatever stands there. */
-static int put(clarus_tlist *l, clarus_ms ms, int32_t value)
+static int put(clarus_tracks *t, int track, clarus_ms ms, int32_t value)
 {
+    clarus_tlist *l = &t->tr[track];
     if (l->n == l->cap) {
         size_t cap = l->cap != 0 ? l->cap * 2 : CLARUS_TRACK_FIRST_CAP;
         if (cap > SIZE_MAX / sizeof *l->p)
@@ -82,7 +86,7 @@ static int put(clarus_tlist *l, clarus_ms ms, int32_t value)
         l->cap = cap;
     }
     if (l->n > 0 && ms < l->p[l->n - 1].t)
-        l->unordered = true;
+        t->unordered |= UINT32_C(1) << track;
     if (l->n == 0 || ms > l->reach)
         l->reach = ms;
     l->p[l->n].t = ms;
@@ -106,13 +110,12 @@ int clarus_track_append(clarus_tracks *t, int track, clarus_ms ms, int32_t value
     if (l->n > 0 && ms < l->p[l->n - 1].t)
         return CLARUS_E_STATE;
 #endif
-    if (l->written && ms < l->wrote)
+    if (ms < l->wrote)
         return CLARUS_E_STATE;                 /* refuse before last explicitly appended point;
                                                points earlier than a hold point are allowed */
-    int rc = put(l, ms, value);
+    int rc = put(t, track, ms, value);
     if (rc != 0)
         return rc;
-    l->written = true;
     l->wrote = ms;
     return 0;
 }
@@ -121,7 +124,7 @@ int clarus_track_hold(clarus_tracks *t, int track, clarus_ms ms, int32_t value)
 {
     if (!args_ok(t, track, ms, value))
         return CLARUS_E_ARG;
-    return put(&t->tr[track], ms, value);
+    return put(t, track, ms, value);
 }
 
 bool clarus_track_covers(const clarus_tracks *t, int track, clarus_ms ms)
@@ -178,6 +181,8 @@ static int32_t value_at(const clarus_tpoint *p, size_t n, size_t i, clarus_ms t)
        difference of the values is formed in 64 bits here because this is also applied to lists
        whose values nobody range-checked. The result lies between the two values. */
     const clarus_tpoint *a = &p[i - 1], *b = &p[i];
+    if (a->v == b->v || t == b->t)
+        return b->v;
     int64_t num = ((int64_t)t - a->t) * ((int64_t)b->v - a->v);
     int64_t den = (int64_t)b->t - a->t;
     int64_t quot = clarus_sdiv64(num, den);
@@ -220,7 +225,7 @@ int32_t clarus_track_value(const clarus_tracks *t, int track, clarus_ms ms)
     const clarus_tlist *l = &t->tr[track];
     if (l->n == 0)
         return 0;
-    if (l->unordered)
+    if (t->unordered & (UINT32_C(1) << track))
         return clarus_points_value(l->p, l->n, ms);
 
     size_t lo = 0, hi = l->n;               /* the index wanted lies in [lo, hi] */
@@ -232,4 +237,21 @@ int32_t clarus_track_value(const clarus_tracks *t, int track, clarus_ms ms)
             lo = mid + 1;
     }
     return value_at(l->p, l->n, lo, ms);
+}
+
+/* Points before the cursor were strictly earlier than the previous
+   frame. They stay earlier as time advances, even if a hold pushed
+   the list out of order. Appends leave that prefix unchanged. */
+void clarus_tracks_frame(clarus_tracks *t, clarus_ms ms, int32_t *frame)
+{
+    bool rewind = ms < t->sampled;
+    t->sampled = ms;
+    for (int k = 0; k < CLARUS_TRACK_N; k++) {
+        clarus_tlist *l = &t->tr[k];
+        size_t i = rewind ? 0 : l->cursor;
+        while (i < l->n && !stops(l->p + i, ms))
+            i++;
+        l->cursor = i;
+        frame[clarus_track_pos[k]] = l->n ? value_at(l->p, l->n, i, ms) : 0;
+    }
 }

@@ -638,16 +638,41 @@ int main(void)
         CHECK_EQ(clarus_track_append(t, B, 13000, 105), 0);
         pts = clarus_track_points(t, B, &n);
         CHECK_EQ(n, 1003);
+        int32_t frame[CLARUS_FRAME_N] = { 0 };
         int same = 1;
-        for (clarus_ms ms = 0; ms <= 13100; ms += 7)
-            if (clarus_track_value(t, B, ms) != clarus_points_value(pts, n, ms))
+        for (clarus_ms ms = 0; ms <= 13100; ms += 7) {
+            clarus_tracks_frame(t, ms, frame);
+            int32_t want = clarus_points_value(pts, n, ms);
+            if (clarus_track_value(t, B, ms) != want || frame[clarus_track_pos[B]] != want)
                 same = 0;
+        }
         CHECK(same);
         CHECK_EQ(clarus_track_value(t, B, 12000), 999);            /* the hold point's own time     */
         CHECK_EQ(clarus_track_value(t, B, 12001), 55);             /* 5 + trunc(1001 * 100 / 2000)  */
+        /* Rewind into two equal timestamps and a hold. The next frame
+           at the same time must still take the first point. */
+        clarus_tracks_frame(t, 5, frame);
+        CHECK_EQ(frame[clarus_track_pos[A]], CLARUS_TRACK_VMIN);
+        clarus_tracks_frame(t, 5, frame);
+        CHECK_EQ(frame[clarus_track_pos[A]], CLARUS_TRACK_VMIN);
+        clarus_tracks_frame(t, 12000, frame);
+        CHECK_EQ(frame[clarus_track_pos[B]], 999);
+        clarus_tracks_frame(t, 12001, frame);
+        CHECK_EQ(frame[clarus_track_pos[B]], 55);
+
+        /* Append after exhausting the list. The old end becomes the
+           first candidate, so the new point can change the slope. */
+        clarus_tracks_frame(t, 14000, frame);
+        CHECK_EQ(frame[clarus_track_pos[B]], 105);
+        CHECK_EQ(clarus_track_append(t, B, 15000, 205), 0);
+        clarus_tracks_frame(t, 14000, frame);
+        CHECK_EQ(frame[clarus_track_pos[B]], 155);
         clarus_tracks_reset(t);
         CHECK_EQ(clarus_track_append(t, B, 3, 1), 0);              /* a reset forgets the order kept */
         CHECK_EQ(clarus_track_value(t, B, 99), 1);
+        clarus_tracks_frame(t, 15000, frame);
+        CHECK_EQ(frame[clarus_track_pos[A]], 0);
+        CHECK_EQ(frame[clarus_track_pos[B]], 1);
     }
 
     clarus_framegen_destroy(g);

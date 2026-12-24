@@ -16,4 +16,7 @@ int clarus_track_hold(clarus_tracks *t, int track, clarus_ms ms, int32_t value);
 /* True if some entry of the track has a timestamp >= ms (track covers ms). False if empty. */
 bool clarus_track_covers(const clarus_tracks *t, int track, clarus_ms ms);
 
+/* Fill the 28 driven positions, retaining a search cursor for each track. */
+void clarus_tracks_frame(clarus_tracks *t, clarus_ms ms, int32_t *frame);
+
 #endif /* CLARUS_TRACK_INT_H */
