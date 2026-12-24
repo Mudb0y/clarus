@@ -42,6 +42,31 @@ class Bench(unittest.TestCase):
         self.assertEqual(spoken, [2, 3] * 3)
         self.assertEqual(self.lib.clarus_engine_free.call_count, 3)
 
+    def test_listing_cost_and_first_pass_count_once(self):
+        self.lib.clarus_language_count.return_value = 2
+        self.lib.clarus_language_get.side_effect = [
+            c.pointer(Language(b"en-GB", voice_count=2)), c.pointer(Language(b"ja-JP", voice_count=1))]
+        self.lib.clarus_language_voice.return_value = 1
+        with patch.object(bench_speech, "load_library", return_value=self.lib), \
+             patch.object(bench_speech, "anonymous_kib", side_effect=[100, 105, 120, 132]), \
+             patch.object(bench_speech, "process_time_ns", side_effect=[
+                 ms * 1_000_000 for ms in (0, 2, 4, 7, 9, 14, 15, 23)]):
+            row = bench_speech.measure("build", ["ja-JP"], 2, list_voices=True)
+        self.assertEqual(row, (3, 4, 20, 32, 5, 10, 3, 2, 5))
+        self.assertEqual(self.lib.clarus_language_voice.call_count, 3)
+        self.assertEqual(list(self.tags.values()), [b"ja-JP"])
+        self.assertEqual(self.lib.clarus_engine_speak.call_count, 3)
+
+    def test_incomplete_listing_fails_before_open(self):
+        self.lib.clarus_language_count.return_value = 1
+        self.lib.clarus_language_get.return_value = c.pointer(Language(b"ja-JP", voice_count=1))
+        self.lib.clarus_language_voice.return_value = None
+        with self.assertRaisesRegex(RuntimeError, "missing voice 0 for ja-JP"):
+            bench_speech.visit_voices(self.lib, ["ja-JP"])
+        self.lib.clarus_language_voice.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "missing language en-GB"):
+            bench_speech.visit_voices(self.lib, ["en-GB"])
+
     def test_later_open_failed(self):
         create = self.lib.clarus_engine_new.side_effect
         self.lib.clarus_engine_new.side_effect = lambda tag, out: 1 if tag == b"ja-JP" else create(tag, out)
@@ -70,6 +95,15 @@ class Native(unittest.TestCase):
         header, row = subprocess.check_output(command + ["--together"], text=True).splitlines()
         self.assertIn("pass_ms", header)
         self.assertEqual(row.split("\t")[0], "es-MX,es-ES")
+        for flag in ("--startup", "--list-voices"):
+            header, row = subprocess.check_output(command + ["--together", flag], text=True).splitlines()
+            values = dict(zip(header.split("\t"), row.split("\t"), strict=True))
+            if flag == "--list-voices":
+                self.assertGreaterEqual(float(values["voices"]), 16)
+            else:
+                self.assertNotIn("list_ms", values)
+            total = sum(float(values.get(key, 0)) for key in ("first_ms", "init_ms", "list_ms"))
+            self.assertAlmostEqual(float(values["startup_ms"]), total, delta=0.003)
 
 
 if __name__ == "__main__":

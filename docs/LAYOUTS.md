@@ -133,6 +133,27 @@ File-backed pages and temporary peaks are outside these measurements.
 Every engine must report the requested locale, including the engine
 opened with `--after`.
 
+To time the first use of a voice, run both of these commands.
+
+```sh
+python3 -B tools/dev/bench_speech.py work/baseline zig-out --language en-US --startup
+python3 -B tools/dev/bench_speech.py work/baseline zig-out --language en-US --list-voices
+```
+
+`first_ms` measures the first complete sentence, or the first pass
+through all requested engines with `--together`. The second command
+also visits every built-in voice before opening the engines. It reports
+the number of voices, the CPU cost of that visit and the growth in
+anonymous memory after listing. The list includes every locale in the
+build, including those outside `--language`. The memory columns all
+use the same starting point, just before listing.
+
+`startup_ms` adds listing (if requested), opening and first speech in
+each process, excluding the memory measurements and any prior engine
+opened with `--after`. The median of these sums can differ from the
+sum of the individual medians. A library that opens packs while listing
+voices can spend very little time inside `clarus_engine_new` afterwards.
+
 ### Release measurements
 
 The 15-language Linux package at `242cf87` contains a **7,993,352-byte
@@ -331,7 +352,7 @@ measure the second opening separately. In both orders for each of
 English, Spanish, French and Mandarin, the sum of the two opening
 medians fell. In a separate five-process test of the Linux Speech
 Dispatcher package, the first `LIST VOICES` reply took a median
-1.49 seconds. The command opens all locales. A second request in
+1.49 seconds. That build opened all locales. A second request in
 the same process took 0.05 ms to start returning the same 120 voices.
 
 Replaying all 45 instruction streams on a single core also helped

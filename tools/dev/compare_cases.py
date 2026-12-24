@@ -84,8 +84,8 @@ def cases(tag):
 
 
 class Language(c.Structure):
-    # Only the first member is needed to detect locale fallback.
-    _fields_ = [("tag", c.c_char_p)]
+    _fields_ = [("tag", c.c_char_p), ("name", c.c_char_p), ("native_name", c.c_char_p),
+                ("voice_count", c.c_size_t)]
 
 
 class Event(c.Structure):
@@ -129,6 +129,10 @@ def library(path):
     lib.clarus_engine_set_param.argtypes = [ptr, number, c.c_int32]
     lib.clarus_engine_language.argtypes = [ptr]
     lib.clarus_engine_language.restype = c.POINTER(Language)
+    lib.clarus_language_count.argtypes = []
+    lib.clarus_language_count.restype = size
+    lib.clarus_language_get.argtypes = [size]
+    lib.clarus_language_get.restype = c.POINTER(Language)
     lib.clarus_language_voice.argtypes = [c.POINTER(Language), size]
     lib.clarus_language_voice.restype = ptr
     lib.clarus_engine_set_voice.argtypes = [ptr, ptr]
