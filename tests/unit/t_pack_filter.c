@@ -1378,6 +1378,38 @@ static void test_masks_in_scope(void)
     CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_DATA);
 }
 
+static void test_wide_mask(void)
+{
+    /* A zero width denotes the full 64 sounds. The first test limits
+       the next group (127) to the top bit. Group 1 uses all 64 bits. */
+    static const uint8_t guards[440] = { [0] = 8, [24] = 8, 1, 0, 0 };
+    static const uint8_t encoded[] = {
+        0xB1, 0x1D, 0x52, 0x01, 0x00, 0xA8, 0xBB, 0xC0, 0x8A, 0xFF, 0xB9, 0x78,
+        0xDC, 0x30, 0xC2, 0x03, 0x19, 0x55, 0x32, 0xDD, 0xE3
+    };
+    static const uint8_t expected[1024] = {
+        [7] = 128, [8] = 255, 255, 255, 255, 255, 255, 255, 255, [1023] = 128
+    };
+    uint8_t shape[1], op[2], in[2], leaf[3], masks[1025];
+    clarus_tree_streams streams = {
+        .nodes = 5, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, in, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, sizeof in, 0, 0, sizeof leaf },
+        .mask_count = 128, .mask_dst = masks, .guards = guards
+    };
+    memset(masks, 0xFF, sizeof masks);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(masks, expected, sizeof expected) == 0);
+    CHECK_EQ(masks[sizeof expected], 255);
+    CHECK_EQ(shape[0], 0x38);
+    CHECK_EQ(op[0], 128);
+    CHECK_EQ(op[1], 128);
+    CHECK_EQ(in[0], 0);
+    CHECK_EQ(in[1], 127);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+}
+
 static void test_popular_answers(void)
 {
     /* Populate both histories. Alternate two answers, then revisit the
@@ -3429,6 +3461,7 @@ int main(void)
     test_discount_overlap();
     test_relative_thresholds();
     test_masks_in_scope();
+    test_wide_mask();
     test_older_answers();
     test_popular_answers();
     test_parent_rank();

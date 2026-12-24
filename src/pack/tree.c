@@ -148,7 +148,13 @@ typedef struct prediction {
     union {
         counts right[128][128];
         struct {
-            counts group[DEPTH / 8][128];
+            /* Discounted streams keep their depth counts in history.
+               Reuse the space for the membership density at each
+               (positions visited, members seen) pair. */
+            union {
+                counts group[DEPTH / 8][128];
+                uint8_t density[64][64];
+            };
             guard_history history;
             operand_history operands;
         } short_op;
@@ -375,6 +381,15 @@ static prediction *new_model(coder *c)
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
+        if (c->discount) {
+            /* Give each bit value one initial observation. Bucket 7
+               collects all fractions greater than or equal to 7/12. */
+            for (unsigned n = 0; n < 64; n++)
+                for (unsigned ones = 0; ones <= n; ones++) {
+                    unsigned k = 12u * (ones + 1u) / (n + 2u);
+                    p->extra.short_op.density[n][ones] = (uint8_t)(k < 7 ? k : 7);
+                }
+        }
         c->model = p;
     }
     return p;
@@ -1129,6 +1144,21 @@ static void apply_limits(prediction *p, unsigned op)
         suppress_guard(g, limits->skip[j]);
 }
 
+/* Index of the first sound in a nonempty set. */
+static inline unsigned first_sound(uint64_t bits)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    return (unsigned)__builtin_ctzll(bits);
+#else
+    unsigned n = 0;
+    while (!(bits & 1u)) {
+        bits >>= 1;
+        n++;
+    }
+    return n;
+#endif
+}
+
 static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s, uint64_t allowed)
 {
     operand_history *m = &p->extra.short_op.operands;
@@ -1143,13 +1173,12 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
     unsigned active = 0;
     if (c->set_context)
         active = clarus_count_ones((uint32_t)bits) + clarus_count_ones((uint32_t)(bits >> 32));
-    for (unsigned j = 0; bits; j++, bits >>= 1) {
-        if (!(bits & 1u))
-            continue;
+    while (bits) {
+        unsigned j = first_sound(bits);
+        bits &= bits - 1;
         counts *base = m->column[j];
-        /* floor(12 * (ones + 1) / (n + 2)) with one prior observation
-           of each bit. Rounding up the reciprocal adds less than 1/65. */
-        unsigned density = (3u * (ones + 1u) * (p->reciprocal[n + 2] + 1u)) >> 17;
+        counts *density = base + 1 + p->extra.short_op.density[n][ones];
+        counts *recent = base + 9 + (history & 15u);
         /* A group with few members and few positions left is more
            likely to include this sound. Share those counts across
            positions in the 64 slots otherwise used as column priors. */
@@ -1159,9 +1188,9 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
             unsigned key = (history & 1u) * 32u + (ones < 3 ? ones : 3) * 8u + (left < 7 ? left : 7);
             prior = m->column[key];
         }
-        unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
-                         base + 9 + (history & 15u), prior, c->set_context ? 8 : 4,
-                         c->set_context ? 24 : 16, (unsigned)(mask >> j) & 1u);
+        unsigned value = (unsigned)(mask >> j) & 1u;
+        unsigned v = c->set_context ? bit(c, density, recent, prior, 8, 24, value)
+                                    : bit(c, density, recent, prior, 4, 16, value);
         if (c->src)
             mask |= (uint64_t)v << j;
         ones += v;
