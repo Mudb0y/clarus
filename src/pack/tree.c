@@ -20,10 +20,13 @@ enum {
     /* One bit predictor per byte prefix. High features share a
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
-    FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
+    /* The first 48 answer tags are complete values and never consult
+       a continuation count. Only the remaining tags need tail rows. */
+    SHORT_LEAVES = 48, FIRST = MORE + 3, TAIL = FIRST + 1,
+    CONTEXTS = TAIL + 128 - SHORT_LEAVES,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
     SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16, POPULAR = 32,
-    SMALL_LIMIT = 48 + (125 - 48) * 256
+    SMALL_LIMIT = SHORT_LEAVES + (125 - SHORT_LEAVES) * 256
 };
 
 /* Binary rANS with 12-bit frequencies. Keep the zero count and the
@@ -538,7 +541,7 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
 
 static unsigned leaf_size(uint8_t tag)
 {
-    return tag < 48 ? 1 : tag < 125 ? 2 : tag < 127 ? 3 : 5;
+    return tag < SHORT_LEAVES ? 1 : tag < 125 ? 2 : tag < 127 ? 3 : 5;
 }
 
 /* The one- and two-byte forms are canonical for [0, SMALL_LIMIT).
@@ -546,7 +549,7 @@ static unsigned leaf_size(uint8_t tag)
    A step on a record leaf refers to its index, not a physical quantity. */
 static int small_value(const uint8_t *v)
 {
-    return v[0] < 48 ? v[0] : 48 + (v[0] - 48) * 256 + v[1];
+    return v[0] < SHORT_LEAVES ? v[0] : SHORT_LEAVES + (v[0] - SHORT_LEAVES) * 256 + v[1];
 }
 
 static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned parent)
@@ -582,7 +585,7 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
             if (i >= c->nstep)
                 return false;
             int y = x + ((code & 1u) ? -(int)c->step[i] : (int)c->step[i]);
-            unsigned n = y < 48 ? 1u : 2u;
+            unsigned n = y < SHORT_LEAVES ? 1u : 2u;
 
             if (y < 0 || y >= SMALL_LIMIT || n > s->size[TREE_LEAF])
                 return false;
@@ -592,8 +595,8 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
                 if (n == 1) {
                     v[0] = (uint8_t)y;
                 } else {
-                    v[0] = (uint8_t)(48 + ((y - 48) >> 8));
-                    v[1] = (uint8_t)(y - 48);
+                    v[0] = (uint8_t)(SHORT_LEAVES + ((y - SHORT_LEAVES) >> 8));
+                    v[1] = (uint8_t)(y - SHORT_LEAVES);
                 }
             }
             s->data[TREE_LEAF] += n;
@@ -605,7 +608,8 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
     if (!field(c, p->byte[FIRST], NULL, s, TREE_LEAF, &tag) || tag >= 128)
         return false;
     for (unsigned j = 1; j < leaf_size(tag); j++)
-        if (!field(c, p->byte[TAIL + tag], c->compact ? p->literal : NULL, s, TREE_LEAF, &unused))
+        if (!field(c, p->byte[TAIL + tag - SHORT_LEAVES], c->compact ? p->literal : NULL,
+                   s, TREE_LEAF, &unused))
             return false;
     return true;
 }
