@@ -1106,13 +1106,12 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
     m->index++;
     if (allowed != UINT64_MAX && bit(c, &m->exception, NULL, NULL, 0, 0, (mask & ~allowed) != 0))
         allowed = UINT64_MAX;
+    uint64_t bits = allowed & (UINT64_MAX >> (64 - m->width));
     unsigned active = 0;
-    if (c->set_context) {
-        uint64_t bits = allowed & (UINT64_MAX >> (64 - m->width));
+    if (c->set_context)
         active = clarus_count_ones((uint32_t)bits) + clarus_count_ones((uint32_t)(bits >> 32));
-    }
-    for (unsigned j = 0; j < m->width; j++) {
-        if (!((allowed >> j) & 1u))
+    for (unsigned j = 0; bits; j++, bits >>= 1) {
+        if (!(bits & 1u))
             continue;
         counts *base = m->column[j];
         /* floor(12 * (ones + 1) / (n + 2)) with one prior observation
@@ -1123,21 +1122,28 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
            positions in the 64 slots otherwise used as column priors. */
         counts *prior = base;
         if (c->set_context) {
-            unsigned left = active - n - 1;
+            unsigned left = --active;
             unsigned key = (history & 1u) * 32u + (ones < 3 ? ones : 3) * 8u + (left < 7 ? left : 7);
             prior = m->column[key];
         }
         unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
                          base + 9 + (history & 15u), prior, c->set_context ? 8 : 4,
                          c->set_context ? 24 : 16, (unsigned)(mask >> j) & 1u);
-        if (c->src && v) {
-            unsigned pos = start + j;
-            mask |= (uint64_t)1 << j;
-            s->mask_dst[pos / 8] |= (uint8_t)(1u << (pos % 8));
-        }
+        if (c->src)
+            mask |= (uint64_t)v << j;
         ones += v;
         history = (history << 1) | v;
         n++;
+    }
+    if (c->src) {
+        /* Masks arrive in index order. Only the first byte can
+           contain bits from a previous mask. The last byte has
+           zeroes above this mask until the next one is decoded. */
+        uint8_t *dst = s->mask_dst + start / 8;
+        unsigned shift = start % 8;
+        *dst++ |= (uint8_t)(mask << shift);
+        for (unsigned j = 8 - shift; j < m->width; j += 8)
+            *dst++ = (uint8_t)(mask >> j);
     }
     return mask;
 }
