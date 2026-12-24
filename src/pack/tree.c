@@ -69,8 +69,12 @@ _Static_assert(OP_STATES <= OUTER_STATES && OUTER_STATES <= 256, "guard states m
 _Static_assert(128 + 2 * (2 * PERIOD - 1) <= UINT8_MAX, "guard masses must fit in one byte");
 
 typedef struct guard_history {
-    uint16_t open[128];
-    uint8_t all[256], available[256];
+    /* Push an opcode only when its available mass becomes zero. Even
+       overlapping limits at full depth can hide each opcode only once. */
+    uint8_t changed[128], mark[DEPTH];
+    unsigned used;
+    /* Low byte counts all guards. High byte counts available ones. */
+    uint16_t mass[256];
     int16_t correction[128][5];
     uint32_t offset[128];
     uint8_t quick[SHARED_STATES][2];
@@ -273,7 +277,24 @@ static void start_history(guard_history *g, bool outer_guard)
         g->correction[i][0] = g->correction[i][1] = g->correction[i][2] = 640;
     for (unsigned width = 1; width <= 128; width *= 2)
         for (unsigned i = width; i < 2 * width; i++)
-            g->available[i] = g->all[i] = (uint8_t)(128u / width);
+            g->mass[i] = (uint16_t)(0x0101u * (128u / width));
+}
+
+/* Update both counts along the seven bit decisions. No decision
+   consults the root. The bound above prevents a low-byte carry and
+   changes to availability use only the high byte, modulo 65536. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((__always_inline__))
+#endif
+static inline void change_mass(uint16_t *m, unsigned op, uint16_t delta)
+{
+    m[op] += delta;
+    m[op >> 1] += delta;
+    m[op >> 2] += delta;
+    m[op >> 3] += delta;
+    m[op >> 4] += delta;
+    m[op >> 5] += delta;
+    m[op >> 6] += delta;
 }
 
 /* Start each opcode at one unit and add two per occurrence. Every
@@ -281,36 +302,40 @@ static void start_history(guard_history *g, bool outer_guard)
    one. Even the combined mass fits in 128 + 2 * (2 * PERIOD - 1). */
 static void open_guard(guard_history *g, unsigned op)
 {
-    unsigned id = op & 127u;
     if (g->clock == PERIOD) {
         for (unsigned i = 128; i < 256; i++) {
-            g->all[i] = (uint8_t)(1u | (g->all[i] >> 1));
-            if (g->available[i])
-                g->available[i] = g->all[i];
+            /* Each leaf count is odd or zero. Preserve its low bit
+               while independently halving the two bytes. */
+            unsigned m = g->mass[i];
+            g->mass[i] = (uint16_t)(((m >> 1) & 0x7f7fu) | (m & 0x0101u));
         }
-        for (unsigned i = 127; i; i--) {
-            g->all[i] = (uint8_t)(g->all[2 * i] + g->all[2 * i + 1]);
-            g->available[i] = (uint8_t)(g->available[2 * i] + g->available[2 * i + 1]);
-        }
+        for (unsigned i = 127; i; i--)
+            g->mass[i] = (uint16_t)(g->mass[2 * i] + g->mass[2 * i + 1]);
         g->clock = 0;
     }
     g->clock++;
-    int change = g->open[id] ? 0 : 2;
-    if (id >= SHORT_TAG)
-        change = g->open[id]++ ? 0 : -(int)g->all[op];
-    for (unsigned j = op; j; j >>= 1) {
-        g->all[j] += 2;
-        g->available[j] = (uint8_t)(g->available[j] + change);
+    unsigned delta = 2;
+    unsigned allowed = g->mass[op] & 0xff00u;
+    if (allowed) {
+        if (op >= 128 + SHORT_TAG) {
+            g->changed[g->used++] = (uint8_t)op;
+            delta -= allowed;
+        } else {
+            delta += 2u << 8;
+        }
     }
+    change_mass(g->mass, op, (uint16_t)delta);
 }
 
-static void close_guard(guard_history *g, unsigned op)
+/* A completed side may close several guards. Use the current mass,
+   including any observations and rescalings while the opcode was hidden. */
+static void restore_guards(guard_history *g, unsigned depth)
 {
-    unsigned id = op & 127u;
-    if (id >= SHORT_TAG && !--g->open[id]) {
-        unsigned mass = g->all[128 + id];
-        for (unsigned j = 128 + id; j; j >>= 1)
-            g->available[j] = (uint8_t)(g->available[j] + mass);
+    unsigned mark = depth ? g->mark[depth - 1] : 0;
+    while (g->used > mark) {
+        unsigned op = g->changed[--g->used];
+        unsigned mass = (unsigned)g->mass[op] << 8;
+        change_mass(g->mass, op, (uint16_t)mass);
     }
 }
 
@@ -366,7 +391,7 @@ static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsign
     return split;
 }
 
-static inline unsigned code_bit(coder *c, uint32_t split, unsigned value)
+static unsigned code_bit(coder *c, uint32_t split, unsigned value)
 {
 #ifdef CLARUS_HOST_TOOL
     if (!c->src) {
@@ -483,7 +508,8 @@ static unsigned from_odds(const uint16_t *split, int score)
    unlikely. Keep the usual positive lower bound on its frequency. */
 static int mass_discount(const guard_history *g, unsigned i, int total, int penalty)
 {
-    return g->available[i] ? g->log2[g->available[i]] - total : penalty;
+    unsigned n = g->mass[i] >> 8;
+    return n ? g->log2[n] - total : penalty;
 }
 
 /* The odds for different bit prefixes can lean in different
@@ -537,8 +563,8 @@ static uint8_t outer_bits(coder *c, prediction *p, unsigned parent_id, unsigned 
     for (unsigned i = 7; i-- > 0;) {
         uint8_t a = g->shared[prefix], b = group[prefix], d = side[prefix], e = grand[prefix];
         unsigned j = 2 * prefix;
-        int all = g->log2[g->all[j]] - g->log2[g->all[j + 1]];
-        int allowed = g->log2[g->available[j]] - g->log2[g->available[j + 1]];
+        int all = g->log2[g->mass[j] & 255u] - g->log2[g->mass[j + 1] & 255u];
+        int allowed = g->log2[g->mass[j] >> 8] - g->log2[g->mass[j + 1] >> 8];
         const int8_t *w = guard_weights[prefix];
         unsigned offset = g->offset[prefix];
         int score = w[0] * g->state[a].local + w[1] * g->state[b].local +
@@ -571,7 +597,7 @@ static uint8_t guard_bits(coder *c, prediction *p, unsigned parent_id, unsigned 
     for (unsigned i = 7; i-- > 0;) {
         uint8_t a = g->shared[prefix], b = group[prefix], d = side[prefix];
         unsigned j = 2 * prefix;
-        int left = g->log2[g->all[j]], right = g->log2[g->all[j + 1]];
+        int left = g->log2[g->mass[j] & 255u], right = g->log2[g->mass[j + 1] & 255u];
         int ratio = left - right;
         int penalty = c->constrained ? -24 * UNIT : -6 * UNIT;
         int discount = mass_discount(g, j, left, penalty) - mass_discount(g, j + 1, right, penalty);
@@ -1045,23 +1071,26 @@ static void prepare_limits(guard_limits *limits, const uint8_t *dict, const uint
         limits->start[op] = (uint16_t)n;
         for (unsigned j = 0; j < 128 && n < sizeof limits->skip; j++)
             if (implied(dict, masks, width, op, j))
-                limits->skip[n++] = (uint8_t)j;
+                limits->skip[n++] = (uint8_t)(128 + j);
     }
     limits->start[256] = (uint16_t)n;
 }
 
-static void apply_limits(prediction *p, unsigned op, bool enter)
+static void suppress_guard(guard_history *g, unsigned op)
+{
+    unsigned mass = g->mass[op] & 0xff00u;
+    if (!mass)
+        return;
+    g->changed[g->used++] = (uint8_t)op;
+    change_mass(g->mass, op, (uint16_t)-mass);
+}
+
+static void apply_limits(prediction *p, unsigned op)
 {
     const guard_limits *limits = &p->endings.path.limits;
     guard_history *g = &p->extra.short_op.history;
-    for (unsigned j = limits->start[op]; j < limits->start[op + 1]; j++) {
-        unsigned id = limits->skip[j];
-        if (enter ? g->open[id]++ : --g->open[id])
-            continue;
-        int mass = g->all[128 + id];
-        for (unsigned k = 128 + id; k; k >>= 1)
-            g->available[k] = (uint8_t)(g->available[k] + (enter ? -mass : mass));
-    }
+    for (unsigned j = limits->start[op]; j < limits->start[op + 1]; j++)
+        suppress_guard(g, limits->skip[j]);
 }
 
 static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s, uint64_t allowed)
@@ -1318,33 +1347,27 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             unsigned span = c->longer && depth ? (i - p->answers.longer.start[depth - 1]) / 2u : 0;
             if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++, span))
                 return false;
-            /* Apply limits only on entry to another test. A side that
-               led directly to this answer never needed them. Every
-               enclosing side beyond the first did contain a test. */
-            bool nested = false;
-            while (depth) {
-                unsigned op = p->parent[depth - 1];
-                if (nested && c->constrained)
-                    apply_limits(p, op, false);
-                if (op & 128u) {
-                    p->parent[depth - 1] &= 127u;
-                    break;
-                }
+            while (depth && !(p->parent[depth - 1] & 128u))
                 depth--;
-                if (c->discount)
-                    close_guard(&p->extra.short_op.history, op);
-                nested = true;
-            }
+            if (depth)
+                p->parent[depth - 1] &= 127u;
+            if (c->discount)
+                restore_guards(&p->extra.short_op.history, depth);
         } else {
             uint8_t op, feat, arg;
 
             if (depth && c->constrained)
-                apply_limits(p, parent, true);
+                apply_limits(p, parent);
             if (depth == DEPTH || !opcode(c, p, s, parent, depth, &op))
                 return false;
             run = 0;
-            if (c->discount)
-                open_guard(&p->extra.short_op.history, op);
+            if (c->discount) {
+                guard_history *g = &p->extra.short_op.history;
+                open_guard(g, op);
+                /* Keep this guard on both sides. Additional limits
+                   apply only when we enter a test on one side. */
+                g->mark[depth] = (uint8_t)g->used;
+            }
             if (c->longer)
                 p->answers.longer.start[depth] = i;
             p->parent[depth++] = op;

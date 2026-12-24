@@ -1111,6 +1111,40 @@ static void test_outer_guards(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+/* Repeat one equality 128 levels deep, twice. The short guards all
+   test the same feature. Their discounts overlap across rescalings,
+   and all of them must be available again at the second root. */
+static void test_discount_overlap(void)
+{
+    static const uint8_t encoded[] = {
+        0xA1, 0x8D, 0x50, 0x01, 0x80, 0x00, 0xA8, 0xA4, 0x93, 0xAD, 0xE8, 0xA3,
+        0x72, 0x2E, 0x8D, 0xA6, 0x27, 0xBF, 0x05, 0x5C, 0xF7, 0x09, 0x11, 0x47,
+        0x71, 0x71, 0xD5, 0x23, 0xBF, 0x3F, 0x81, 0xF1, 0x41, 0xEF, 0x68, 0xA9,
+        0x0A, 0x1D, 0x67, 0x12, 0xC1, 0x48, 0x7A, 0x22, 0xC0, 0x58, 0x5D, 0xDC,
+        0x99, 0xA5, 0xD7, 0x9F, 0x89, 0xB0, 0x8D, 0x5E, 0x2D, 0xE4, 0x56, 0x4A,
+        0xF6, 0x04, 0xF9, 0x4A, 0xD6, 0xB5, 0x63, 0x8F, 0x1F, 0x2A, 0x95, 0x11,
+        0x8E, 0x8D, 0xA7, 0x05
+    };
+    uint8_t shape[65], op[256], leaf[258], guards[440] = {0};
+    for (unsigned i = 25; i < sizeof guards; i += 4)
+        guards[i] = 3;
+    clarus_tree_streams streams = {
+        .nodes = 514, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .guards = guards,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < streams.nodes; i++)
+        CHECK_EQ((shape[i / 8] >> (7 - i % 8)) & 1u, i % 257 >= 128);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], 152);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], 0);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+}
+
 static void test_shape_context(void)
 {
     /* The longest supported chain, then 257 answers cycling 1..8.
@@ -3091,6 +3125,7 @@ int main(void)
     test_shape_context();
     test_guard_limits();
     test_outer_guards();
+    test_discount_overlap();
     test_relative_thresholds();
     test_masks_in_scope();
     test_older_answers();
