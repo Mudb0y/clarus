@@ -17,9 +17,9 @@
 
 enum {
     DEPTH = 256, RECENT = 16, OLDER = 64, BRANCH = 0x10, FEATURE_TAIL = 0x20, POOLED = 0x40,
-    /* One bit predictor per byte prefix. High features share a
-       predictor with low ones. The actual feature byte is always retained. */
-    OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
+    /* High features share a predictor with low ones. The actual
+       feature byte is always retained. */
+    EXT = 0, ARG = EXT + 3, MORE = ARG + 3 * 128,
     /* The first 48 answer tags are complete values and never consult
        a continuation count. Only the remaining tags need tail rows. */
     SHORT_LEAVES = 48, FIRST = MORE + 3, TAIL = FIRST + 1,
@@ -51,9 +51,13 @@ typedef uint16_t counts;
    small probability for repeats, including redundant and nested guards.
    An optional extension also discounts tests implied by open guards. */
 enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT };
-/* Largest count state is (OP_LIMIT << 6) | OP_LIMIT. The first
-   127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
-enum { OP_STATES = 65 * OP_LIMIT + 1, HOT_MASKS = 127 };
+/* Number the possible (total, zeros) pairs consecutively. At most
+   OP_LIMIT + 1 pairs have the same total. This fits one byte and
+   preserves the full count for older streams that still blend it. */
+enum { OP_STATES = (OP_LIMIT + 1) * (OP_LIMIT + 2) / 2 };
+/* The first 127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
+enum { HOT_MASKS = 127 };
+_Static_assert(OP_STATES <= 256, "guard states must fit in one byte");
 _Static_assert(128 + 2 * (2 * PERIOD - 1) <= UINT8_MAX, "guard masses must fit in one byte");
 
 typedef struct guard_history {
@@ -63,8 +67,13 @@ typedef struct guard_history {
     unsigned clock;
     uint16_t log2[256], split[BOUND + 1];
     int16_t odds[SCALE];
-    int16_t bias[OP_STATES], local[OP_STATES];
-    counts next[2][OP_STATES];
+    int16_t bias[OP_STATES];
+    struct {
+        int16_t local;
+        uint8_t next[2];
+    } state[OP_STATES];
+    counts raw[OP_STATES];
+    uint8_t shared[128], group[DEPTH / 8][128];
 } guard_history;
 
 typedef struct operand_history {
@@ -102,12 +111,21 @@ typedef struct prediction {
        in this model. These arrays are shared across features and branches. */
     counts op[128], argument[3][256], list[32], ending[256], literal[256];
     counts shape[256];              /* last eight leaf/test decisions */
+    /* Discounted guards need only one byte per count. The other
+       half of the same workspace can hold the per-guard ranks. */
+    union {
+        counts wide[128][256];
+        struct {
+            uint8_t side[256][128];
+            counts enclosing[128][4][RECENT];
+        } compact;
+    } test;
     counts byte[CONTEXTS][256];     /* indexed by the prefix including a leading 1 */
     counts rank[8][RECENT + 1][32];          /* preceding shape and recent leaf rank */
     /* The parent byte retains bit 7 on the yes path. The child's
        opcode, chance of ending here and typical leaf step can differ
        substantially on either side of the same acoustic test. */
-    /* With depth groups both sides fit in the two halves of byte[id].
+    /* With depth groups both sides fit in the two halves of test.wide[id].
        Reuse the old right-side storage for the depth groups and counts. */
     union {
         counts right[128][128];
@@ -125,12 +143,14 @@ typedef struct prediction {
         counts reuse[128][32];
         answer_history longer;
     } answers;
-    counts enclosing[128][4][RECENT];
     counts delta[256][32];
     counts change[32];              /* literal or signed step number */
     uint8_t parent[DEPTH];
     uint8_t recent[RECENT][5];      /* longest CLM leaf is five bytes */
 } prediction;
+
+_Static_assert(sizeof(((prediction *)0)->test.compact) <= sizeof(((prediction *)0)->test.wide),
+               "parent ranks must fit in the opcode workspace");
 
 _Static_assert(sizeof(((prediction *)0)->extra.short_op) <= sizeof(((prediction *)0)->extra.right),
                "short guard counts must fit in the existing decoder workspace");
@@ -198,19 +218,27 @@ static void start_odds(uint16_t *logs, uint16_t *split, int16_t *inverse)
     }
 }
 
+/* There are 1 + ... + total pairs with smaller totals. */
+static uint8_t guard_state(counts pair)
+{
+    unsigned total = pair >> 6;
+    return (uint8_t)(total * (total + 1) / 2 + (pair & 63u));
+}
+
 static void start_history(guard_history *g)
 {
     start_odds(g->log2, g->split, g->odds);
-    for (unsigned i = 0; i < OP_STATES; i++) {
-        unsigned z = i & 63u, total = i >> 6;
-        if (z > total || total > OP_LIMIT)
-            continue;
-        unsigned o = total - z;
-        int odds = g->log2[2 * z + 1] - g->log2[2 * o + 1];
-        g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
-        g->local[i] = (int16_t)((z && o ? 3 : 4) * odds);
-        g->next[0][i] = updated(z, o, 0, true, OP_LIMIT, 6);
-        g->next[1][i] = updated(z, o, 1, true, OP_LIMIT, 6);
+    for (unsigned total = 0; total <= OP_LIMIT; total++) {
+        for (unsigned z = 0; z <= total; z++) {
+            counts pair = (counts)((total << 6) | z);
+            unsigned i = guard_state(pair), o = total - z;
+            int odds = g->log2[2 * z + 1] - g->log2[2 * o + 1];
+            g->raw[i] = pair;
+            g->bias[i] = (int16_t)(z && o ? 0 : 2 * odds);
+            g->state[i].local = (int16_t)((z && o ? 3 : 4) * odds);
+            g->state[i].next[0] = guard_state(updated(z, o, 0, true, OP_LIMIT, 6));
+            g->state[i].next[1] = guard_state(updated(z, o, 1, true, OP_LIMIT, 6));
+        }
     }
     /* Begin with equal weight (640/512) for the three count
        histories. Balance and constant corrections start at zero. */
@@ -469,12 +497,13 @@ static inline void update_weights(int16_t *w, int a, int b, int c, int balance, 
     w[4] = bounded_weight(offset);
 }
 
-static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, unsigned value)
+static uint8_t guard_bits(coder *c, prediction *p, unsigned parent_id, unsigned depth, unsigned value)
 {
     guard_history *g = &p->extra.short_op.history;
+    uint8_t *group = g->group[depth >> 3], *side = p->test.compact.side[parent_id];
     unsigned prefix = 1;
     for (unsigned i = 7; i-- > 0;) {
-        counts a = p->op[prefix], b = group[prefix], d = side[prefix];
+        uint8_t a = g->shared[prefix], b = group[prefix], d = side[prefix];
         unsigned j = 2 * prefix;
         int left = g->log2[g->all[j]], right = g->log2[g->all[j + 1]];
         int ratio = left - right;
@@ -482,7 +511,7 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
         int discount = mass_discount(g, j, left, penalty) - mass_discount(g, j + 1, right, penalty);
         int score = c->constrained ? 9 * ratio + 14 * discount : 10 * ratio + 16 * discount;
         int16_t *w = g->correction[prefix];
-        int common = g->local[a], level = g->local[b], parent = g->local[d];
+        int common = g->state[a].local, level = g->state[b].local, parent = g->state[d].local;
         int balance = 0;
         /* Each prefix gets its own blend of the shared, depth and
            parent counts. The last two terms correct for the relative
@@ -492,7 +521,7 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
             score += (w[0] * common + w[1] * level + w[2] * parent +
                       w[3] * balance + w[4] * 128) / 512;
         } else {
-            unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
+            unsigned base = mix(p, mix(p, p->split[g->raw[a]], g->raw[b], 24), g->raw[d], 16);
             score += 8 * g->odds[base] + g->bias[a] + level + parent;
         }
         unsigned split = from_odds(g->split, score);
@@ -501,9 +530,9 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
             int error = (int)((1u - v) * SCALE) - (int)split;
             update_weights(w, common, level, parent, balance, error);
         }
-        p->op[prefix] = g->next[v][a];
-        group[prefix] = g->next[v][b];
-        side[prefix] = g->next[v][d];
+        g->shared[prefix] = g->state[a].next[v];
+        group[prefix] = g->state[b].next[v];
+        side[prefix] = g->state[d].next[v];
         prefix = 2 * prefix + v;
     }
     return (uint8_t)prefix;
@@ -516,27 +545,28 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
                    unsigned parent, unsigned depth, uint8_t *op)
 {
     unsigned id = parent & 127u;
-    counts *base = p->byte[OP + id];
+    counts *base = p->test.wide[id];
 
     if (!c->branch)
         return field(c, base, NULL, s, TREE_OP, op) && *op >= 128 && (s->compact || *op < 224);
     if (!s->size[TREE_OP])
         return false;
     uint8_t *v = s->data[TREE_OP]++;
-    counts *side = parent & 128u ? base + 128 : c->by_depth ? base : p->extra.right[id];
-
-    /* Keep side specific to this condition. Pool the base counts for
-       guards at similar depths, which often test the same features. */
-    if (c->by_depth)
-        base = p->extra.short_op.group[depth >> 3];
     s->size[TREE_OP]--;
     if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
-    if (c->discount)
-        *op = guard_bits(c, p, base, side, c->src ? 0 : *v);
-    else
+    if (c->discount) {
+        *op = guard_bits(c, p, parent, depth, c->src ? 0 : *v);
+    } else {
+        counts *side = parent & 128u ? base + 128 : c->by_depth ? base : p->extra.right[id];
+
+        /* Keep side specific to this condition. Pool the base counts for
+           guards at similar depths, which often test the same features. */
+        if (c->by_depth)
+            base = p->extra.short_op.group[depth >> 3];
         *op = (uint8_t)(128u | symbol(c, base, side, c->pooled ? p->op : NULL,
                                       7, c->src ? 0 : *v));
+    }
     if (c->src)
         *v = *op;
     return !c->failed && (s->compact || *op < 224);
@@ -760,7 +790,7 @@ static unsigned recent_rank(coder *c, prediction *p, unsigned last, unsigned his
 
     a->prior = last;
     if (c->parent_rank)
-        local = p->enclosing[parent & 127u][history & 3u];
+        local = p->test.compact.enclosing[parent & 127u][history & 3u];
     if (c->popular)
         return popular_rank(c, p, base, local, history, rank);
     if (bit(c, base, local, p->list, 8, 48, rank == RECENT))
@@ -882,7 +912,7 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
     unsigned n = 0, width = s->slim ? 6u : 8u;
     if (!c->compact || (c->src ? !s->mask_dst : !s->mask_src))
         return false;
-    memset(p->byte, 0, 64 * sizeof p->byte[0]);
+    memset(p->test.wide, 0, 64 * sizeof p->test.wide[0]);
     if (s->mask_bits) {
         /* The header supplies the active width. The category map is
            stored once with the other feature maps. */
@@ -901,7 +931,7 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
         }
         for (unsigned j = 0; j < 8u * width; j++) {
             unsigned value = (active[j / 8] >> (j % 8)) & 1u;
-            if (bit(c, &p->byte[j][255], NULL, NULL, 0, 0, value))
+            if (bit(c, &p->test.wide[j][255], NULL, NULL, 0, 0, value))
                 columns[n++] = (uint8_t)j;
         }
         if (c->failed)
@@ -919,7 +949,7 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
             /* Exact floor(16 * ones / (j + 2)). Rounding the reciprocal
                up adds at most 63/32768, below the smallest gap 1/65. */
             unsigned density = (ones * (p->reciprocal[j + 2u] + 1u)) >> 15;
-            counts *base = p->byte[j];
+            counts *base = p->test.wide[j];
             unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
                              base + 9 + (history & 63u), base, 12, 12, value);
             if (c->src)
