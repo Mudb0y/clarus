@@ -3135,7 +3135,7 @@ enum lex_source { LEX_PLAIN_COLUMN, LEX_SHORT_COLUMN, LEX_RESIDENT, LEX_BY_LETTE
 /* The inputs stay independent. A replacement must not affect the prefix
    of the next base pronunciation or the next literal in the target. */
 struct lex_tmp {
-    uint8_t prev_w[256], cur_w[256];
+    uint8_t word[256];
     clarus_lex_pron base, target;
     uint32_t base_word;
     struct lex_letters *letters;
@@ -3305,7 +3305,7 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     uint32_t len_wfc, len_tags, len_pfc;
     const uint8_t *wfc_p, *nvar_p, *tags_p, *pfc_p;
     size_t wpos = 0, tpos = 0, out_pos;
-    uint8_t *prev_w = t->prev_w, *cur_w = t->cur_w;
+    uint8_t *word = t->word;
     uint32_t prev_wn = 0;
     uint64_t sum_var = 0;
 
@@ -3369,12 +3369,15 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
         wn = (uint32_t)lcp + (uint32_t)sfx;
         if (lcp > prev_wn || wn == 0 || wn > 255u || sfx > len_wfc - wpos)
             return CLARUS_E_DATA;
-        if (lcp > 0)
-            memcpy(cur_w, prev_w, lcp);
-        if (sfx > 0) {
-            memcpy(cur_w + lcp, wfc_p + wpos, sfx);
-            wpos += sfx;
-        }
+        /* The stored prefix can be shorter than the common one.
+           Extend it against the previous word before changing the
+           suffix. Aligned pronunciations still use the stored lcp. */
+        uint32_t pfx = lcp;
+        const uint8_t *suffix = wfc_p + wpos;
+        while (pfx < prev_wn && pfx < wn && word[pfx] == suffix[pfx - lcp])
+            pfx++;
+        memcpy(word + pfx, suffix + (pfx - lcp), wn - pfx);
+        wpos += sfx;
 
         if ((w & 15u) == 0) {
             if (1u + wn > raw_len - out_pos)
@@ -3383,14 +3386,10 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
                 prev.n = 0;
             fl_wr32(dst + 32u + (size_t)(w >> 4) * 4u, (uint32_t)out_pos);
             dst[out_pos++] = (uint8_t)wn;
-            memcpy(dst + out_pos, cur_w, wn);
+            memcpy(dst + out_pos, word, wn);
             out_pos += wn;
         } else {
-            uint32_t lim = prev_wn < wn ? prev_wn : wn, pfx = 0, dsfx;
-
-            while (pfx < lim && prev_w[pfx] == cur_w[pfx])
-                pfx++;
-            dsfx = wn - pfx;
+            uint32_t dsfx = wn - pfx;
             if (pfx <= 14u && dsfx <= 15u) {
                 if (1u + dsfx > raw_len - out_pos)
                     return CLARUS_E_DATA;
@@ -3403,11 +3402,10 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
                 dst[out_pos++] = (uint8_t)dsfx;
             }
             if (dsfx > 0) {
-                memcpy(dst + out_pos, cur_w + pfx, dsfx);
+                memcpy(dst + out_pos, word + pfx, dsfx);
                 out_pos += dsfx;
             }
         }
-        memcpy(prev_w, cur_w, wn);
         prev_wn = wn;
 
         sum_var += nv;
@@ -3420,7 +3418,7 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
                 return CLARUS_E_DATA;
             if (aligned) {
                 struct lex_letters *a = t->letters;
-                if (!lex_letters_read(a, cur_w, wn, k ? wn : lcp))
+                if (!lex_letters_read(a, word, wn, k ? wn : lcp))
                     return CLARUS_E_DATA;
                 unsigned n = clarus_prefix_packed(&prev, a->reading.phone, a->reading.n,
                                                   k + 1u < nv, dst + out_pos, raw_len - out_pos);

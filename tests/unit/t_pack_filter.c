@@ -2783,6 +2783,16 @@ static void test_lex_v2(void)
     CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
     put32(pair + ops + 13, UINT32_MAX);
     CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+
+    /* Store "cats" as "ca" plus "ts". The output must still share
+       the full "cat" prefix with its predecessor. */
+    uint8_t *words = cf + 17 + 44;
+    memmove(words + 9, words + 8, ep - 44 - 8);
+    memcpy(words + 5, (uint8_t[]){ 2, 2, 't', 's' }, 4);
+    put32(cf + 17 + 32, 9);
+    put32(cf + 13, (uint32_t)ep + 1);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen + 1, decoded, padded), CLARUS_E_OK);
+    CHECK(memcmp(decoded, raw_pool, padded) == 0);
 }
 
 static void test_nonrhotic(void)
