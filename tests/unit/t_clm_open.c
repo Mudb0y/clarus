@@ -2400,6 +2400,44 @@ static void test_bit_groups(void)
     CHECK(!clarus_clm_bit_put(&w, 151, 128, 1));
 }
 
+/* Vary the starting bit of a full 32-bit guard by preceding it with
+   seven-bit guards. The last field shares its word with the answers. */
+static void test_guard_alignment(void)
+{
+    for (unsigned n = 0; n < 8; n++) {
+        clm_bit_header h = { .count = n + 3, .guard_bits = 7 * n + 32, .answer_bits = 2 };
+        uint32_t len = clarus_clm_bit_size(&h);
+        uint8_t buffer[64], *code = buffer + 1;
+        clm_bit_writer w;
+        CHECK(len + 2 <= sizeof buffer);
+        memset(buffer, 0xA5, sizeof buffer);
+        CHECK(clarus_clm_bit_begin(&w, code, len, h, NULL));
+        for (unsigned i = 0; i < n; i++)
+            CHECK(clarus_clm_bit_put(&w, 255, 0, 0));
+        CHECK(clarus_clm_bit_put(&w, 143, 127, 131071));
+        CHECK(clarus_clm_bit_put(&w, 0, 0, 1));
+        CHECK(clarus_clm_bit_put(&w, 0, 0, 0));
+
+        uint32_t pos = 7 * n;
+        uint8_t tag;
+        uint16_t feat;
+        int32_t arg;
+        CHECK(clarus_clm_bit_token(0, code, len, n, 0, &pos, &tag, &feat, &arg));
+        CHECK_EQ(tag, 143);
+        CHECK_EQ(feat, 127);
+        CHECK_EQ(arg, -65536);
+        CHECK_EQ(pos, h.guard_bits);
+        CHECK(clarus_clm_bit_token(0, code, len, n + 1, 0, &pos, &tag, &feat, &arg));
+        CHECK_EQ(arg, 1);
+        CHECK(clarus_clm_bit_token(0, code, len, n + 2, 1, &pos, &tag, &feat, &arg));
+        CHECK_EQ(arg, 0);
+        for (unsigned i = 1; i <= 4; i++)
+            CHECK_EQ(code[len - i], 0);
+        CHECK_EQ(buffer[0], 0xA5);
+        CHECK_EQ(code[len], 0xA5);
+    }
+}
+
 /* One common value needs zero primary bits. Place exceptions on both
    sides of a word and a block boundary, including the final default.
    The same six exceptions can use literal deltas or a small table. */
@@ -3023,6 +3061,7 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
+    test_guard_alignment();
     test_guard_prefixes();
     test_index_runs();
     test_output_bounds();

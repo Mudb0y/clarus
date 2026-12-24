@@ -1225,13 +1225,16 @@ static inline uint8_t decode_prefix(unsigned cell, const uint8_t *guards, uint32
 static void write_bits(uint8_t *stream, uint32_t pos, uint32_t value)
 {
     uint8_t *p = stream + pos / 8u;
-    unsigned shift = pos & 7u;
-    *p++ |= (uint8_t)(value << shift);
-    value >>= 8u - shift;
-    while (value) {
-        *p++ |= (uint8_t)value;
-        value >>= 8;
-    }
+    /* BIT_PAD also covers an unaligned write at the last bit. Merge
+       the whole word to preserve any fields already written beside
+       it. Only a wide guard can extend into a fifth byte. */
+    uint64_t bits = (uint64_t)value << (pos & 7u);
+    uint32_t word;
+    memcpy(&word, p, sizeof word);
+    word |= (uint32_t)bits;
+    memcpy(p, &word, sizeof word);
+    if (bits >> 32)
+        p[4] |= (uint8_t)(bits >> 32);
 }
 
 static unsigned answer_width(uint32_t count)
