@@ -320,6 +320,29 @@ static bool is_stop_devoiced_w(const clarus_langdata *L, const clarus_stretch *s
     return ps->klass == CLARUS_CL_STOP && !(ps->feat & CLARUS_FT_VOICED);
 }
 
+/* A vowel after s and a voiceless stop in one syllable (score, store, Discord): the stop is
+   unaspirated, so the vowel's voicing starts at its start, as Eloquence has it. Some of the
+   rules start it at the end of the transition, as after an aspirated stop, which left a gap
+   after the release with nothing in it. */
+static bool enus_after_s_stop(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg)
+{
+    const clarus_seg *g = &s->seg[seg], *pv, *pp;
+    const clarus_pk_sound *ps;
+
+    if (seg < 2 || L == NULL || L->inv.sound == NULL || g->kind != CLARUS_SEG_PHONE ||
+        g->sound >= L->inv.nsound ||
+        (L->inv.sound[g->sound].klass != CLARUS_CL_VOWEL &&
+         L->inv.sound[g->sound].klass != CLARUS_CL_DIPHTHONG))
+        return false;
+    pv = &s->seg[seg - 1];
+    pp = &s->seg[seg - 2];
+    if (pv->kind != CLARUS_SEG_PHONE || pv->sound >= L->inv.nsound || pv->syl != g->syl ||
+        pp->syl != g->syl || !enus_sound_is(L, pp, 's'))
+        return false;
+    ps = &L->inv.sound[pv->sound];
+    return ps->klass == CLARUS_CL_STOP && !(ps->feat & CLARUS_FT_VOICED);
+}
+
 static clarus_ms shift_after_vless_stop(clarus_ms t, const int32_t *an)
 {
     if (an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
@@ -481,6 +504,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     const clarus_seg *g;
     bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
     bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    bool after_s_stop = false;
     const clarus_delivery *delivery = &clarus_us_delivery;
     bool shaped = false, fast_formants = false;
     int32_t an_f[CLARUS_AN_N];
@@ -503,6 +527,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
+        after_s_stop = enus_after_s_stop(L, s, seg);
         if (!L->acoustic_donor) {
             shaped = enus_sound_is(L, g, delivery->sound);
             fast_formants = formant_anchors(L, s, seg, an, an_f);
@@ -590,6 +615,9 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 if (is_enus && (tr == CLARUS_T_OQ || tr == CLARUS_T_DI || is_env_tr) &&
                     an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && t < an[CLARUS_AN_S])
                     t = an[CLARUS_AN_S];
+                if (after_s_stop && tr == CLARUS_T_AV && k == 0 &&
+                    an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && t > an[CLARUS_AN_S] + 1)
+                    t = an[CLARUS_AN_S] + 1;
                 if (is_enus && is_env_tr && t > cap_t)
                     t = cap_t;
                 /* a point placed on the horizon can stand later than the one after it: the track's
