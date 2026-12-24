@@ -1624,6 +1624,43 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
            (w->gp == w->header.guard_bits && w->ap == w->header.answer_bits);
 }
 
+/* Return the encoded guard tag, or zero on a malformed field. The
+   sequential reader may be unaligned and its book may be unchecked.
+   Every caller checks the width before reading the operand. */
+static inline uint8_t read_bit_guard(const uint8_t *book, bool book_checked, const uint8_t *guards,
+                                     uint32_t limit, uint32_t *pos, uint16_t first_set,
+                                     uint16_t *feat, int32_t *arg)
+{
+    if (*pos >= limit)
+        return 0;
+    uint32_t bits = bit_field(guards, *pos);
+    if (book) {
+        uint16_t cell;
+        memcpy(&cell, book + (bits & 255u) * 2u, 2);
+        unsigned sym = cell & 255u, len = 1u + ((cell >> 8) & 7u);
+        unsigned width = 1u + (cell >> 11);
+        if (width > limit - *pos ||
+            (!book_checked && (sym >= CLM_SYMBOLS || cell != code_cell(sym, len))))
+            return 0;
+        *arg = 0;
+        uint8_t tag = sym < CLM_DENSE_COUNT ? (uint8_t)(sym + CLM_DENSE_BASE)
+                                            : decode_prefix(cell, guards, *pos, first_set, feat, arg);
+        *pos += width;
+        return tag;
+    }
+    unsigned width = guard_width[bits & 511u];
+    if (width > limit - *pos)
+        return 0;
+    uint8_t tag = (uint8_t)(128u | (bits & 127u));
+    *arg = 0;
+    if (tag < CLM_DENSE_BASE) {
+        uint32_t v = guard_value(guards, *pos, tag, width, first_set, feat);
+        *arg = tag < 136u ? (int32_t)v : clm_zz_decode(v);
+    }
+    *pos += width;
+    return tag;
+}
+
 /* check_bit_layout verifies every prefix cell, including copies, before
    check_rows starts. A standalone token has no such guarantee. */
 static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header header, bool book_checked,
@@ -1646,34 +1683,9 @@ static bool read_bit_token(uint32_t format, const uint8_t *code, clm_bit_header 
         *arg = (int32_t)(bit_field(guards + bit_bytes(header.guard_bits), ap) & ((1u << group.width) - 1u));
         return true;
     }
-    if (*pos >= header.guard_bits)
-        return false;
-    uint32_t bits = bit_field(guards, *pos);
-    if (clm_prefix_format(format)) {
-        uint16_t cell;
-        memcpy(&cell, book + (bits & 255u) * 2u, 2);
-        unsigned sym = cell & 255u, len = 1u + ((cell >> 8) & 7u);
-        unsigned width = 1u + (cell >> 11);
-        if (width > header.guard_bits - *pos ||
-            (!book_checked && (sym >= CLM_SYMBOLS || cell != code_cell(sym, len))))
-            return false;
-        *arg = 0;
-        *tag = sym < CLM_DENSE_COUNT ? (uint8_t)(sym + CLM_DENSE_BASE)
-                                    : decode_prefix(cell, guards, *pos, group.first_set, feat, arg);
-        *pos += width;
-        return true;
-    }
-    unsigned width = guard_width[bits & 511u];
-    if (width > header.guard_bits - *pos)
-        return false;
-    *tag = (uint8_t)(128u | (bits & 127u));
-    *arg = 0;
-    if (*tag < CLM_DENSE_BASE) {
-        uint32_t v = guard_value(guards, *pos, *tag, width, group.first_set, feat);
-        *arg = *tag < 136u ? (int32_t)v : clm_zz_decode(v);
-    }
-    *pos += width;
-    return true;
+    *tag = read_bit_guard(clm_prefix_format(format) ? book : NULL, book_checked, guards,
+                          header.guard_bits, pos, group.first_set, feat, arg);
+    return *tag != 0;
 }
 
 #if defined(CLARUS_HOST_TOOL) || defined(CLARUS_LEGACY_TEST)
@@ -1986,21 +1998,130 @@ static bool check_bit_layout(const clm_hdr *h)
     return ap == p->answer_bits;
 }
 
+/* check_bit_layout and check_outputs establish the stream and
+   dictionary bounds before the first output. Share the same view
+   and guard reader when evaluating a validated output. */
+typedef struct bit_program {
+    const clm_bit_group *groups;
+    const uint8_t *book, *shape, *guards;
+    const clm_guard *dict;
+} bit_program;
+
+static inline bit_program bit_view(const clm_hdr *h, const clm_bit_header *p)
+{
+    bit_program r;
+    r.groups = (const clm_bit_group *)(const void *)(p + 1);
+    r.book = clm_prefix_format(h->format) ? bit_shape(p) : NULL;
+    r.shape = bit_shape(p) + clm_prefix_bytes(h->format);
+    r.guards = r.shape + bit_bytes(p->count);
+    r.dict = TAB(h, CLM_T_INT, clm_guard) + COUNT(h, CLM_T_INT) - CLM_DENSE_COUNT;
+    return r;
+}
+
+static inline unsigned mapped_guard(const bit_program *v, uint32_t ordinal, uint32_t *position,
+                                    uint32_t limit, uint16_t *feat, int32_t *arg)
+{
+    uint16_t first = v->groups[ordinal / CLM_ANSWER_GROUP].first_set;
+    uint8_t tag = read_bit_guard(v->book, true, v->guards, limit, position, first, feat, arg);
+    if (!tag)
+        return 0;
+    if (tag >= CLM_DENSE_BASE) {
+        const clm_guard *g = v->dict + (tag - CLM_DENSE_BASE);
+        *feat = g->feat;
+        *arg = (int16_t)g->arg;
+        return g->op;
+    }
+    const uint8_t *map = (const uint8_t *)v->dict - CLM_MAP_BYTES;
+    if ((tag & 7u) != 7u)
+        *feat = map[tag - 128u];
+    return 1u + (tag - 128u) / CLM_FEATURE_TAGS;
+}
+
+/* Scan in group order. An output may end in the middle of a group
+   or continue through the next one. Keep the answer rank and open
+   guard count across those boundaries. */
+static bool check_bit_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32_t *ordinal,
+                           uint32_t outputs)
+{
+    const clm_hdr *h = k->h;
+    const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
+    bit_program v = bit_view(h, p);
+    uint32_t sets = clm_set_count(h), records = record_count(h);
+    const uint8_t *answers = v.guards + bit_bytes(p->guard_bits);
+    uint32_t first = (o->b + outputs) / 2u;
+    uint32_t depth = 0, rows = 0;
+    uint32_t cursor = *pos;
+    bool values = clm_values_format(h->format);
+    const uint32_t *off = TAB(h, CLM_T_BITS, uint32_t);
+    for (uint32_t i = *ordinal; i < p->count;) {
+        uint32_t g = i / CLM_ANSWER_GROUP;
+        const clm_bit_group *group = v.groups + g;
+        const uint8_t *table = NULL;
+        value_header field = { 0 };
+        uint32_t size = 0;
+        if (values) {
+            table = (const uint8_t *)off + off[g];
+            memcpy(&field, table, sizeof field);
+            table += sizeof field;
+            size = off[g + 1u] - off[g] - sizeof field;
+        }
+        uint32_t n = CLM_ANSWER_GROUP - i % CLM_ANSWER_GROUP;
+        uint32_t end = p->count - i < n ? p->count : i + n;
+        for (; i < end; i++) {
+            if (bit_guard(v.shape, i)) {
+                uint16_t f = 0;
+                int32_t arg = 0;
+                unsigned op = mapped_guard(&v, i, &cursor, p->guard_bits, &f, &arg);
+                if (!op || ++depth > CLM_STREAM || !feature_used(k, o->set, f) ||
+                    (op == CLM_N_IN && (uint32_t)arg >= sets))
+                    return false;
+            } else {
+                uint32_t rank = first + rows;
+                uint32_t ap = group->bias + rank * group->width;
+                if (ap > p->answer_bits || group->width > p->answer_bits - ap)
+                    return false;
+                uint32_t id = bit_field(answers, ap) & ((1u << group->width) - 1u);
+                int32_t arg;
+                if (values) {
+                    arg = read_value(table, size, field, rank, id, group->width, group->extra);
+                    if (arg > INT16_MAX)
+                        return false;
+                } else {
+                    if (id >= off[g + 1u] - off[g])
+                        return false;
+                    arg = TAB(h, CLM_T_BITS, int16_t)[off[g] + id];
+                }
+                if (o->type == CLM_O_ROWS_REC && (uint32_t)arg >= records)
+                    return false;
+                if (++rows == o->c) {
+                    *pos = cursor;
+                    *ordinal = i + 1u;
+                    return depth == 0;
+                }
+                if (!depth)
+                    return false;
+                depth--;
+            }
+        }
+    }
+    return false;
+}
+
 static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32_t *ordinal,
                        uint32_t outputs)
 {
     const clm_hdr *h = k->h;
     uint32_t len = COUNT(h, CLM_T_NODE);
-    bool bits = clm_bit_rows(h->format);
     if (!clm_row_format(h->format) || o->set >= CLARUS_CLM_SETS ||
         o->unit > CLM_U_MS || o->b != *ordinal || !o->c)
         return false;
-    if (bits) {
+    if (clm_bit_rows(h->format)) {
         if ((o->a & CLM_BIT_OFFSET) != *pos || (o->a >> 24) != outputs)
             return false;
-    } else if (o->a != *pos || o->c > len - *pos) {
-        return false;
+        return check_bit_rows(k, o, pos, ordinal, outputs);
     }
+    if (o->a != *pos || o->c > len - *pos)
+        return false;
     uint32_t first = (o->b + outputs) / 2u;
     uint32_t depth = 0, rows = 0;
     do {
@@ -2022,7 +2143,7 @@ static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32
                    (op == CLM_N_IN && (uint32_t)arg >= clm_set_count(h))) {
             return false;
         }
-    } while (bits || *pos < len);
+    } while (*pos < len);
     return false;
 }
 
@@ -2473,48 +2594,19 @@ _Static_assert(sizeof row_width == 256, "width for every ordered tag");
 static int32_t run_bit_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
 {
     const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
-    const clm_bit_group *groups = (const clm_bit_group *)(const void *)(p + 1);
-    const uint16_t *book = clm_prefix_format(h->format) ? (const uint16_t *)(const void *)bit_shape(p) : NULL;
-    const uint8_t *shape = bit_shape(p) + clm_prefix_bytes(h->format);
-    const uint8_t *guards = shape + bit_bytes(p->count);
+    bit_program v = bit_view(h, p);
+    const clm_bit_group *groups = v.groups;
+    const uint16_t *book = (const uint16_t *)(const void *)v.book;
+    const uint8_t *shape = v.shape;
+    const uint8_t *guards = v.guards;
     const uint32_t *index = TAB(h, CLM_T_YES, uint32_t);
     const uint32_t *bases = index + (p->count + CLM_ROW_STRIDE - 1u) / CLM_ROW_STRIDE;
-    const clm_guard *dict = TAB(h, CLM_T_INT, clm_guard) + COUNT(h, CLM_T_INT) - CLM_DENSE_COUNT;
-    const uint8_t *map = (const uint8_t *)dict - CLM_MAP_BYTES;
     uint32_t pos = o->a & CLM_BIT_OFFSET, ordinal = o->b, depth = 0;
 
     while (bit_guard(shape, ordinal)) {
-        uint32_t prefix = bit_field(guards, pos);
-        unsigned tag, width, op;
         uint16_t f = 0;
         int32_t arg = 0;
-        if (book) {
-            unsigned cell = book[prefix & 255u];
-            width = 1u + (cell >> 11);
-            unsigned sym = cell & 255u;
-            if (sym < CLM_DENSE_COUNT)
-                tag = CLM_DENSE_BASE + sym;
-            else
-                tag = decode_prefix(cell, guards, pos, groups[ordinal / CLM_ANSWER_GROUP].first_set, &f, &arg);
-        } else {
-            tag = 128u | (prefix & 127u);
-            width = guard_width[prefix & 511u];
-        }
-        if (tag >= CLM_DENSE_BASE) {
-            const clm_guard *g = dict + (tag - CLM_DENSE_BASE);
-            op = g->op;
-            f = g->feat;
-            arg = (int16_t)g->arg;
-        } else {
-            op = 1u + (tag - 128u) / CLM_FEATURE_TAGS;
-            if ((tag & 7u) != 7u)
-                f = map[tag - 128u];
-            if (!book) {
-                uint32_t v = guard_value(guards, pos, tag, width, groups[ordinal / CLM_ANSWER_GROUP].first_set, &f);
-                arg = op == CLM_N_IN ? (int32_t)v : clm_zz_decode(v);
-            }
-        }
-        pos += width;
+        unsigned op = mapped_guard(&v, ordinal, &pos, p->guard_bits, &f, &arg);
         ordinal++;
         int32_t value = feat[f];
         bool hit = op == CLM_N_IN ? clm_set_member(h, (uint32_t)arg, value)

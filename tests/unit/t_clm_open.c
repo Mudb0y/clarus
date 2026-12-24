@@ -2521,6 +2521,69 @@ static void test_sparse_answers(bool literal, bool prefix)
     free(b);
 }
 
+/* A numeric result and two record results share one group of two-bit
+   deltas. Only the first output may return a negative value. */
+static void test_output_bounds(void)
+{
+    const uint32_t format = CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX |
+                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES;
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use = { .set = SET, .kind = 1 };
+    const clm_out outs[] = {
+        { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = 1 },
+        { .type = CLM_O_ROWS_REC, .set = SET, .unit = CLM_U_INT, .a = 1u << 24, .b = 1, .c = 1 },
+        { .type = CLM_O_ROWS_REC, .set = SET, .unit = CLM_U_INT, .a = 2u << 24, .b = 2, .c = 1 }
+    };
+    uint8_t map[32 + CLM_MAP_BYTES] = { 0 };
+    memset(map, 255, 32);
+    clm_guard dict[CLM_DENSE_COUNT];
+    for (unsigned i = 0; i < CLM_DENSE_COUNT; i++)
+        dict[i] = (clm_guard){ 0, CLM_N_EQ, 0 };
+    const uint16_t offsets[] = { 0, 1, 2, 2, 2 };
+    const int16_t records[] = { 13, -17 };
+    const uint8_t pool[] = { 8,0,0,0, 16,0,0,0, 255,255,0,0, 0,0,2,0, 0,0,0,0 };
+    const uint8_t code[] = {
+        3,0,0,0, 0,0,0,0, 6,0,0,0,
+        0,0,0,0, 127,0,2,0,
+        0, 0x24, 0,0,0,0
+    };
+    const uint32_t index[] = { 1u << CLM_SKIP_SHIFT, 0 };
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], &use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x", 2);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], outs, sizeof outs);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], map, sizeof map);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], pool, sizeof pool);
+    v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], offsets, sizeof offsets);
+    v2_push(&tab[CLM_T_RECVAL], &n[CLM_T_RECVAL], &cap[CLM_T_RECVAL], records, sizeof records);
+    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+    v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], index, sizeof index);
+    size_t size;
+    clarus_clm m;
+    uint8_t *b = v2_finish(tab, n, format, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    int32_t feat[CLARUS_CLM_POS_MAX] = { 0 }, value = 0;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &value, NULL), CLARUS_E_OK);
+    CHECK_EQ(value, -1);
+    for (int i = 1; i <= 2; i++) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&m, i, feat, &width, NULL);
+        CHECK(rec && width == 1 && *rec == records[i - 1]);
+    }
+    uint8_t *ids = TB_TAB(b, CLM_T_NODE, uint8_t) + 21;
+    *ids = 0x20; /* second output returns -1 */
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    *ids = 0x24;
+    TB_TAB(b, CLM_T_BITS, int16_t)[4] = 0; /* all four possible IDs fit */
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    TB_HDR(b)->tab[CLM_T_RECOFF].n = 3;    /* only records 0 and 1 remain */
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    *ids = 0x14;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    free(b);
+}
+
 /* Two blocks build a depth of 30. A long run of answers then
    closes the first output and crosses several output boundaries.
    A guard in position 95 carries over to the partial final block. */
@@ -2957,6 +3020,7 @@ int main(void)
     test_bit_groups();
     test_guard_prefixes();
     test_index_runs();
+    test_output_bounds();
     test_sparse_answers(false, false);
     test_sparse_answers(true, false);
     test_sparse_answers(false, true);
