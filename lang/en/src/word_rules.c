@@ -516,9 +516,12 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
             continue;
         stressed_prev = w->st[p] == 1 || w->st[p] == 2;
         /* Post-tonic unstressed-vowel flapping (Eloquence / General American: university,
-           security, quality, digital, capital, hospital, monitor), guarding against double
-           flapping across a single unstressed vowel (editor, competitor, validity, repetitive). */
-        unstressed_prev = w->st[p] == 0 && seen_prim && !(p >= 1 && w->ph[p - 1] == 'F');
+           security, quality, digital, capital, hospital, monitor), also after a flap across a
+           single unstressed vowel, as Eloquence has it (editor, editing, competitor, validity),
+           but for the t of a final -ton there (Chatterton). */
+        unstressed_prev = w->st[p] == 0 && seen_prim &&
+                          !(p >= 1 && w->ph[p - 1] == 'F' && i + 3 == w->n &&
+                            (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->ph[i + 2] == 'n');
         if (!stressed_prev && !unstressed_prev)
             continue;
         /* Syllabic n after t or in a negative contraction (didn't, shouldn't've).
