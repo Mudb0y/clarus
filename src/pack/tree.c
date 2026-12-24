@@ -29,7 +29,11 @@ enum {
 /* Binary rANS with 12-bit frequencies. Keep the zero count and the
    total in six bits each. These are the two inputs to the per-bit
    blend. Precompute every split and transition once per section. */
-enum { SCALE = 4096, BASE = 1u << 23 };
+enum { SCALE = 4096, BASE = 1u << 23, COMPACT_LIMIT = 30, ODDS_BASE = 32 * 64 };
+/* Compact streams rescale at 30 observations. Their largest state
+   (total << 6) | zeros fits in the lower half of split. Use the other
+   half for log odds so each context needs only one table lookup. */
+_Static_assert(65 * COMPACT_LIMIT < ODDS_BASE, "compact counts overlap the odds table");
 
 #if defined(__GNUC__) || defined(__clang__)
 #define CLARUS_UNLIKELY(test) __builtin_expect(!!(test), 0)
@@ -87,7 +91,7 @@ typedef struct shape_history {
 } shape_history;
 
 typedef struct prediction {
-    uint16_t split[64 * 64];
+    int16_t split[64 * 64];
     counts next[2][64 * 64];
     uint32_t reciprocal[128];
     /* A sparse context can borrow evidence from the same field elsewhere
@@ -254,7 +258,11 @@ static prediction *new_model(coder *c)
     prediction *p = calloc(1, sizeof *p);
 
     if (p) {
-        for (unsigned i = 0; i < 64 * 64; i++) {
+        guard_history *g = &p->extra.short_op.history;
+        if (c->discount || c->shape_context)
+            start_history(g);
+        unsigned states = c->compact ? ODDS_BASE : CLARUS_COUNT(p->split);
+        for (unsigned i = 0; i < states; i++) {
             unsigned z = i & 63u, total = i >> 6;
             if (z > total)
                 continue;
@@ -267,16 +275,16 @@ static prediction *new_model(coder *c)
                 weight = z && o ? 2u : 2u + ((z + o) >> 2);
             uint32_t a = z * weight + 1u, b = o * weight + 1u;
 
-            p->split[i] = (uint16_t)(a * SCALE / (a + b));
-            unsigned limit = c->compact ? 30u : c->feature_tail ? 36u : 63u;
+            p->split[i] = (int16_t)(a * SCALE / (a + b));
+            if (c->compact && (c->shape_context || c->popular))
+                p->split[ODDS_BASE + i] = g->odds[p->split[i]];
+            unsigned limit = c->compact ? COMPACT_LIMIT : c->feature_tail ? 36u : 63u;
             unsigned run = c->compact ? 6u : 8u;
             p->next[0][i] = updated(z, o, 0, c->pooled, limit, run);
             p->next[1][i] = updated(z, o, 1, c->pooled, limit, run);
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
-        if (c->discount || c->shape_context)
-            start_history(&p->extra.short_op.history);
         c->model = p;
     }
     return p;
@@ -468,23 +476,24 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
         int discount = mass_discount(g, j, left, penalty) - mass_discount(g, j + 1, right, penalty);
         int score = c->constrained ? 9 * ratio + 14 * discount : 10 * ratio + 16 * discount;
         int16_t *w = g->correction[prefix];
+        int common = g->local[a], level = g->local[b], parent = g->local[d];
         int balance = 0;
         /* Each prefix gets its own blend of the shared, depth and
            parent counts. The last two terms correct for the relative
            masses and for any remaining tendency toward one side. */
         if (c->calibrated) {
             balance = 4 * ratio;
-            score += (w[0] * g->local[a] + w[1] * g->local[b] + w[2] * g->local[d] +
+            score += (w[0] * common + w[1] * level + w[2] * parent +
                       w[3] * balance + w[4] * 128) / 512;
         } else {
             unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
-            score += 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d];
+            score += 8 * g->odds[base] + g->bias[a] + level + parent;
         }
         unsigned split = from_odds(g->split, score);
         unsigned v = code_bit(c, split, (value >> i) & 1u);
         if (c->calibrated) {
             int error = (int)((1u - v) * SCALE) - (int)split;
-            update_weights(w, g->local[a], g->local[b], g->local[d], balance, error);
+            update_weights(w, common, level, parent, balance, error);
         }
         p->op[prefix] = g->next[v][a];
         group[prefix] = g->next[v][b];
@@ -610,6 +619,7 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
 {
     answer_history *a = &p->answers.longer;
     const guard_history *g = &p->extra.short_op.history;
+    const int16_t *odds = p->split + ODDS_BASE;
     unsigned lo = 0, hi = RECENT + 1;
     a->hits[RECENT] = 4;
     while (hi > lo + 1) {
@@ -629,9 +639,9 @@ static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *loca
             right += a->hits[j];
         int balance = 4 * (g->log2[left] - g->log2[right]);
         int16_t *w = a->correction[history & 3u][k];
-        int common = 4 * g->odds[p->split[shared]];
-        int recent = 4 * g->odds[p->split[side]];
-        int nearby = 4 * g->odds[p->split[span]];
+        int common = 4 * odds[shared];
+        int recent = 4 * odds[side];
+        int nearby = 4 * odds[span];
         int score = 16 * g->odds[blend] + (w[0] * common + w[1] * recent + w[2] * nearby +
                     w[3] * balance + w[4] * 128) / 512;
         unsigned split = from_odds(g->split, score);
@@ -1109,15 +1119,14 @@ static unsigned shape_bit(coder *c, prediction *p, unsigned depth, unsigned hist
 {
     shape_history *h = &p->endings.path;
     const guard_history *g = &p->extra.short_op.history;
+    const int16_t *odds = p->split + ODDS_BASE;
     counts *recent = &p->shape[history], *level = &h->levels[depth];
     counts *first = &h->nearest[0][parent];
     counts *second = &h->nearest[1][depth > 1 ? p->parent[depth - 2] : 0];
     counts *third = &h->nearest[2][depth > 2 ? p->parent[depth - 3] : 0];
     counts *group = &h->group[depth < 28 ? depth >> 2 : 7][parent];
-    int score = 7 * g->odds[p->split[*recent]] +
-                6 * (g->odds[p->split[*first]] + g->odds[p->split[*second]]) +
-                4 * (g->odds[p->split[*third]] + g->odds[p->split[*level]] +
-                     g->odds[p->split[*group]] - 3 * g->odds[p->split[h->overall]]);
+    int score = 7 * odds[*recent] + 6 * (odds[*first] + odds[*second]) +
+                4 * (odds[*third] + odds[*level] + odds[*group] - 3 * odds[h->overall]);
     unsigned end = code_bit(c, from_odds(g->split, score), value);
     const counts *next = p->next[end];
 
