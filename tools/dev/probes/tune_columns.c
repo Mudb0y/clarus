@@ -19,12 +19,14 @@ static void observe_letter(unsigned group, unsigned level, int shared, int a,
                            int b, int c, int d, unsigned value);
 
 static void observe_word(unsigned part, int a, int b, int c, int d, unsigned value);
+static void observe_tag(unsigned group, unsigned level, int a, int b, int c, int d, unsigned value);
 
 /* Observe exactly the counts used to decode this build's packs. */
 #define CLARUS_OBSERVE_RANK observe_rank
 #define CLARUS_OBSERVE_GUARD observe_guard
 #define CLARUS_OBSERVE_LETTER observe_letter
 #define CLARUS_OBSERVE_WORD observe_word
+#define CLARUS_OBSERVE_TAG observe_tag
 #include "pack/tree.c"
 
 typedef struct sample {
@@ -38,6 +40,7 @@ typedef struct bucket {
 } bucket;
 
 static bucket ranks[8][8], guards[128], letters[5][LETTER_LEVELS], words[WORD_PARTS];
+static bucket tags[LENGTH_GROUPS][TAG_LEVELS];
 static guard_history tables;
 static uint32_t cost[SCALE];
 
@@ -79,6 +82,14 @@ static void observe_letter(unsigned group, unsigned level, int shared, int a,
 static void observe_word(unsigned part, int a, int b, int c, int d, unsigned value)
 {
     append(&words[part], (sample) {
+        { (int16_t)a, (int16_t)b, (int16_t)c, (int16_t)d },
+        (uint8_t)value, 0
+    });
+}
+
+static void observe_tag(unsigned group, unsigned level, int a, int b, int c, int d, unsigned value)
+{
+    append(&tags[group][level], (sample) {
         { (int16_t)a, (int16_t)b, (int16_t)c, (int16_t)d },
         (uint8_t)value, 0
     });
@@ -212,8 +223,18 @@ int main(void)
         word_bits_seen += words[part].size;
         mismatches += !fit(&words[part], word_weights[part], w, 4);
     }
-    printf("%zu rank bits, %zu guard bits, %zu letter bits, %zu word bits, %u of %u rows differ\n",
-           rank_bits, guard_bits_seen, letter_bits, word_bits_seen, mismatches,
-           191u + 5 * LETTER_LEVELS + WORD_PARTS);
+    size_t tag_bits = 0;
+    for (unsigned group = 0; group < LENGTH_GROUPS; group++) {
+        for (unsigned level = 0; level < TAG_LEVELS; level++) {
+            bucket *b = &tags[group][level];
+            int w[5] = { 4, 4, 4, 4, 0 };
+            printf("tag %u %u", group, level);
+            tag_bits += b->size;
+            mismatches += !fit(b, tag_weights[group][level], w, 4);
+        }
+    }
+    printf("%zu rank bits, %zu guard bits, %zu letter bits, %zu word bits, %zu tag bits, "
+           "%u of %u rows differ\n", rank_bits, guard_bits_seen, letter_bits, word_bits_seen, tag_bits,
+           mismatches, 191u + 5 * LETTER_LEVELS + WORD_PARTS + LENGTH_GROUPS * TAG_LEVELS);
     return mismatches ? EXIT_FAILURE : EXIT_SUCCESS;
 }

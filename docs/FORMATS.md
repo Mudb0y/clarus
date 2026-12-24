@@ -450,17 +450,29 @@ complete decoded table before accepting a smaller encoding.
 With `FRONT` spellings, both value columns may instead use `TCOL_TAGS`
 (14). The low byte stream is identical. Replace the high byte stream
 with a little-endian 32-bit byte length and a binary rANS stream in
-spelling order. For each high byte, move its low bit to the top, add
-one, then encode the result in Elias gamma code. This gives common
-parts of speech short codes when the score fits in eight bits.
+spelling order. For each high byte, move its low bit (the ninth
+score bit) to the top to obtain a value `x` in 0..255. Bit 31 of
+the initial big-endian rANS state selects the tag encoding. Clear it
+before checking the state.
+
+With the bit clear, use Elias gamma coding for `x + 1`. The three
+contexts are the whole dictionary, the preceding value and shared
+spelling prefix length within the block, and the final character.
+The last two include the word length capped at five. The decoder
+adjusts three integer weights after each bit.
+
+With the bit set, use `1` for zero, `01` for one and `00` followed
+by the gamma code for `x − 1` for all larger values. The maximum
+code length remains 17 bits. The [fixed coefficients](../src/pack/column_weights.h)
+use the length group (one to five characters, including longer words
+in the last group) and the zero-based bit position capped at seven.
+The four contexts are the whole dictionary, the previous value with
+the length group, the final character and the penultimate character.
+Use zero for a missing previous value or penultimate character.
 
 The [tag decoder](../src/pack/tree.c) starts each dictionary with
-empty counts. It estimates each bit from the tag code prefix in the
-dictionary as a whole and in two more specific groups. One uses the
-preceding tag byte and shared spelling prefix length within the block.
-The other uses the final character. Both include the word length
-capped at five. Each group keeps a pair of four-bit counts. The
-decoder adjusts three integer weights after each bit and requires
+empty counts. Both encodings track the tag code prefix in each
+context and halve counts after 14 observations. The decoder requires
 exact consumption of the stream and the original rANS state at the end.
 It fills the high byte of each word index before restoring the low
 bytes. These counts and weights are temporary.

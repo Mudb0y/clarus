@@ -2088,6 +2088,12 @@ static void test_length_columns(void)
         coded[invalid[j]] ^= 128;
     }
 
+    /* With the new coding these four rows use just the two short
+       codes. The spelling blocks and score bytes stay unchanged. */
+    static const uint8_t short_tags[] = { 131, 139, 155, 31, 117 };
+    memcpy(coded + PAIR + 8, short_tags, sizeof short_tags);
+    fuzz_cf01(coded, sizeof coded, raw, sizeof raw, 500);
+
     /* The ninth score bit can extend a tag code to seventeen bits. */
     static const uint8_t wide[] = { 1, 178, 162, 3, 7, 244, 36, 9, 230, 203, 250 };
     clarus_tag_keys keys = { front, sizeof front, 4, 2 };
@@ -2096,8 +2102,18 @@ static void test_length_columns(void)
     CHECK(memcmp(out, "\0\377\0\003\0\301\0\142", 8) == 0);
     for (size_t n = 0; n < sizeof wide; n++)
         CHECK_EQ(clarus_tags_decode(&keys, out, wide, n), CLARUS_E_DATA);
+    static const uint8_t mixed[] = { 150, 7, 205, 103, 230, 174, 102 };
+    memset(out, 0x55, 8);
+    CHECK_EQ(clarus_tags_decode(&keys, out, mixed, sizeof mixed), CLARUS_E_OK);
+    CHECK(memcmp(out, "\125\0\125\002\125\004\125\377", 8) == 0);
+    for (size_t n = 0; n < sizeof mixed; n++)
+        CHECK_EQ(clarus_tags_decode(&keys, out, mixed, n), CLARUS_E_DATA);
+    keys.shift = 7;
+    CHECK_EQ(clarus_tags_decode(&keys, out, mixed, sizeof mixed), CLARUS_E_DATA);
+    keys.shift = 2;
     keys.size--;
     CHECK_EQ(clarus_tags_decode(&keys, out, wide, sizeof wide), CLARUS_E_DATA);
+    CHECK_EQ(clarus_tags_decode(&keys, out, mixed, sizeof mixed), CLARUS_E_DATA);
 }
 
 static void test_alternates(void)

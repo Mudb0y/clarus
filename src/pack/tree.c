@@ -1791,7 +1791,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
 /* Dictionary columns share the quarter-observation prior. The old
    streams halve their counts after 14 observations. With consecutive
    state numbers we can fit 21 observations in the same byte. */
-enum { OLD_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
+enum { TAG_LIMIT = 14, DICT_LIMIT = 21, TAG_BITS = 17, TAG_BUCKETS = 1u << TAG_BITS };
 _Static_assert((DICT_LIMIT + 1) * (DICT_LIMIT + 2) / 2 <= 256, "dictionary states need one byte");
 
 typedef struct small_counts {
@@ -1808,9 +1808,22 @@ typedef struct column_history {
     uint8_t global[256], local[TAG_BUCKETS];
 } column_history;
 
+/* Three nonoverlapping tables for the previous tag, the final
+   character and the penultimate character. Older streams share one
+   table twice the size of the largest. */
+enum {
+    TAG_PREVIOUS = 14, TAG_LAST = 16, TAG_PENULT = 15,
+    LAST_START = 1u << TAG_PREVIOUS,
+    PENULT_START = LAST_START + (1u << TAG_LAST),
+    TAG_SLOTS = PENULT_START + (1u << TAG_PENULT)
+};
+_Static_assert(CLARUS_COUNT(tag_weights) == LENGTH_GROUPS, "one set per length group");
+
 typedef struct tag_history {
-    column_history counts;
+    small_counts table;
+    uint8_t global[256];
     int16_t weights[LENGTH_GROUPS][16][3];
+    uint8_t local[];
 } tag_history;
 
 static void start_counts(small_counts *p, unsigned limit, int scale)
@@ -1842,114 +1855,6 @@ static inline unsigned tag_bucket(unsigned key)
     return tag_hash(key) >> (32u - TAG_BITS);
 }
 
-/* Common tags get short gamma codes. Include the ninth score bit as
-   the top bit of the code value. Estimate each bit from the whole
-   lexicon, the previous tag at this prefix length and the final
-   character. Both ends adapt the counts from already coded rows. */
-static bool tag_rows(coder *c, tag_history *tags, const clarus_tag_keys *keys,
-                     const uint8_t *input, uint8_t *output)
-{
-    column_history *p = &tags->counts;
-    const uint8_t *cursor = keys->data, *end = cursor + keys->size;
-    unsigned previous = 0, last = 0;
-    if (keys->shift > 6)
-        return false;
-    unsigned mask = (1u << keys->shift) - 1;
-    start_counts(&p->table, OLD_LIMIT, 4);
-    for (uint32_t row = 0; row < keys->rows; row++) {
-        unsigned keep, n;
-        if (!clarus_front_span(&cursor, end, !(row & mask), last, &keep, &n))
-            return false;
-        last = n;
-        unsigned length = n < LENGTH_GROUPS ? n : LENGTH_GROUPS;
-        unsigned letter = ((unsigned)cursor[-2] << 8) | cursor[-1];
-        /* Even keys track the preceding tag and shared prefix.
-           Odd keys track word endings. Collisions share counts. */
-        unsigned context = ((length * 64u + keep) * 256u + previous) * 2u;
-        unsigned ending = (length * 65536u + letter) * 2u + 1u;
-        unsigned prefix = 1, code = 0, left = 0;
-        unsigned wanted = 0, shift = 0;
-        if (input) {
-            unsigned high = input[2 * (size_t)row + 1];
-            wanted = 1 + (high >> 1) + 128 * (high & 1);
-            for (unsigned x = wanted; x > 1; x >>= 1)
-                shift += 2;
-        }
-        do {
-            uint8_t *a = &p->global[prefix & 255];
-            uint8_t *b = &p->local[tag_bucket(context * 1021u + prefix)];
-            uint8_t *d = &p->local[tag_bucket(ending * 1021u + prefix)];
-            int x = p->table.term[*a], y = p->table.term[*b], z = p->table.term[*d];
-            int16_t *w = tags->weights[length - 1][prefix & 15];
-            int score = (w[0] * x + w[1] * y + w[2] * z) / 512;
-            unsigned split = from_odds(p->table.split, score);
-            unsigned v = code_bit(c, split, (wanted >> shift) & 1);
-            if (c->failed)
-                return false;
-            if (shift)
-                shift--;
-            int error = (int)((1u - v) * SCALE) - (int)split;
-            adjust(w, x, error);
-            adjust(w + 1, y, error);
-            adjust(w + 2, z, error);
-            *a = p->table.next[v][*a];
-            *b = p->table.next[v][*b];
-            *d = p->table.next[v][*d];
-            prefix = prefix * 2 + v;
-            /* The number of leading zeros gives the number of bits
-               left after the first one. Values are in 1..256. */
-            if (code)
-                left--;
-            else if (!v && ++left > 8)
-                return false;
-            code = 2 * code + v;
-        } while (!code || left);
-        if (code > 256)
-            return false;
-        previous = code - 1;
-        if (output)
-            output[2 * (size_t)row + 1] = (uint8_t)((previous << 1) | (previous >> 7));
-    }
-    return cursor == end;
-}
-
-#ifdef CLARUS_HOST_TOOL
-size_t clarus_tags_encode(const clarus_tag_keys *keys, const uint8_t *indices, uint8_t *dst, size_t capacity)
-{
-    /* Up to eight leading zeros, a one and eight further bits. */
-    if (capacity < 4 || (uint64_t)keys->rows * 17 > SIZE_MAX / sizeof(uint16_t))
-        return 0;
-    coder c = { .size = (size_t)keys->rows * 17 };
-    c.steps = malloc(c.size * sizeof *c.steps);
-    tag_history *p = calloc(1, sizeof *p);
-    size_t size = 0;
-    if (p && c.steps && tag_rows(&c, p, keys, indices, NULL)) {
-        size = flush_bits(&c, dst, capacity);
-        memmove(dst, dst + capacity - size, size);
-    }
-    free(p);
-    free(c.steps);
-    return size;
-}
-#endif
-
-int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length)
-{
-    if (length < 4)
-        return CLARUS_E_DATA;
-    coder c = { .size = length, .src = src };
-    for (unsigned i = 0; i < 4; i++)
-        c.state = (c.state << 8) | src[c.pos++];
-    if (c.state < BASE || c.state >= BASE * 256u)
-        return CLARUS_E_DATA;
-    tag_history *p = calloc(1, sizeof *p);
-    if (!p)
-        return CLARUS_E_NOMEM;
-    bool ok = tag_rows(&c, p, keys, NULL, indices);
-    free(p);
-    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
-}
-
 /* A normalized rANS state occupies only the low 31 bits. The high
    bit selects the newer encoding of this particular column. */
 static bool open_column(coder *c)
@@ -1973,6 +1878,169 @@ static size_t flush_column(coder *c, uint8_t *dst, size_t capacity)
     return size;
 }
 #endif
+
+/* The original tag stream adapts three weights after every bit.
+   Its two hashed contexts may alias, so update them in order. */
+static unsigned adaptive_tag(coder *c, tag_history *p, unsigned length, unsigned prefix,
+                             unsigned context, unsigned ending, unsigned value)
+{
+    uint8_t *a = &p->global[prefix & 255];
+    uint8_t *b = &p->local[tag_bucket(context * 1021u + prefix)];
+    uint8_t *d = &p->local[tag_bucket(ending * 1021u + prefix)];
+    int x = p->table.term[*a], y = p->table.term[*b], z = p->table.term[*d];
+    int16_t *w = p->weights[length - 1][prefix & 15];
+    int score = (w[0] * x + w[1] * y + w[2] * z) / 512;
+    unsigned split = from_odds(p->table.split, score);
+    unsigned v = code_bit(c, split, value);
+    int error = (int)((1u - v) * SCALE) - (int)split;
+    adjust(w, x, error);
+    adjust(w + 1, y, error);
+    adjust(w + 2, z, error);
+    *a = p->table.next[v][*a];
+    *b = p->table.next[v][*b];
+    *d = p->table.next[v][*d];
+    return v;
+}
+
+/* The extended stream uses one set of coefficients per bit position
+   and spelling length group. Hash the three keys once per word. */
+static bool tag_rows(coder *c, tag_history *p, const clarus_tag_keys *keys,
+                     const uint8_t *input, uint8_t *output)
+{
+    const uint8_t *cursor = keys->data, *end = cursor + keys->size;
+    unsigned previous = 0, last = 0;
+    uint16_t spelling[SORTED_MAX + 1] = { 0 };
+    bool fixed = c->extended_column;
+    if (keys->shift > 6)
+        return false;
+    unsigned mask = (1u << keys->shift) - 1;
+    start_counts(&p->table, TAG_LIMIT, fixed ? 1 : 4);
+    for (uint32_t row = 0; row < keys->rows; row++) {
+        unsigned keep, n;
+        const uint8_t *suffix = clarus_front_span(&cursor, end, !(row & mask), last, &keep, &n);
+        if (!suffix)
+            return false;
+        /* Retain the common prefix. Index zero always holds the
+           missing penultimate character of a one-character word. */
+        if (fixed) {
+            for (unsigned j = keep; j < n; j++, suffix += 2)
+                spelling[j + 1] = (uint16_t)((suffix[0] << 8) | suffix[1]);
+        }
+        last = n;
+        unsigned length = n < LENGTH_GROUPS ? n : LENGTH_GROUPS;
+        unsigned letter = ((unsigned)cursor[-2] << 8) | cursor[-1];
+        unsigned context = tag_hash((length * 256u + previous) * 1021u);
+        unsigned ending = tag_hash(letter * 1021u);
+        unsigned penult = tag_hash(spelling[n - 1] * 1021u);
+        unsigned prefix = 1, code = 0, left = 0, level = 0;
+        unsigned wanted = 0, shift = 0;
+        if (input) {
+            unsigned high = input[2 * (size_t)row + 1];
+            /* Move the ninth score bit above the tag. Give the
+               first two values codes 1 and 01. The rest start
+               with 00 followed by a gamma code in 1..254. */
+            wanted = (high >> 1) + 128 * (high & 1);
+            if (wanted < 2) {
+                shift = wanted;
+                wanted = 1;
+            } else {
+                wanted--;
+                shift = 2;
+                for (unsigned x = wanted; x > 1; x >>= 1)
+                    shift += 2;
+            }
+        }
+        do {
+            unsigned value = (wanted >> shift) & 1, v;
+            if (fixed) {
+                unsigned offset = tag_hash(prefix);
+                uint8_t *a = &p->global[prefix & 255];
+                uint8_t *b = &p->local[(context + offset) >> (32 - TAG_PREVIOUS)];
+                uint8_t *d = &p->local[LAST_START + ((ending + offset) >> (32 - TAG_LAST))];
+                uint8_t *e = &p->local[PENULT_START + ((penult + offset) >> (32 - TAG_PENULT))];
+                const int8_t *w = tag_weights[length - 1][level];
+                unsigned ia = *a, ib = *b, id = *d, ie = *e;
+                int x = p->table.term[ia], y = p->table.term[ib];
+                int z = p->table.term[id], u = p->table.term[ie];
+                int score = w[0] * x + w[1] * y + w[2] * z + w[3] * u + w[4] * UNIT;
+                v = code_bit(c, from_odds(p->table.split, score), value);
+#ifdef CLARUS_OBSERVE_TAG
+                CLARUS_OBSERVE_TAG(length - 1, level, x, y, z, u, v);
+#endif
+                const uint8_t *next = p->table.next[v];
+                *a = next[ia];
+                *b = next[ib];
+                *d = next[id];
+                *e = next[ie];
+                if (level + 1 < TAG_LEVELS)
+                    level++;
+            } else {
+                unsigned prior = ((length * 64u + keep) * 256u + previous) * 2u;
+                unsigned tail = (length * 65536u + letter) * 2u + 1u;
+                v = adaptive_tag(c, p, length, prefix, prior, tail, value);
+            }
+            if (c->failed)
+                return false;
+            if (shift)
+                shift--;
+            if (fixed && prefix < 4) {
+                if (v) {
+                    code = prefix;
+                    break;
+                }
+                prefix *= 2;
+                continue;
+            }
+            prefix = prefix * 2 + v;
+            /* In the gamma part the number of leading zeros gives
+               the number of bits left after the first one. */
+            if (code)
+                left--;
+            else if (!v && ++left > (fixed ? 7u : 8u))
+                return false;
+            code = 2 * code + v;
+        } while (!code || left);
+        if (fixed && prefix >= 4)
+            code += 2;
+        if (code > 256)
+            return false;
+        previous = code - 1;
+        if (output)
+            output[2 * (size_t)row + 1] = (uint8_t)((previous << 1) | (previous >> 7));
+    }
+    return cursor == end;
+}
+
+#ifdef CLARUS_HOST_TOOL
+size_t clarus_tags_encode(const clarus_tag_keys *keys, const uint8_t *indices, uint8_t *dst, size_t capacity)
+{
+    /* Two initial zeros followed by a gamma code of at most 15 bits. */
+    if (capacity < 4 || (uint64_t)keys->rows * 17 > SIZE_MAX / sizeof(uint16_t))
+        return 0;
+    coder c = { .size = (size_t)keys->rows * 17, .extended_column = true };
+    c.steps = malloc(c.size * sizeof *c.steps);
+    tag_history *p = calloc(1, sizeof *p + TAG_SLOTS);
+    size_t size = 0;
+    if (p && c.steps && tag_rows(&c, p, keys, indices, NULL))
+        size = flush_column(&c, dst, capacity);
+    free(p);
+    free(c.steps);
+    return size;
+}
+#endif
+
+int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length)
+{
+    coder c = { .size = length, .src = src };
+    if (!open_column(&c))
+        return CLARUS_E_DATA;
+    tag_history *p = calloc(1, sizeof *p + (c.extended_column ? TAG_SLOTS : TAG_BUCKETS));
+    if (!p)
+        return CLARUS_E_NOMEM;
+    bool ok = tag_rows(&c, p, keys, NULL, indices);
+    free(p);
+    return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+}
 
 /* An aligned dictionary has two streams of small integers. For each
    reading, how much of the shared spelling needs a new pronunciation?
@@ -2011,7 +2079,7 @@ int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t le
     }
     s->reset = true;
     bool fixed = s->c.extended_column;
-    start_counts(&s->counts.table, fixed ? DICT_LIMIT : OLD_LIMIT, fixed ? 1 : 4);
+    start_counts(&s->counts.table, fixed ? DICT_LIMIT : TAG_LIMIT, fixed ? 1 : 4);
     *out = s;
     return CLARUS_E_OK;
 }
@@ -2245,7 +2313,7 @@ static void start_words(word_history *p, bool extended)
         { -5, 11, 7, 3, 0 }, { -4, 3, 8, 9, 0 }, { 1, 4, 7, 7, 0 },
         { 0, 3, 4, 10, 0 }, { 10, 2, 2, 4, 0 }
     };
-    start_counts(&p->table, extended ? DICT_LIMIT : OLD_LIMIT, 1);
+    start_counts(&p->table, extended ? DICT_LIMIT : TAG_LIMIT, 1);
     /* Include the constant in the first contribution. Even with
        21 observations the largest term is under 256. */
     for (unsigned part = 0; part < WORD_PARTS; part++) {

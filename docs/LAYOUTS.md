@@ -86,9 +86,11 @@ Each English `letter` row starts with the position group and the
 unary bit position capped at five. The five `word` rows cover the
 drop count, first letter, further letters, continuation and extra
 readings in the [shared spelling column](#shared-english-spellings).
+Each Mandarin `tag` row starts with the zero-based word length group
+and the code position capped at seven.
 The number of bits observed and the signed coefficients follow in format order.
 
-Starting at `(4, 4, 4, 4, 0)` for ranks and words, `(4, 4, 4, 4, −4, 12, 0)`
+Starting at `(4, 4, 4, 4, 0)` for ranks, words and tags, `(4, 4, 4, 4, −4, 12, 0)`
 for guards and `(4, 4, 4, 4, 4, 0)` for letters, the probe tries changes of
 four, two and one. It minimizes the sum of code lengths using the
 decoder's integer frequencies and replays the guard offsets in
@@ -96,7 +98,8 @@ stream order. A star and a nonzero exit status flag differences
 or a row with no observations.
 
 The 15-language build uses 4,224,598 rank bits, 9,129,904 guard
-bits, 1,308,550 letter bits and 2,127,900 word bits in this search.
+bits, 1,308,550 letter bits, 2,127,900 word bits and 1,241,419 tag bits
+in this search.
 A subset or a change to the language data can give a different fit.
 The coefficients belong to the compressed format. Keep those for
 existing streams and compare the size and speed of any new encoding
@@ -2636,6 +2639,13 @@ In 17 paired rounds on one core, first use went from 181.3 to
 206.7 ms for zh-CN and 188.7 to 205.8 ms for zh-TW. Warm medians
 were 7.75 to 7.29 and 7.70 to 7.62 ms. Anonymous memory after
 opening stayed at 3,664 and 3,652 KiB respectively.
+
+Two short codes cover 190,249 of the 348,974 entries. The remaining
+entries use a gamma code after two leading zeros. Adding counts for
+the penultimate character and using fixed coefficients by word length
+and code position reduced the stream from 64,826 to 58,627 bytes.
+The three local tables now take 112 KiB. In 25 rounds on one core,
+the tag decoder took 29.95 ms against 34.22 ms for `af1a643`.
 
 ### Mandarin character lookup
 
